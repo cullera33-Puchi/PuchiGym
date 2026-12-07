@@ -1,5 +1,5 @@
 import { BicepsFlexed, Bike, Check, Flame, MessageSquareText, Settings, Share, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Dato, Encabezado, Grupo } from '../componentes/comunes'
 import { GraficoBarras } from '../componentes/graficos'
@@ -247,10 +247,23 @@ function TarjetaMes({ hoy }: { hoy: string }) {
   const mes = (cual === 'este' ? hoy : sumarMeses(hoy, -1)).slice(0, 7)
   const r = useMemo(() => resumenMes(db, mes, hoy), [db, mes, hoy])
   const nf = nombreFuerza(db.perfil)
+  // La imagen se prepara antes del toque: Safari solo abre la hoja de compartir justo después de tocar, y
+  // generarla en el toque podía hacer que acabara en una descarga (v0.5.1)
+  const [lista, setLista] = useState<{ r: typeof r; conPeso: boolean; blob: Blob } | null>(null)
+  useEffect(() => {
+    let vigente = true
+    imagenResumenMes(r, { conPeso, nombreFuerza: nf }).then(
+      (blob) => vigente && setLista({ r, conPeso, blob }),
+      () => undefined,
+    )
+    return () => {
+      vigente = false
+    }
+  }, [r, conPeso, nf])
   const compartir = async () => {
     setOcupado(true)
     try {
-      const blob = await imagenResumenMes(r, { conPeso, nombreFuerza: nf })
+      const blob = lista?.r === r && lista.conPeso === conPeso ? lista.blob : await imagenResumenMes(r, { conPeso, nombreFuerza: nf })
       const res = await compartirArchivo(blob, `PuchiGym ${mes}.png`, `Resumen de ${r.nombre}`)
       registrar('info', `Resumen del mes: ${res}`, { sesiones: r.sesiones })
     } catch (e) {

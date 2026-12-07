@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.5.1",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Si el iPhone cierra la app a mitad de un entreno o de la bici, en Hoy puedes seguir donde lo dejaste o guardar lo hecho.",
+      "La prueba de nivel con pesa usa la pesa pesada en la sentadilla goblet, como piden las marcas.",
+      "El plan evita dos días de pesa seguidos también entre una semana y la siguiente.",
+      "La proyección del peso cuenta desde hoy y distingue «lento» de «parado».",
+      "Arreglos de estabilidad: sin sesiones guardadas dos veces, la pausa no cuenta como tiempo de entreno y los datos de prueba ya no tocan tus pesadas."
+    ]
+  },
+  {
     "version": "0.5.0",
     "fecha": "2026-12-07",
     "cambios": [

@@ -10,6 +10,7 @@ import { elegirVariante, marcarMolestia, nuevoId, quitarMolestia, terminarSesion
 import { Figura } from '../figuras/Figura'
 import { kcalPesas, PESO_POR_DEFECTO } from '../lib/calorias'
 import { ejercicio, nombreConVariante } from '../lib/ejercicios'
+import { borrarBorrador, guardarBorrador, leerBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
 import { diaLocal } from '../lib/fechas'
 import { formatearDuracion, formatearNumero, formatearReloj } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -21,7 +22,7 @@ import { calcularProgresion, DESCANSO_MIN, DIAS_MOLESTIA, incrementoDe, molestia
 import { plantilla as buscarPlantilla, esPrueba, MINUTOS_PARA_CORTA, recortar, type Plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
 import { kgMovidos } from '../lib/semana'
-import { decir, pantallaEncendida, pitar, prepararAudio } from '../lib/sonido'
+import { decir, pantallaEncendida, pitar, prepararAudio, reanudarAudio } from '../lib/sonido'
 import { sugerirPesa } from '../lib/pesas'
 import type { Esfuerzo, Perfil, SerieHecha, Sesion, TiemposSesion } from '../lib/tipos'
 
@@ -38,8 +39,13 @@ export function Entreno() {
   const [buscar] = useSearchParams()
   const db = useDatos()
   const p = buscarPlantilla(id)
+  // «Seguir» desde Hoy: el entreno que iOS cerró a medias, si es de esta plantilla
+  const [borrador] = useState(() => {
+    const b = buscar.get('seguir') === '1' ? leerBorrador() : null
+    return b?.tipo === 'pesas' && b.plantilla === id ? b : null
+  })
   if (!p || !db.perfil) return <Navigate to="/" replace />
-  return <Reproductor key={id} plantillaId={id} perfil={db.perfil} cortaInicial={buscar.get('corta') === '1'} />
+  return <Reproductor key={id} plantillaId={id} perfil={db.perfil} cortaInicial={buscar.get('corta') === '1'} borrador={borrador} />
 }
 
 /** Segundos que suma o resta cada toque en el descanso */
@@ -47,7 +53,7 @@ const PASO_DESCANSO = 15
 
 type Fase = 'inicio' | 'marcha' | 'fin'
 
-function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: string; perfil: Perfil; cortaInicial: boolean }) {
+function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantillaId: string; perfil: Perfil; cortaInicial: boolean; borrador: BorradorFuerza | null }) {
   const db = useDatos()
   const hoy = useHoy()
   const navegar = useNavigate()
@@ -56,18 +62,25 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   const minutosCompleta = useMemo(() => estimarMin(crearPasos(completa, perfil, hoy)), [completa, perfil, hoy])
   const puedeCorta = !esPrueba(completa.id) && minutosCompleta >= MINUTOS_PARA_CORTA
   const minutosCorta = useMemo(() => estimarMin(crearPasos(recortar(completa), perfil, hoy)), [completa, perfil, hoy])
-  const [corta, setCorta] = useState(cortaInicial && puedeCorta)
+  const [corta, setCorta] = useState(borrador ? borrador.corta : cortaInicial && puedeCorta)
   const plantilla: Plantilla = corta ? recortar(completa) : completa
   // Los pasos se fijan al empezar: cambiar una variante a mitad solo afecta a lo que queda
-  const [pasos, setPasos] = useState<Paso[]>(() => crearPasos(plantilla, perfil, hoy))
-  const [fase, setFase] = useState<Fase>('inicio')
-  const [indice, setIndice] = useState(0)
-  const [pausado, setPausado] = useState(false)
+  const [pasos, setPasos] = useState<Paso[]>(() => borrador?.pasos ?? crearPasos(plantilla, perfil, hoy))
+  // Con borrador, se sigue en el paso en el que se quedó, en pausa: «Seguir» lo arranca (y da permiso al sonido)
+  const terminadoAntes = !!borrador?.fin
+  const [fase, setFase] = useState<Fase>(borrador ? (terminadoAntes ? 'fin' : 'marcha') : 'inicio')
+  const [indice, setIndice] = useState(borrador ? Math.min(Math.max(0, borrador.indice), borrador.pasos.length - 1) : 0)
+  const [pausado, setPausado] = useState(!!borrador && !terminadoAntes)
+  // Terminada con «Terminar» antes del final: se guarda como «Terminada antes» si faltan series
+  const [terminadaAntes, setTerminadaAntes] = useState(!!borrador?.sesion.incompleta)
   const [ahora, setAhora] = useState(() => Date.now())
-  const [reps, setReps] = useState(0)
+  const [reps, setReps] = useState(() => {
+    const p0 = borrador?.pasos[borrador.indice]
+    return p0?.tipo === 'trabajo' ? p0.objetivo : 0
+  })
   const [crono, setCrono] = useState<{ desde: number | null; acumulado: number }>({ desde: null, acumulado: 0 })
-  const [series, setSeries] = useState<SerieHecha[]>([])
-  const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
+  const [series, setSeries] = useState<SerieHecha[]>(borrador?.series ?? [])
+  const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(borrador?.sesion.esfuerzo ?? null)
   const [info, setInfo] = useState(false)
   const [guardada, setGuardada] = useState<Sesion | null>(null)
   // El nivel con el que se empezó: si se sube al terminar la prueba, el resultado sigue mirando a ese nivel
@@ -75,13 +88,18 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   const subir = useSubirNivel()
   const [subidas, setSubidas] = useState<CambioProgresion[]>([])
   // Segundos de descanso cambiados en esta sesión, por ejercicio anterior
-  const ajustes = useRef<Record<string, number>>({})
+  const ajustes = useRef<Record<string, number>>(borrador?.ajustes ?? {})
+  // Un solo id por entreno y sin guardar dos veces a la vez: un doble toque no duplica la sesión (v0.5.1)
+  const [idSesion] = useState(() => borrador?.sesion.id ?? nuevoId())
+  const guardando = useRef(false)
 
   // Reloj del paso: cuándo empezó (descontando pausas) y tiempo acumulado por tipo de bloque
-  const inicioPaso = useRef(0)
-  const inicioSesion = useRef<string>('')
-  const tiempos = useRef<TiemposSesion>({ fuerza: 0, circuito: 0, suave: 0 })
-  const pausaDesde = useRef<number | null>(null)
+  const inicioPaso = useRef(borrador ? ahora : 0)
+  const inicioSesion = useRef<string>(borrador?.sesion.inicio ?? '')
+  const tiempos = useRef<TiemposSesion>(borrador ? { ...borrador.tiempos } : { fuerza: 0, circuito: 0, suave: 0 })
+  const pausaDesde = useRef<number | null>(borrador && !terminadoAntes ? ahora : null)
+  // Al seguir un entreno recuperado, se anuncia el paso en el que se quedó
+  const porAnunciar = useRef(!!borrador && !terminadoAntes)
   const avisado = useRef<Set<string>>(new Set())
 
   const paso = pasos[indice] as Paso | undefined
@@ -113,17 +131,24 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   const irA = useCallback(
     (nuevo: number, registro?: SerieHecha) => {
       const t = Date.now()
+      // En pausa, el paso acaba cuando empezó la pausa: la pausa no cuenta como tiempo de entreno (v0.5.1)
+      const hasta = pausado && pausaDesde.current !== null ? pausaDesde.current : t
       const actual = pasos[indice]
-      if (actual) tiempos.current[tipoTiempo(actual.bloqueTipo)] += Math.max(0, (t - inicioPaso.current) / 1000)
+      if (actual) tiempos.current[tipoTiempo(actual.bloqueTipo)] += Math.max(0, (hasta - inicioPaso.current) / 1000)
       if (registro) setSeries((s) => [...s, registro])
+      setInfo(false)
       if (nuevo >= pasos.length) {
         setFase('fin')
+        setPausado(false)
+        pausaDesde.current = null
         pantallaEncendida(false)
         sonar('largo')
         hablar('Sesión terminada. Muy bien')
         return
       }
       inicioPaso.current = t
+      // Saltar en pausa: el paso nuevo empieza ya en pausa, y al seguir no se adelanta su cuenta atrás
+      if (pausado) pausaDesde.current = t
       setAhora(t)
       setIndice(nuevo)
       setCrono({ desde: null, acumulado: 0 })
@@ -132,7 +157,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
       avisado.current = new Set()
       anunciar(p, pasos.slice(nuevo + 1).find((x): x is PasoTrabajo => x.tipo === 'trabajo') ?? null)
     },
-    [pasos, indice, sonar, hablar, anunciar],
+    [pasos, indice, pausado, sonar, hablar, anunciar],
   )
 
   const registroDe = (p: PasoTrabajo, valor: number): SerieHecha | undefined =>
@@ -190,6 +215,25 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   // Al salir de la pantalla, la pantalla vuelve a poder apagarse
   useEffect(() => () => pantallaEncendida(false), [])
 
+  // Borrador en el iPhone a cada paso: si iOS cierra la app, Hoy ofrece seguir o guardar lo hecho (v0.5.1)
+  useEffect(() => {
+    if (fase === 'inicio' || guardada) return
+    guardarBorrador({
+      tipo: 'pesas',
+      plantilla: plantillaId,
+      corta,
+      indice,
+      fin: fase === 'fin',
+      pasos,
+      series,
+      tiempos: { ...tiempos.current },
+      ajustes: { ...ajustes.current },
+      sesion: sesionActual(),
+      guardado: Date.now(),
+    })
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [fase, indice, series, pasos, corta, esfuerzo, guardada, terminadaAntes])
+
   const empezar = () => {
     prepararAudio()
     vibrar()
@@ -210,6 +254,13 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   const pausar = () => {
     vibrar()
     if (pausado) {
+      // El toque de «Seguir» devuelve el sonido y la pantalla encendida (tras una llamada o al recuperar el entreno)
+      prepararAudio()
+      pantallaEncendida(true)
+      if (porAnunciar.current) {
+        porAnunciar.current = false
+        anunciar(paso, siguienteTrabajo)
+      }
       const pausa = Date.now() - (pausaDesde.current ?? Date.now())
       inicioPaso.current += pausa
       if (crono.desde !== null) setCrono((c) => ({ ...c, desde: (c.desde ?? 0) + pausa }))
@@ -226,6 +277,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   const hecho = () => {
     if (!paso || paso.tipo !== 'trabajo') return
     vibrar()
+    reanudarAudio()
     if (paso.modo === 'cronometro') {
       const seg = Math.round(crono.acumulado + (crono.desde !== null ? (Date.now() - crono.desde) / 1000 : 0))
       irA(indice + 1, registroDe(paso, seg))
@@ -237,15 +289,18 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
 
   const saltar = () => {
     vibrar()
+    reanudarAudio()
     irA(indice + 1)
   }
 
   const terminarAntes = async () => {
     const ok = await confirmar({ titulo: 'Terminar la sesión', texto: 'Se guarda lo que has hecho hasta ahora.', aceptar: 'Terminar y guardar' })
     if (!ok) return
-    const t = Date.now()
+    const t = pausado && pausaDesde.current !== null ? pausaDesde.current : Date.now()
     if (paso) tiempos.current[tipoTiempo(paso.bloqueTipo)] += Math.max(0, (t - inicioPaso.current) / 1000)
-    setIndice(pasos.length)
+    setTerminadaAntes(true)
+    setPausado(false)
+    pausaDesde.current = null
     setFase('fin')
     pantallaEncendida(false)
   }
@@ -255,6 +310,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
       const ok = await confirmar({ titulo: 'Salir sin guardar', texto: 'Lo hecho en esta sesión no se guardará.', aceptar: 'Salir sin guardar', peligro: true })
       if (!ok) return
       registrar('info', 'Entreno abandonado sin guardar', { plantilla: plantilla.id, paso: indice })
+      borrarBorrador()
     }
     pantallaEncendida(false)
     navegar(-1)
@@ -322,10 +378,21 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   const pesoKg = ultimoPeso(db.pesadas)?.kg ?? PESO_POR_DEFECTO
 
   const guardar = async () => {
+    if (guardando.current) return
+    guardando.current = true
+    try {
+      await guardarSesionHecha()
+    } finally {
+      guardando.current = false
+    }
+  }
+
+  /** La sesión tal y como se guardaría ahora */
+  const sesionActual = (): Sesion => {
     const programaActual = progresoPrograma(perfil, db.sesiones).programa
     const esDelPrograma = programaActual.sesiones.some((s) => s.id === plantilla.id)
-    const s: Sesion = {
-      id: nuevoId(),
+    return {
+      id: idSesion,
       fecha: diaLocal(new Date(inicioSesion.current)),
       inicio: inicioSesion.current,
       duracion_s: duracionTotal,
@@ -338,12 +405,18 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
       bici: null,
       kcal: kcalPesas(tiempos.current, pesoKg),
       esfuerzo,
-      incompleta: indice < pasos.length - 1 && series.length < pasos.filter((x) => x.tipo === 'trabajo' && x.registrar).length,
+      // v0.5.1: antes nunca salía «Terminada antes» (el índice ya estaba al final al llegar aquí)
+      incompleta: terminadaAntes && series.length < seriesDe(pasos),
       ...(corta ? { corta: true } : {}),
     }
+  }
+
+  const guardarSesionHecha = async () => {
+    const s = sesionActual()
     const { cambios } = calcularProgresion(perfil, [...db.sesiones, s], s)
     const error = await intentar((d) => terminarSesion(d, s, ajustes.current), 'Sesión de fuerza guardada')
     if (error) return avisar(error)
+    borrarBorrador()
     registrar('info', 'Sesión guardada', { plantilla: plantilla.id, series: series.length, min: Math.round(duracionTotal / 60), corta, subidas: cambios.length, descansos: Object.keys(ajustes.current).length })
     setSubidas(cambios)
     setGuardada(s)

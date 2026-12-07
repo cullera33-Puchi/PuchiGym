@@ -39,7 +39,7 @@ export function Peso() {
 
   const desde = rango === 'mes' ? sumarDias(hoy, -30) : rango === 'tres' ? sumarDias(hoy, -91) : '0000'
   const visibles = serie.filter((p) => p.fecha >= desde)
-  const proy = t && objetivo !== null ? proyectar(t, objetivo) : null
+  const proy = t && objetivo !== null ? proyectar(t, objetivo, 0, hoy) : null
   // Tendencia dibujada: hasta el objetivo si está a menos de 12 semanas; si no, 4 semanas por delante
   const hastaTendencia = t ? (proy && proy.semanas <= 12 ? proy.fecha : sumarDias(t.fecha, 28)) : null
   const lineaTendencia =
@@ -55,7 +55,7 @@ export function Peso() {
   const inicio4 = sumarDias(lunes, -28)
   const kcal4 = db.sesiones.filter((s) => s.fecha >= inicio4 && s.fecha < lunes).reduce((s, x) => s + x.kcal, 0)
   const kcalSemana = Math.round(kcal4 / 4)
-  const proyExtra = t && objetivo !== null ? proyectar(t, objetivo, pendientePorKcalSemana(extra)) : null
+  const proyExtra = t && objetivo !== null ? proyectar(t, objetivo, pendientePorKcalSemana(extra), hoy) : null
   const ref = perfil?.vatios_comodos ?? 80
   const kcalMediaHora = kcalBici(ref, 1800)
 
@@ -295,7 +295,8 @@ function HojaObjetivo({ abierta, onCerrar }: { abierta: boolean; onCerrar: () =>
 /** Qué hacer para llegar al objetivo: cómo va y dos cambios concretos en la bici, con lo que aportan */
 function PlanObjetivo({ perfil, t, objetivo }: { perfil: Perfil; t: Tendencia; objetivo: number }) {
   const { avisar } = useInterfaz()
-  const estado = estadoObjetivo(t, objetivo, perfil.objetivo_fecha)
+  const hoy = useHoy()
+  const estado = estadoObjetivo(t, objetivo, perfil.objetivo_fecha, hoy)
   const ref = perfil.vatios_comodos
   const total = perfil.sesiones_pesas + perfil.sesiones_bici
   const cabeOtra = total < sesionesQueCaben(perfil) && perfil.sesiones_bici < 7
@@ -320,7 +321,7 @@ function PlanObjetivo({ perfil, t, objetivo }: { perfil: Perfil; t: Tendencia; o
       </div>
       {estado !== 'llegado' &&
         opciones.map((o) => {
-          const p = proyectar(t, objetivo, pendientePorKcalSemana(o.kcal))
+          const p = proyectar(t, objetivo, pendientePorKcalSemana(o.kcal), hoy)
           return (
             <div key={o.id} className="px-4 py-3">
               <p className="text-[15px] font-semibold">{o.titulo}</p>

@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ProveedorActualizacion } from './componentes/Actualizacion'
+import { ErrorPantalla } from './componentes/ErrorPantalla'
 import { Estructura } from './componentes/Estructura'
 import { ProveedorInterfaz } from './componentes/Interfaz'
 import { ProveedorDatos, useDatos } from './datos/ProveedorDatos'
@@ -40,14 +41,16 @@ function Rutas() {
 
 export function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
-      <ProveedorInterfaz>
-        <ProveedorActualizacion>
-          <ProveedorDatos>
-            <Rutas />
-          </ProveedorDatos>
-        </ProveedorActualizacion>
-      </ProveedorInterfaz>
-    </BrowserRouter>
+    <ErrorPantalla>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
+        <ProveedorInterfaz>
+          <ProveedorActualizacion>
+            <ProveedorDatos>
+              <Rutas />
+            </ProveedorDatos>
+          </ProveedorActualizacion>
+        </ProveedorInterfaz>
+      </BrowserRouter>
+    </ErrorPantalla>
   )
 }

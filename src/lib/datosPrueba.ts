@@ -21,7 +21,8 @@ function aleatorio(semilla: number) {
 }
 
 function sesionPesas(p: Plantilla, perfil: Perfil, fecha: string, programaId: string | null, peso: number, azar: () => number): Sesion {
-  const pasos = crearPasos(p, perfil)
+  // Con la fecha de la sesión: una molestia ya pasada no cambia los ejercicios (sin fecha, todas seguían activas)
+  const pasos = crearPasos(p, perfil, fecha)
   const tiempos: TiemposSesion = { fuerza: 0, circuito: 0, suave: 0 }
   const series: SerieHecha[] = []
   for (const paso of pasos) {
@@ -65,6 +66,8 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
   const inicio = sumarDias(lunes, -21)
   const sesiones: Sesion[] = []
   const pesadas: Pesada[] = []
+  // Los días con pesada real no llevan una inventada: así borrar los datos de prueba no toca lo real (v0.5.1)
+  const conPesada = new Set(db.pesadas.map((p) => p.fecha))
   const prueba = PRUEBAS[materialDe(perfil)]
   const prog = programa(perfil.programa_id) ?? programaDeNivel(perfil.nivel, materialDe(perfil))
   // Peso de partida inventado: 86 kg bajando unos 0,4 kg por semana con ruido de agua
@@ -74,7 +77,7 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
     const fecha = sumarDias(inicio, d)
     if (fecha > hoy) break
     base -= 0.4 / 7
-    if (d % 2 === 0 || azar() < 0.3) pesadas.push({ id: nuevoId(), fecha, kg: Math.round((base + (azar() - 0.5) * 1.4) * 10) / 10, cintura: null, prueba: true })
+    if ((d % 2 === 0 || azar() < 0.3) && !conPesada.has(fecha)) pesadas.push({ id: nuevoId(), fecha, kg: Math.round((base + (azar() - 0.5) * 1.4) * 10) / 10, cintura: null, prueba: true })
     const dia = d % 7
     if (fecha >= hoy) continue
     if ([0, 2, 4].includes(dia)) {
@@ -105,5 +108,5 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
       })
     }
   }
-  return { ...db, sesiones: [...db.sesiones, ...sesiones].sort((a, b) => a.inicio.localeCompare(b.inicio)), pesadas: [...db.pesadas.filter((p) => !pesadas.some((q) => q.fecha === p.fecha)), ...pesadas].sort((a, b) => a.fecha.localeCompare(b.fecha)) }
+  return { ...db, sesiones: [...db.sesiones, ...sesiones].sort((a, b) => a.inicio.localeCompare(b.inicio)), pesadas: [...db.pesadas, ...pesadas].sort((a, b) => a.fecha.localeCompare(b.fecha)) }
 }

@@ -60,6 +60,10 @@ describe('pasos del entreno', () => {
     const t = trabajos(crearPasos(PRUEBA, perfil)).filter((x) => x.bloqueTipo === 'prueba')
     expect(t.map((x) => x.modo)).toEqual(['maximo', 'maximo', 'maximo', 'cronometro'])
     expect(t.every((x) => x.registrar)).toBe(true)
+    // Con dos pesas, la sentadilla goblet y el peso muerto van con la pesada: las marcas piden 12 y 16 kg
+    const dos = trabajos(crearPasos(PRUEBA, perfilPrueba({ pesas: [8, 16] })))
+    expect(dos.find((x) => x.ejercicio === 'sentadilla-goblet')?.kg).toBe(16)
+    expect(dos.find((x) => x.ejercicio === 'peso-muerto')?.kg).toBe(16)
   })
 
   it('el calentamiento no se guarda como series', () => {

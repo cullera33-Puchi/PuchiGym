@@ -1,12 +1,13 @@
 import { ChevronDown, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, guardarSesion, nuevoId } from '../datos/operaciones'
 import { biciGuiada, duracionBici, faseEn, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, type BiciGuiada, type Fase } from '../lib/bici'
 import { kcalBici } from '../lib/calorias'
+import { borrarBorrador, guardarBorrador, leerBorrador, type BorradorBici } from '../lib/enCurso'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
 import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -32,27 +33,41 @@ function PerfilFases({ fases, hasta }: { fases: Fase[]; hasta?: number }) {
 
 export function BiciGuiadaPagina() {
   const { id = '' } = useParams()
+  const [buscar] = useSearchParams()
   const db = useDatos()
   const b = biciGuiada(id)
+  // «Seguir» desde Hoy: la sesión que iOS cerró a medias, si es esta
+  const [borrador] = useState(() => {
+    const x = buscar.get('seguir') === '1' ? leerBorrador() : null
+    return x?.tipo === 'bici' && x.bici === id ? x : null
+  })
   if (!b || !db.perfil) return <Navigate to="/" replace />
-  return <Reproductor key={id} bici={b} perfil={db.perfil} />
+  return <Reproductor key={id} bici={b} perfil={db.perfil} borrador={borrador} />
 }
 
 type Fase_ = 'inicio' | 'marcha' | 'fin'
 
-function Reproductor({ bici, perfil }: { bici: BiciGuiada; perfil: Perfil }) {
+function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Perfil; borrador: BorradorBici | null }) {
   const navegar = useNavigate()
   const { avisar, confirmar } = useInterfaz()
   const ref = perfil.vatios_comodos
   const total = duracionBici(bici)
-  const [fase, setFase] = useState<Fase_>('inicio')
+  // Con borrador, la cuenta sigue con la hora real desde que se empezó: el pedaleo siguió aunque la app se cerrara
+  const [fase, setFase] = useState<Fase_>(borrador ? (borrador.hecho !== null ? 'fin' : 'marcha') : 'inicio')
   const [ahora, setAhora] = useState(() => Date.now())
-  const [pausado, setPausado] = useState(false)
-  const inicio = useRef(0)
-  const inicioIso = useRef('')
-  const pausaDesde = useRef<number | null>(null)
+  const [pausado, setPausado] = useState(borrador?.pausaDesde != null && borrador.hecho === null)
+  const inicio = useRef(borrador?.inicioMs ?? 0)
+  const inicioIso = useRef(borrador?.inicioIso ?? '')
+  const pausaDesde = useRef<number | null>(borrador?.pausaDesde ?? null)
   const avisado = useRef(new Set<string>())
-  const [hecho, setHecho] = useState(0)
+  const [hecho, setHecho] = useState(borrador?.hecho ?? 0)
+
+  /** Borrador en el iPhone: si iOS cierra la app, Hoy ofrece seguir (v0.5.1) */
+  const apuntarBorrador = useCallback(
+    (segundosHechos: number | null) =>
+      guardarBorrador({ tipo: 'bici', bici: bici.id, nombre: bici.nombre, inicioMs: inicio.current, inicioIso: inicioIso.current, pausaDesde: pausaDesde.current, hecho: segundosHechos, guardado: Date.now() }),
+    [bici.id, bici.nombre],
+  )
 
   const transcurrido = fase === 'marcha' ? Math.max(0, ((pausado && pausaDesde.current ? pausaDesde.current : ahora) - inicio.current) / 1000) : hecho
   const { indice, restante } = faseEn(bici.fases, transcurrido)
@@ -67,8 +82,9 @@ function Reproductor({ bici, perfil }: { bici: BiciGuiada; perfil: Perfil }) {
       setHecho(Math.round(segundos))
       setFase('fin')
       pantallaEncendida(false)
+      apuntarBorrador(Math.round(segundos))
     },
-    [],
+    [apuntarBorrador],
   )
 
   useEffect(() => {
@@ -112,12 +128,15 @@ function Reproductor({ bici, perfil }: { bici: BiciGuiada; perfil: Perfil }) {
     avisado.current = new Set()
     setAhora(Date.now())
     setFase('marcha')
+    apuntarBorrador(null)
     registrar('info', 'Bici guiada empezada', { sesion: bici.id })
   }
 
   const pausar = () => {
     vibrar()
     if (pausado) {
+      prepararAudio()
+      pantallaEncendida(true)
       inicio.current += Date.now() - (pausaDesde.current ?? Date.now())
       pausaDesde.current = null
       setPausado(false)
@@ -127,6 +146,7 @@ function Reproductor({ bici, perfil }: { bici: BiciGuiada; perfil: Perfil }) {
       setPausado(true)
       window.speechSynthesis?.cancel()
     }
+    apuntarBorrador(null)
   }
 
   const terminarAntes = async () => {
@@ -222,6 +242,9 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
   const [guardada, setGuardada] = useState(false)
   const [nuevaRef, setNuevaRef] = useState<number | null>(null)
+  // Un solo id por sesión y sin guardar dos veces a la vez: un doble toque no la duplica (v0.5.1)
+  const [idSesion] = useState(nuevoId)
+  const guardando = useRef(false)
   const vatiosSesion = esPrueba ? vatiosMediosPrueba(vatios, ref) : vatios
   const kcal = kcalBici(vatiosSesion, segundos)
   const minutos = Math.max(1, Math.round(segundos / 60))
@@ -229,8 +252,18 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
   const refPrueba = esPrueba && usarPrueba ? redondearVatios(vatios) : null
 
   const guardar = async () => {
+    if (guardando.current) return
+    guardando.current = true
+    try {
+      await guardarHecha()
+    } finally {
+      guardando.current = false
+    }
+  }
+
+  const guardarHecha = async () => {
     const s: Sesion = {
-      id: nuevoId(),
+      id: idSesion,
       fecha: diaLocal(new Date(inicioIso)),
       inicio: inicioIso,
       duracion_s: segundos,
@@ -251,6 +284,7 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
       return referencia ? actualizarPerfil(conSesion, { vatios_comodos: referencia }) : conSesion
     }, 'Sesión de bici guardada')
     if (error) return onAviso(error)
+    borrarBorrador()
     registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba })
     setGuardada(true)
   }
@@ -356,16 +390,28 @@ export function BiciApuntar() {
   const [vatios, setVatios] = useState(ref)
   const [kcalMaquina, setKcalMaquina] = useState('')
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
+  const [idSesion] = useState(nuevoId)
+  const guardando = useRef(false)
   if (!db.perfil) return <Navigate to="/" replace />
   const kcal = kcalBici(vatios, minutos * 60)
 
   const guardar = async () => {
+    if (guardando.current) return
+    guardando.current = true
+    try {
+      await guardarHecha()
+    } finally {
+      guardando.current = false
+    }
+  }
+
+  const guardarHecha = async () => {
     const fecha = dia === 'hoy' ? hoyIso() : sumarDias(hoyIso(), -1)
     const ahora = new Date()
     // La hora de inicio: hace los minutos de la sesión (hoy) o a la misma hora de ayer
     const inicio = new Date(ahora.getTime() - minutos * 60000 - (dia === 'ayer' ? 86400000 : 0))
     const s: Sesion = {
-      id: nuevoId(),
+      id: idSesion,
       fecha,
       inicio: inicio.toISOString(),
       duracion_s: minutos * 60,

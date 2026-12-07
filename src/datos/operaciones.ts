@@ -2,7 +2,7 @@
  * Todo cambio de datos pasa por una función pura de este fichero, aplicada con cambiar() o intentar().
  * Aquí van las comprobaciones (valores posibles, identificadores únicos), con sus pruebas.
  */
-import { existeEjercicio } from '../lib/ejercicios'
+import { ejercicio, existeEjercicio, varianteDe } from '../lib/ejercicios'
 import { NIVEL_SIGUIENTE } from '../lib/nivel'
 import { fijarDia, limpiarCambios, materialDe, sesionesQueCaben } from '../lib/plan'
 import { calcularProgresion, DIAS_MOLESTIA, sumarDescansos } from '../lib/progresion'
@@ -94,11 +94,15 @@ export function subirNivel(db: BaseDatos, ahora = new Date().toISOString()): Bas
   return guardarPerfil(db, { ...p, nivel: a, programa_id: programaDeNivel(a, materialDe(p)).id, programa_desde: ahora })
 }
 
-/** Cambia la variante de un ejercicio. La progresión de ese ejercicio vuelve a empezar */
-export function elegirVariante(db: BaseDatos, ejercicioId: string, variante: number): BaseDatos {
+/**
+ * Cambia la variante de un ejercicio. La progresión de ese ejercicio vuelve a empezar desde ahora: las sesiones
+ * de antes no cuentan (v0.5.1: antes se borraba y volvían a contar). Elegir la que ya tiene no cambia nada
+ */
+export function elegirVariante(db: BaseDatos, ejercicioId: string, variante: number, ahora = new Date().toISOString()): BaseDatos {
   if (!db.perfil) throw new ErrorDatos('Falta completar el primer uso')
+  if (!existeEjercicio(ejercicioId)) throw new ErrorDatos('Ejercicio desconocido')
   const progresion = { ...db.perfil.progresion }
-  if (db.perfil.variantes[ejercicioId] !== variante) delete progresion[ejercicioId]
+  if (varianteDe(ejercicio(ejercicioId), db.perfil.variantes) !== variante) progresion[ejercicioId] = { nivel: 0, desde: ahora }
   return actualizarPerfil(db, { variantes: { ...db.perfil.variantes, [ejercicioId]: variante }, progresion })
 }
 
@@ -120,6 +124,9 @@ export function quitarMolestia(db: BaseDatos, ejercicioId: string): BaseDatos {
  * ajustados durante la sesión (segundos de más o de menos tras cada ejercicio).
  */
 export function terminarSesion(db: BaseDatos, s: Sesion, descansos: Record<string, number> = {}): BaseDatos {
+  // Ya guardada (doble toque o reintento tras un fallo al escribir): solo se sustituye, sin volver a sumar
+  // la progresión ni los descansos (v0.5.1)
+  if (db.sesiones.some((x) => x.id === s.id)) return guardarSesion(db, s)
   const conSesion = guardarSesion(db, s)
   const p = conSesion.perfil
   if (!p || s.prueba) return conSesion

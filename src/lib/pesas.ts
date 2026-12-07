@@ -6,6 +6,9 @@ import { EJERCICIOS } from './ejercicios'
 import { MAX_PROGRESION } from './progresion'
 import type { Perfil } from './tipos'
 
+/** Pesas que se pueden apuntar: las que se suelen vender */
+export const PESAS_POSIBLES = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
+
 /** Pesa más pesada que se propone */
 export const PESA_MAXIMA = 32
 
@@ -19,5 +22,6 @@ export function sugerirPesa(perfil: Pick<Perfil, 'con_pesa' | 'pesas' | 'variant
     const variante = perfil.variantes[e.id] ?? e.inicial ?? 0
     return variante >= e.variantes.length - 1 && (perfil.progresion[e.id]?.nivel ?? 0) >= MAX_PROGRESION
   })
-  return alTope ? mayor + 4 : null
+  // La primera que se vende con 4 kg más o algo más (v0.5.1: de 22 kg proponía 26, que no se vende)
+  return alTope ? (PESAS_POSIBLES.find((k) => k >= mayor + 4) ?? null) : null
 }

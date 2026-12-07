@@ -5,6 +5,7 @@
  */
 import { ejercicio, VARIANTE_NORMAL } from './ejercicios'
 import { formatearNumero } from './formato'
+import { pruebaValida } from './plan'
 import { PRUEBAS } from './programas'
 import type { Material, Nivel, SerieHecha, Sesion } from './tipos'
 
@@ -92,10 +93,10 @@ export function evaluarMarcas(series: SerieHecha[], material: Material, nivel: N
   return { de: nivel, a, marcas, lista: marcas.every((m) => m.conseguida) }
 }
 
-/** La última prueba de nivel real (sin datos de prueba) con ese material */
+/** La última prueba de nivel que vale (real y con algo medido) con ese material */
 export function ultimaPrueba(sesiones: Sesion[], material: Material): Sesion | null {
   const id = PRUEBAS[material].id
-  return sesiones.filter((s) => s.plantilla === id && !s.prueba).reduce<Sesion | null>((u, s) => (!u || s.inicio > u.inicio ? s : u), null)
+  return sesiones.filter((s) => s.plantilla === id && pruebaValida(s)).reduce<Sesion | null>((u, s) => (!u || s.inicio > u.inicio ? s : u), null)
 }
 
 /** Lo hecho en la prueba para una marca, en texto: «8, de rodillas», «30 s», «12 con 16 kg» */

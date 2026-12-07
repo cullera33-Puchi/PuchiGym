@@ -124,6 +124,7 @@ export function GraficoPeso({ puntos, objetivo, tendencia }: { puntos: PuntoPeso
           width={ancho}
           height={alto}
           className="block touch-pan-y select-none"
+          data-deslizable
           role="img"
           aria-label="Evolución del peso"
           onPointerDown={elegir}
@@ -232,6 +233,7 @@ export function GraficoBarras({ barras, series, unidad, objetivo }: { barras: Ba
           width={ancho}
           height={alto}
           className="block touch-pan-y select-none"
+          data-deslizable
           role="img"
           aria-label={`Barras por semana, en ${unidad}`}
           onPointerDown={elegir}
@@ -337,6 +339,7 @@ export function GraficoLinea({ puntos, unidad, color, etiqueta, desdeCero = fals
         width={ancho}
         height={alto}
         className="block touch-pan-y select-none"
+        data-deslizable
         role="img"
         aria-label={etiqueta}
         onPointerDown={elegir}

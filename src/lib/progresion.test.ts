@@ -72,6 +72,8 @@ describe('progresión por ejercicio', () => {
     expect(sugerirPesa(perfil)).toBeNull()
     const tope = perfilPrueba({ pesas: [16], variantes: { 'sentadilla-goblet': 3 }, progresion: { 'sentadilla-goblet': { nivel: MAX_PROGRESION, desde: '' } } })
     expect(sugerirPesa(tope)).toBe(20)
+    // Solo pesas que se venden: de 22 kg, la de 28 (no hay de 26)
+    expect(sugerirPesa({ ...tope, pesas: [22] })).toBe(28)
     expect(sugerirPesa({ ...tope, pesas: [32] })).toBeNull()
     expect(sugerirPesa({ ...tope, con_pesa: false })).toBeNull()
   })

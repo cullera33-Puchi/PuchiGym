@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { subirNivel } from '../datos/operaciones'
 import { MARCAS, evaluarMarcas, NIVEL_SIGUIENTE, textoHecho, ultimaPrueba } from './nivel'
 import { basePrueba, perfilPrueba, sesionPrueba } from './perfilPrueba'
-import { siguientePesas } from './plan'
+import { hayPrueba, siguientePesas } from './plan'
 import type { SerieHecha } from './tipos'
 
 const serie = (ejercicio: string, variante: number, reps: number | null, segundos: number | null = null, kg: number | null = null): SerieHecha => ({ ejercicio, variante, kg, reps, segundos, objetivo: 0 })
@@ -53,6 +53,13 @@ describe('subir de nivel', () => {
     const conPesa = sesionPrueba('2026-12-06', 'pesas', { plantilla: 'prueba' })
     expect(ultimaPrueba([b, a, falsa, conPesa], 'cuerpo')?.id).toBe(b.id)
     expect(ultimaPrueba([a], 'pesa')).toBeNull()
+    // Una prueba dejada en el calentamiento, sin nada medido, no cuenta ni tapa la anterior
+    const vacia = sesionPrueba('2026-12-07', 'pesas', { plantilla: 'prueba-cuerpo', series: [], incompleta: true })
+    expect(ultimaPrueba([a, b, vacia], 'cuerpo')?.id).toBe(b.id)
+    expect(hayPrueba([vacia], 'cuerpo')).toBe(false)
+    // Terminada antes con algo medido, sí
+    const aMedias = sesionPrueba('2026-12-06', 'pesas', { plantilla: 'prueba-cuerpo', incompleta: true })
+    expect(hayPrueba([aMedias], 'cuerpo')).toBe(true)
   })
 
   it('subir cambia el nivel y el programa, sin otra prueba inicial', () => {

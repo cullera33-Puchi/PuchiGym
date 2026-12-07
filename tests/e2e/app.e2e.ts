@@ -87,6 +87,35 @@ test('entreno guiado: empezar, apuntar, terminar y guardar', async ({ page }) =>
   expect(e).toEqual([])
 })
 
+test('entreno a medias: si iOS cierra la app, Hoy deja seguir donde se quedó', async ({ page }) => {
+  const e = errores(page)
+  await primerUso(page)
+  await page.getByRole('button', { name: 'Empezar', exact: true }).first().tap()
+  await page.getByRole('button', { name: 'Empezar', exact: true }).tap()
+  for (let i = 0; i < 12 && !(await page.getByRole('button', { name: 'Hecho', exact: true }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'Saltar este paso' }).tap()
+  }
+  await page.getByRole('button', { name: 'Hecho', exact: true }).tap()
+  await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
+  // iOS cierra la app en el descanso: al abrirla otra vez, arranca en Hoy con el entreno a medias
+  await page.goto('/')
+  await expect(page.getByText('Tienes un entreno a medias')).toBeVisible()
+  await expect(page.getByText(/Llevas 1 serie de \d+/)).toBeVisible()
+  await page.getByRole('button', { name: 'Seguir', exact: true }).tap()
+  // Sigue en el descanso, en pausa hasta tocar «Seguir»
+  await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Seguir', exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Pausa', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Terminar', exact: true }).tap()
+  await page.getByRole('button', { name: 'Terminar y guardar' }).tap()
+  await page.getByRole('button', { name: 'Guardar', exact: true }).tap()
+  await expect(page.getByRole('heading', { name: 'Guardada' })).toBeVisible()
+  await page.getByRole('button', { name: 'Listo' }).tap()
+  await expect(page.getByLabel('lunes: hecho, pesa')).toBeVisible()
+  await expect(page.getByText('Tienes un entreno a medias')).toHaveCount(0)
+  expect(e).toEqual([])
+})
+
 test('bici apuntada, peso, progreso y ajustes con datos de prueba', async ({ page }) => {
   const e = errores(page)
   await primerUso(page)

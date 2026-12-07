@@ -726,7 +726,8 @@ export const PRUEBA: Plantilla = {
       descanso: 90,
       items: [
         { ejercicio: 'flexiones' },
-        { ejercicio: 'sentadilla-goblet', carga: 'media' },
+        // Con varias pesas, la pesada: las marcas de subir de nivel piden 12 y 16 kg (v0.5.1: antes, la del medio)
+        { ejercicio: 'sentadilla-goblet', carga: 'pesada' },
         { ejercicio: 'peso-muerto', carga: 'pesada' },
         { ejercicio: 'plancha' },
       ],

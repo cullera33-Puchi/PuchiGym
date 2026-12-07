@@ -19,11 +19,9 @@ import { evaluarMarcas, ultimaPrueba } from '../lib/nivel'
 import { formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
 import { materialDe, progresoPrograma } from '../lib/plan'
+import { PESAS_POSIBLES } from '../lib/pesas'
 import { ejerciciosDe, MINUTOS_PARA_CORTA, PROGRAMAS, programa as buscarPrograma, programaDeNivel, PRUEBAS, sueltasDe, type Plantilla } from '../lib/programas'
 import type { Material, Perfil } from '../lib/tipos'
-
-/** Pesas que se pueden elegir */
-export const PESAS_POSIBLES = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
 
 const CLAVE_VISTA = 'puchigym-entrenar-vista'
 

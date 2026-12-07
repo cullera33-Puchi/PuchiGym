@@ -85,10 +85,19 @@ export interface Proyeccion {
   semanas: number
 }
 
-/** Cuándo se llega al objetivo con el ritmo de la tendencia (null si no se va en esa dirección) */
-export function proyectar(t: Tendencia, objetivo: number, pendienteExtra = 0): Proyeccion | null {
-  const falta = objetivo - t.actual
-  if (Math.abs(falta) < 0.05) return { fecha: t.fecha, pronto: t.fecha, tarde: t.fecha, semanas: 0 }
+/**
+ * Cuándo se llega al objetivo con el ritmo de la tendencia (null si no se va en esa dirección). Se cuenta desde
+ * hoy, con el peso de la tendencia llevado a hoy: si la última pesada es de hace días, la fecha no sale en el
+ * pasado (v0.5.1). La pendiente extra (simulador) empieza a contar hoy.
+ */
+export function proyectar(t: Tendencia, objetivo: number, pendienteExtra = 0, hoy = t.fecha): Proyeccion | null {
+  const desde = hoy > t.fecha ? hoy : t.fecha
+  const actual = t.actual + t.pendiente * dias(t.fecha, desde)
+  const llegado = { fecha: desde, pronto: desde, tarde: desde, semanas: 0 }
+  // Con la tendencia, ya se habría pasado el objetivo antes de hoy
+  if (Math.sign(objetivo - actual) !== Math.sign(objetivo - t.actual)) return llegado
+  const falta = objetivo - actual
+  if (Math.abs(falta) < 0.05) return llegado
   const signo = Math.sign(falta)
   const ritmo = t.pendiente + pendienteExtra
   if (Math.sign(ritmo) !== signo || Math.abs(ritmo) < 1e-4) return null
@@ -99,9 +108,9 @@ export function proyectar(t: Tendencia, objetivo: number, pendienteExtra = 0): P
   const lento = ritmo - signo * t.error
   const nLento = Math.sign(lento) === signo && Math.abs(lento) > 1e-4 ? diasHasta(lento) : null
   return {
-    fecha: sumarDias(t.fecha, n),
-    pronto: sumarDias(t.fecha, diasHasta(rapido)),
-    tarde: nLento !== null && nLento <= 3 * 365 ? sumarDias(t.fecha, nLento) : null,
+    fecha: sumarDias(desde, n),
+    pronto: sumarDias(desde, diasHasta(rapido)),
+    tarde: nLento !== null && nLento <= 3 * 365 ? sumarDias(desde, nLento) : null,
     semanas: Math.round(n / 7),
   }
 }
@@ -160,10 +169,11 @@ export const RITMO_LENTO = 0.2
  * Cómo va el objetivo de bajar peso: llegado (a menos de 0,3 kg), parado (la tendencia no baja), lento (llega
  * después de la fecha objetivo o, sin fecha, a menos de RITMO_LENTO por semana) o en camino.
  */
-export function estadoObjetivo(t: Tendencia, objetivo: number, fechaObjetivo: string | null): EstadoObjetivo {
+export function estadoObjetivo(t: Tendencia, objetivo: number, fechaObjetivo: string | null, hoy = t.fecha): EstadoObjetivo {
   if (Math.abs(objetivo - t.actual) < 0.3) return 'llegado'
-  const p = proyectar(t, objetivo)
-  if (!p) return 'parado'
+  const p = proyectar(t, objetivo, 0, hoy)
+  // Sin fecha porque tardaría más de 3 años, pero en la buena dirección: lento, no parado (v0.5.1)
+  if (!p) return Math.sign(t.pendiente) === Math.sign(objetivo - t.actual) && Math.abs(t.pendiente) >= 1e-4 ? 'lento' : 'parado'
   if (fechaObjetivo ? p.fecha > fechaObjetivo : Math.abs(t.kgSemana) < RITMO_LENTO) return 'lento'
   return 'en camino'
 }

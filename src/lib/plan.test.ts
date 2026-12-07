@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fijarDia, limpiarCambios, planSemana, progresoPrograma, sesionesQueCaben, siguientePesas } from './plan'
 import { perfilPrueba, sesionPrueba } from './perfilPrueba'
 import type { DiaPlan } from './plan'
+import { sumarDias } from './fechas'
 
 // El lunes 7 de diciembre de 2026
 const LUNES = '2026-12-07'
@@ -104,8 +105,23 @@ describe('plan de la semana', () => {
   it('fijar un día de pesa y bici', () => {
     const p = planSemana(perfil, [], fijarDia([], dia(3), 'doble'), LUNES)
     expect(p.dias[3]).toMatchObject({ tipo: 'doble', fijado: true, falta: ['pesas', 'bici'] })
-    // El resto de la semana se ajusta para no pasarse del objetivo
-    expect(tipos(p.dias)).toBe('pbp2---')
+    // El resto de la semana se ajusta para no pasarse del objetivo, y la pesa que falta no va pegada al jueves
+    expect(tipos(p.dias)).toBe('pb-2-p-')
+  })
+
+  it('sin dos días de pesa seguidos si hay días libres que lo evitan', () => {
+    // Pesa el lunes y una de más el martes: hoy miércoles no toca pesa, va el viernes
+    const hecho = [sesionPrueba(dia(0), 'pesas'), sesionPrueba(dia(1), 'pesas')]
+    const p = planSemana(perfil, hecho, [], dia(2))
+    expect(p.dias[2].falta).not.toContain('pesas')
+    expect(p.dias[4].falta).toContain('pesas')
+    // Los días preferidos seguidos los eligió el usuario: se respetan
+    const seguidos = planSemana(perfilPrueba({ dias_pesas: [0, 1, 2], dias_bici: [4, 5] }), [], [], LUNES)
+    expect(tipos(seguidos.dias).slice(0, 3)).toBe('ppp')
+    // La pesa del domingo anterior también cuenta como día pegado al lunes
+    const domingo = planSemana(perfil, [sesionPrueba(sumarDias(LUNES, -1), 'pesas')], [], LUNES)
+    expect(domingo.dias[0].falta).not.toContain('pesas')
+    expect(domingo.dias[6].falta).toContain('pesas')
   })
 
   it('hecha una de las dos, hoy queda la otra', () => {

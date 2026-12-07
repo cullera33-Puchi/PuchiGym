@@ -5,15 +5,20 @@ import type { BaseDatos } from '../lib/tipos'
 import { cambiar, iniciarAlmacen, obtenerDatos, suscribirDatos } from './almacen'
 import { ErrorDatos } from './operaciones'
 
-/** Carga los datos del dispositivo antes de mostrar la app y hace la copia diaria */
+/** Carga los datos del dispositivo antes de mostrar la app y hace la copia diaria, al abrirla y al volver a ella */
 export function ProveedorDatos({ children }: { children: ReactNode }) {
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'error'>('cargando')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    // iOS deja la app suspendida días enteros: la copia diaria se hace al abrirla y también al volver a ella (v0.5.1)
+    const alVolver = () => {
+      if (document.visibilityState === 'visible' && obtenerDatos().perfil) void copiaDiaria()
+    }
     iniciarAlmacen().then(
       async () => {
         setEstado('listo')
+        document.addEventListener('visibilitychange', alVolver)
         if (obtenerDatos().perfil) await copiaDiaria()
       },
       (e) => {
@@ -22,6 +27,7 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
         setEstado('error')
       },
     )
+    return () => document.removeEventListener('visibilitychange', alVolver)
   }, [])
 
   if (estado === 'cargando') return <div className="grid min-h-dvh place-items-center text-sm text-zinc-500">Cargando…</div>
@@ -62,8 +68,10 @@ export async function intentar(operacion: (db: BaseDatos) => BaseDatos, descripc
 // oxlint-disable-next-line react/only-export-components
 export async function intentarDeshacible(operacion: (db: BaseDatos) => BaseDatos, descripcion?: string): Promise<{ error: string | null; deshacer: () => Promise<boolean> }> {
   const antes = obtenerDatos()
-  const error = await intentar(operacion, descripcion)
-  const despues = obtenerDatos()
+  // El resultado de esta operación, no lo que haya al terminar de escribir: si entre medias llega otro cambio,
+  // deshacer no lo borra (v0.5.1)
+  let despues: BaseDatos | null = null
+  const error = await intentar((d) => (despues = operacion(d)), descripcion)
   return {
     error,
     deshacer: async () => {

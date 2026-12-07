@@ -5,14 +5,16 @@
  * «Más tarde». Sin conexión o sin novedades, actualiza directamente.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { esperarGuardado } from '../datos/almacen'
 import { registrar } from '../lib/registro'
 import { APP_VERSION, cargarNovedades, compararVersiones, novedadesPosteriores, type Novedad } from '../lib/version'
 import { Hoja, useInterfaz } from './Interfaz'
 
 interface ValorActualizacion {
   pendiente: boolean
-  actualizar: () => void
+  actualizar: () => Promise<void>
   verNovedades: () => Promise<void>
   buscar: () => Promise<void>
 }
@@ -43,13 +45,20 @@ export function ProveedorActualizacion({ children }: { children: ReactNode }) {
     },
   })
 
-  // Un segundo toque mientras se aplica no repite la actualización (v0.46.1: se vio dos veces en el registro)
+  // En un entreno o en la bici guiada no se avisa ni se recarga: lo hecho aún no está guardado (v0.5.1)
+  const { pathname } = useLocation()
+  const entrenando = /^\/(entreno|bici)\//.test(pathname)
+  const entrenandoRef = useRef(entrenando)
+  entrenandoRef.current = entrenando
+
+  // Un segundo toque mientras se aplica no repite la actualización
   const aplicando = useRef(false)
-  const actualizar = useCallback(() => {
-    if (aplicando.current) return
+  const actualizar = useCallback(async () => {
+    if (aplicando.current || entrenandoRef.current) return
     aplicando.current = true
     registrar('info', 'Actualización aplicada por el usuario')
-    updateServiceWorker(true)
+    await esperarGuardado()
+    await updateServiceWorker(true)
   }, [updateServiceWorker])
 
   // «Actualizar» en el aviso: las novedades que faltan, o la actualización directa
@@ -57,18 +66,19 @@ export function ProveedorActualizacion({ children }: { children: ReactNode }) {
     const lista = await cargarNovedades()
     const nuevas = novedadesPosteriores(lista ?? [])
     if (!nuevas.length) {
-      actualizar()
+      await actualizar()
       return
     }
     setHoja({ lista: nuevas, oferta: true })
     registrar('info', 'Novedades mostradas', { versiones: nuevas.length })
   }, [actualizar])
 
+  // Si llega durante un entreno, el aviso espera a que se salga de él
   useEffect(() => {
-    if (!pendiente) return
+    if (!pendiente || entrenando) return
     registrar('info', 'Nueva versión descargada, pendiente de aplicar')
     avisar('Nueva versión disponible', { texto: 'Actualizar', fn: alTocarActualizar }, 12000)
-  }, [pendiente, avisar, alTocarActualizar])
+  }, [pendiente, entrenando, avisar, alTocarActualizar])
 
   // Al volver a la app se comprueba si hay versión nueva
   useEffect(() => {
@@ -119,7 +129,7 @@ export function ProveedorActualizacion({ children }: { children: ReactNode }) {
               <button className="boton-secundario" onClick={() => setHoja(null)}>
                 Más tarde
               </button>
-              <button className="boton-primario" onClick={actualizar}>
+              <button className="boton-primario" onClick={() => void actualizar()}>
                 Actualizar
               </button>
             </>

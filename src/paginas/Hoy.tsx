@@ -7,12 +7,13 @@ import { iconoFuerza } from '../componentes/iconos'
 import { nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { Hoja, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
-import { intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { fijarDiaPlan, hayDatosPrueba } from '../datos/operaciones'
+import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
+import { fijarDiaPlan, hayDatosPrueba, terminarSesion } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
 import { siguienteBici, duracionBici, vatiosMediosObjetivo } from '../lib/bici'
 import { avisoExportarPospuesto, exportarArchivo, posponerAvisoExportar, suscribirCopias, tocaAvisoExportar, ultimaExportacion } from '../lib/copias'
 import { ejercicio } from '../lib/ejercicios'
+import { borrarBorrador, leerBorrador, sesionDeBorrador, seriesDe } from '../lib/enCurso'
 import { fechaLarga, INICIALES, NOMBRES_DIA, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
@@ -20,7 +21,9 @@ import { descartarSubida, evaluarMarcas, subidaDescartada, ultimaPrueba } from '
 import { mediaMovil, tendencia, ultimoPeso } from '../lib/peso'
 import { diaDe, materialDe, nombreFuerza, planSemana, siguientePesas, type DiaPlan } from '../lib/plan'
 import { ejerciciosDe, esPrueba, MINUTOS_PARA_CORTA, programaDeNivel, PRUEBAS, sueltasDe, usaPesa, type Plantilla } from '../lib/programas'
+import { registrar } from '../lib/registro'
 import { fraseSemana, racha, resumenSemana } from '../lib/semana'
+import { pantallaEncendida, prepararAudio } from '../lib/sonido'
 import type { BaseDatos, Perfil, TipoDia } from '../lib/tipos'
 
 export function Hoy() {
@@ -64,6 +67,7 @@ export function Hoy() {
         }
       />
       {hayDatosPrueba(db) && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-[13px] text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">Hay datos de prueba. Se borran en Ajustes, Pruebas.</p>}
+      <AvisoEnCurso />
       <AvisoExportar db={db} hoy={hoy} />
       <AvisoSubida db={db} perfil={perfil} />
 
@@ -402,6 +406,73 @@ function TarjetaPeso({ db, hoy, onApuntar, onVer }: { db: BaseDatos; hoy: string
       </button>
     </section>
   )
+}
+
+/**
+ * Entreno a medias (v0.5.1): iOS cerró la app en mitad de un entreno. Seguir donde se quedó, guardar lo hecho
+ * (solo fuerza) o descartarlo
+ */
+function AvisoEnCurso() {
+  const navegar = useNavigate()
+  const { avisar, confirmar } = useInterfaz()
+  const [b, setB] = useState(() => leerBorrador())
+  if (!b) return null
+  const seguir = () => {
+    // Dentro del toque: iOS solo deja sonar y mantener la pantalla encendida tras un toque
+    prepararAudio()
+    pantallaEncendida(true)
+    registrar('info', 'Entreno recuperado', { tipo: b.tipo })
+    navegar(b.tipo === 'pesas' ? `/entreno/${b.plantilla}?seguir=1` : `/bici/${b.bici}?seguir=1`)
+  }
+  const guardarLoHecho = async () => {
+    if (b.tipo !== 'pesas') return
+    const error = await intentar((d) => terminarSesion(d, sesionDeBorrador(b), b.ajustes), 'Entreno a medias guardado')
+    if (error) return avisar(error)
+    borrarBorrador()
+    setB(null)
+    avisar(`Guardado: ${plural(b.series.length, 'serie', 'series')}`)
+  }
+  const descartar = async () => {
+    const ok = await confirmar({ titulo: 'Descartar el entreno', texto: 'Lo hecho en ese entreno no se guardará.', aceptar: 'Descartar', peligro: true })
+    if (!ok) return
+    borrarBorrador()
+    setB(null)
+    registrar('info', 'Entreno a medias descartado', { tipo: b.tipo })
+  }
+  const detalle =
+    b.tipo === 'pesas'
+      ? b.fin
+        ? `${b.sesion.titulo}. Terminado, falta guardarlo.`
+        : `${b.sesion.titulo}. Llevas ${plural(b.series.length, 'serie', 'series')} de ${seriesDe(b.pasos)}.`
+      : b.hecho !== null
+        ? `${b.nombre}. Terminada, faltan los vatios.`
+        : `${b.nombre}. Empezaste a las ${horaLocal(b.inicioIso)}; el tiempo sigue contando desde entonces.`
+  return (
+    <section className="tarjeta mb-4 space-y-2">
+      <p className="flex items-center gap-2 text-[15px] font-semibold">
+        <Timer className="size-5 shrink-0 text-marca-600 dark:text-marca-500" /> {b.tipo === 'pesas' ? 'Tienes un entreno a medias' : 'Tienes una bici a medias'}
+      </p>
+      <p className="text-[13px] text-zinc-500">{detalle}</p>
+      <div className="flex gap-2">
+        <button className="boton-primario h-10 flex-1 rounded-xl text-[15px]" onClick={seguir}>
+          Seguir
+        </button>
+        {b.tipo === 'pesas' && b.series.length > 0 && (
+          <button className="boton-secundario h-10 flex-1 rounded-xl text-[15px]" onClick={() => void guardarLoHecho()}>
+            Guardar
+          </button>
+        )}
+        <button className="boton-secundario h-10 flex-1 rounded-xl text-[15px]" onClick={() => void descartar()}>
+          Descartar
+        </button>
+      </div>
+    </section>
+  )
+}
+
+const horaLocal = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 /** La última prueba de nivel llega a las marcas del nivel siguiente: propone subir */

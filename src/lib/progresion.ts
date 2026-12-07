@@ -2,7 +2,7 @@
  * Ajustes del entreno que la app aprende sesión a sesión: progresión por ejercicio, descanso a medida y
  * ejercicios que molestan. Funciones puras, con sus pruebas.
  */
-import { ejercicio, type Ejercicio, type Zona } from './ejercicios'
+import { ejercicio, existeEjercicio, varianteDe, type Ejercicio, type Zona } from './ejercicios'
 import { esPrueba } from './programas'
 import type { Esfuerzo, Molestia, Perfil, Progresion, SerieHecha, Sesion } from './tipos'
 
@@ -35,12 +35,12 @@ export function veredicto(series: SerieHecha[], esfuerzo: Esfuerzo | null): Vere
   return 'bien'
 }
 
-/** Veredicto de cada ejercicio de una sesión (las pruebas de nivel no cuentan) */
-export function veredictosSesion(s: Sesion): Map<string, Veredicto> {
+/** Veredicto de cada ejercicio de una sesión (las pruebas de nivel no cuentan). `cuenta` elige las series que valen */
+export function veredictosSesion(s: Sesion, cuenta: (x: SerieHecha) => boolean = () => true): Map<string, Veredicto> {
   const r = new Map<string, Veredicto>()
   if (s.tipo !== 'pesas' || esPrueba(s.plantilla)) return r
   const porEjercicio = new Map<string, SerieHecha[]>()
-  for (const x of s.series) porEjercicio.set(x.ejercicio, [...(porEjercicio.get(x.ejercicio) ?? []), x])
+  for (const x of s.series) if (cuenta(x)) porEjercicio.set(x.ejercicio, [...(porEjercicio.get(x.ejercicio) ?? []), x])
   for (const [ej, series] of porEjercicio) {
     const v = veredicto(series, s.esfuerzo)
     if (v) r.set(ej, v)
@@ -55,19 +55,34 @@ export interface CambioProgresion {
 }
 
 /**
- * Progresión tras guardar una sesión: dos sesiones fáciles seguidas de un ejercicio suben un paso (hasta
- * MAX_PROGRESION); dos duras seguidas bajan uno. Solo cuentan las sesiones desde el último cambio.
- * `sesiones` ya incluye la sesión nueva.
+ * La serie se hizo con la variante que el ejercicio tiene ahora. Las hechas con otra (la más fácil por una
+ * molestia, o la anterior a un cambio) no cuentan para su progresión (v0.5.1)
  */
-export function calcularProgresion(perfil: Pick<Perfil, 'progresion'>, sesiones: Sesion[], nueva: Sesion): { progresion: Record<string, Progresion>; cambios: CambioProgresion[] } {
+export function conVarianteActual(variantes: Record<string, number>): (x: SerieHecha) => boolean {
+  return (x) => {
+    if (!existeEjercicio(x.ejercicio)) return false
+    const e = ejercicio(x.ejercicio)
+    if (!e.variantes) return true
+    const hecha = Math.min(Math.max(0, x.variante ?? e.inicial ?? 0), e.variantes.length - 1)
+    return hecha === varianteDe(e, variantes)
+  }
+}
+
+/**
+ * Progresión tras guardar una sesión: dos sesiones fáciles seguidas de un ejercicio suben un paso (hasta
+ * MAX_PROGRESION); dos duras seguidas bajan uno. Solo cuentan las sesiones desde el último cambio y las
+ * series con la variante actual. `sesiones` ya incluye la sesión nueva.
+ */
+export function calcularProgresion(perfil: Pick<Perfil, 'progresion'> & Partial<Pick<Perfil, 'variantes'>>, sesiones: Sesion[], nueva: Sesion): { progresion: Record<string, Progresion>; cambios: CambioProgresion[] } {
   const progresion = { ...perfil.progresion }
   const cambios: CambioProgresion[] = []
+  const cuenta = conVarianteActual(perfil.variantes ?? {})
   const reales = sesiones.filter((s) => !s.prueba && s.tipo === 'pesas' && !esPrueba(s.plantilla)).sort((a, b) => a.inicio.localeCompare(b.inicio))
-  for (const [ej] of veredictosSesion(nueva)) {
+  for (const [ej] of veredictosSesion(nueva, cuenta)) {
     const actual = progresion[ej] ?? { nivel: 0, desde: '' }
     const ultimos = reales
       .filter((s) => s.inicio > actual.desde && s.inicio <= nueva.inicio)
-      .map((s) => veredictosSesion(s).get(ej))
+      .map((s) => veredictosSesion(s, cuenta).get(ej))
       .filter((v): v is Veredicto => !!v)
       .slice(-2)
     if (ultimos.length < 2) continue

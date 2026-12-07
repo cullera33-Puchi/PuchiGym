@@ -1,5 +1,25 @@
 # Cambios
 
+## 0.5.1 (07/12/2026)
+
+Revisión del código y de la estabilidad pedida por el usuario: tres revisiones independientes y sus hallazgos, todos corregidos con su prueba. Sin cambio de esquema.
+
+- Entreno a medias (`src/lib/enCurso.ts`): borrador en `localStorage` (`puchigym-entreno-en-curso`, 12 horas) a cada paso del entreno guiado y en cada cambio de la bici. Si iOS cierra la app, Hoy enseña «Tienes un entreno a medias» con «Seguir» (vuelve en pausa al mismo paso, `?seguir=1`), «Guardar» (lo hecho, como sesión a medias) y «Descartar».
+- Sin dobles guardados: id de sesión estable y guarda contra el doble toque en el entreno, la bici guiada y la bici apuntada; `terminarSesion` es idempotente.
+- Entreno: saltar o volver con la pausa puesta ya no suma el tiempo de pausa y el paso nuevo empieza en pausa; «Terminar antes» marca la sesión como a medias (`incompleta`) solo si faltan series; el audio y la pantalla encendida se recuperan al reanudar (`reanudarAudio`, `pedirCandado` sin peticiones dobles).
+- Progresión: solo cuentan las series hechas con la variante actual (`conVarianteActual`); cambiar de variante empieza de cero desde ese momento (`elegirVariante`, que rechaza ejercicios desconocidos).
+- Prueba de nivel con pesa: la sentadilla goblet usa la pesa pesada, como piden las marcas. Una prueba sin series no cuenta (`pruebaValida`), ni una prueba de bici a medias.
+- Plan: el domingo anterior cuenta para no poner dos días de pesa seguidos, y un día de pesa preferido no se usa si queda pegado a otro que no se eligió (`pegadoSinElegir`).
+- Peso: la proyección cuenta desde hoy y no desde la última pesada; si la tendencia ya pasó el objetivo, «llegado»; «lento» en lugar de «parado» cuando se va en la buena dirección pero se tardaría más de 3 años.
+- Pesa más pesada: `sugerirPesa` propone la siguiente pesa del catálogo (`PESAS_POSIBLES`, movido a `src/lib/pesas.ts`).
+- Datos de prueba: ya no borran las pesadas reales del mismo día.
+- Copias: la de antes de importar solo se salta si los datos son idénticos a los de la última (`copiaRepetida`) y espera a que termine el guardado; la copia diaria también al volver a la app; el aviso de exportar usa el día local.
+- Actualización: sin aviso durante un entreno o una bici; «Actualizar» espera al guardado antes de recargar.
+- «Deshacer» podía volver a un estado anterior si había otro cambio a la vez (`intentarDeshacible` toma el estado dentro de la operación).
+- Pantalla de error (`ErrorPantalla`): un fallo de una pantalla se anota en el registro y ofrece volver al inicio, en lugar de dejar la pantalla en blanco.
+- Gráficos: los táctiles ya no disparan la vuelta atrás al deslizar (`data-deslizable`). La imagen del resumen del mes se prepara antes del toque, para que la hoja de compartir se abra.
+- Pruebas: 178 unitarias (nuevas: borrador del entreno, «Deshacer» con IndexedDB simulado, copias, plan, nivel, peso, progresión y datos de prueba) y 7 recorridos de navegador (nuevo: entreno a medias).
+
 ## 0.5.0 (07/12/2026)
 
 Pedida por el usuario. Sin cambio de esquema.

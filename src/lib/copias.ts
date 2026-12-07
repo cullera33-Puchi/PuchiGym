@@ -5,7 +5,7 @@
  * - Copia manual y copias automáticas antes de restaurar, importar o borrar.
  * - Se conservan las de los 3 últimos días (hoy y los dos anteriores), de cualquier tipo, y se borran solas
  *   (decisión del usuario, v0.3.0). Siempre queda al menos la más reciente y nunca más de 10. Antes de
- *   importar no se repite la copia si ya hay una de hace menos de 15 minutos.
+ *   importar no se repite la copia si la última es de hace menos de 15 minutos y tiene los mismos datos.
  * - Exportar: archivo JSON con todos los datos, para guardarlo en Archivos o iCloud Drive y cargarlo
  *   en otro dispositivo. Importar sustituye todo por el contenido del archivo, exactamente igual.
  */
@@ -14,6 +14,7 @@ import { crearArchivo, leerArchivo, resumenArchivo, serializar, validarArchivo, 
 import { compartirArchivo, type ResultadoCompartir } from './compartir'
 import { hoyIso, sumarDias } from './fechas'
 import { registrar } from './registro'
+import type { BaseDatos } from './tipos'
 
 export type TipoCopia = 'diaria' | 'manual' | 'antes de restaurar' | 'antes de importar' | 'antes de borrar'
 
@@ -45,7 +46,7 @@ export function suscribirCopias(f: () => void): () => void {
 const avisarCambio = () => oyentes.forEach((f) => f())
 
 /** Día local (no UTC) de una fecha y hora ISO: la copia de madrugada es del día que se ve en el iPhone */
-function diaLocal(iso: string): string {
+export function diaLocal(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
@@ -72,9 +73,13 @@ export function copiasSobrantes(lista: MetaCopia[], hoy = hoyIso()): string[] {
   return orden.filter((m) => !guardar.has(m.clave)).map((m) => m.clave)
 }
 
-/** Hay una copia de hace menos de 15 minutos: los datos de entonces son casi los de ahora */
-export function hayCopiaReciente(lista: MetaCopia[], ahora = Date.now()): boolean {
-  return lista.some((m) => ahora - Date.parse(m.creada) < RECIENTE_MS)
+/**
+ * La copia más reciente es de hace menos de 15 minutos y guarda exactamente los datos de ahora: otra copia
+ * no aportaría nada (v0.5.1: antes bastaba con que fuera reciente, y lo apuntado después no quedaba en ninguna)
+ */
+export function copiaRepetida(ultima: MetaCopia | undefined, archivo: ArchivoPuchiGym | undefined, datos: BaseDatos, ahora = Date.now()): boolean {
+  if (!ultima || !archivo || ahora - Date.parse(ultima.creada) >= RECIENTE_MS) return false
+  return JSON.stringify(archivo.datos) === JSON.stringify(datos)
 }
 
 // ---------------------------------------------------------------------------
@@ -146,15 +151,18 @@ export async function borrarTodasLasCopias(): Promise<number> {
 }
 
 /**
- * Guarda una copia de los datos actuales en el dispositivo. Antes de importar o de actualizar, si ya hay una
- * de hace menos de 15 minutos, no se hace otra (devuelve null)
+ * Guarda una copia de los datos actuales en el dispositivo. Antes de importar, si la última copia es de hace
+ * menos de 15 minutos y tiene los mismos datos, no se hace otra (devuelve null)
  */
 export async function hacerCopia(tipo: TipoCopia): Promise<MetaCopia | null> {
-  if (tipo === 'antes de importar' && hayCopiaReciente(await listarCopias())) {
-    registrar('info', `Copia ${tipo} no repetida: hay una reciente`)
-    return null
-  }
   await esperarGuardado()
+  if (tipo === 'antes de importar') {
+    const [ultima] = await listarCopias()
+    if (copiaRepetida(ultima, ultima ? await leerCopia(ultima.clave) : undefined, obtenerDatos())) {
+      registrar('info', `Copia ${tipo} no repetida: la última tiene los mismos datos`)
+      return null
+    }
+  }
   const archivo = crearArchivo(structuredClone(obtenerDatos()))
   const m = metaDe(archivo, tipo)
   await transaccion('readwrite', (copias, meta) => {
@@ -258,7 +266,8 @@ const CLAVE_POSPUESTO = 'puchigym-aviso-exportar'
 export function tocaAvisoExportar(primerDatoReal: string | null, ultima: string | null, pospuestoHasta: string | null, hoy: string): boolean {
   if (!primerDatoReal) return false
   if (pospuestoHasta && pospuestoHasta >= hoy) return false
-  const desde = ultima ? ultima.slice(0, 10) : primerDatoReal
+  // Día local de la exportación (v0.5.1: antes, el día UTC, y una de madrugada contaba como del día anterior)
+  const desde = ultima ? diaLocal(ultima) : primerDatoReal
   return sumarDias(desde, DIAS_AVISO_EXPORTAR) <= hoy
 }
 

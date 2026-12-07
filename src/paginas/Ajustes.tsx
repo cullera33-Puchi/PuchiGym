@@ -10,7 +10,7 @@ import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, borrarDatosPrueba, cambiarMaterial, empezarDeCero, hayDatosPrueba } from '../datos/operaciones'
 import { resumenArchivo } from '../datos/archivo'
 import { compartirTexto, copiarTexto } from '../lib/compartir'
-import { exportarArchivo, hacerCopia, leerArchivoDeUsuario, leerCopia, listarCopias, restaurar, suscribirCopias, ultimaExportacion, type MetaCopia } from '../lib/copias'
+import { diaLocal, exportarArchivo, hacerCopia, leerArchivoDeUsuario, leerCopia, listarCopias, restaurar, suscribirCopias, ultimaExportacion, type MetaCopia } from '../lib/copias'
 import { crearDatosPrueba } from '../lib/datosPrueba'
 import { diaLargo, hora, INICIALES } from '../lib/fechas'
 import { plural } from '../lib/formato'
@@ -347,7 +347,7 @@ function Datos() {
     <>
       <Grupo
         titulo="Tus datos"
-        pie={`Todo se guarda solo en este iPhone. Exporta el archivo de vez en cuando a Archivos o iCloud Drive: es tu copia fuera del móvil y sirve para pasar los datos a otro iPhone.${exportada ? ` Última exportación: ${diaLargo(exportada.slice(0, 10))}.` : ''}`}
+        pie={`Todo se guarda solo en este iPhone. Exporta el archivo de vez en cuando a Archivos o iCloud Drive: es tu copia fuera del móvil y sirve para pasar los datos a otro iPhone.${exportada ? ` Última exportación: ${diaLargo(diaLocal(exportada))}.` : ''}`}
       >
         <Fila texto="Exportar archivo" detalle={`${plural(db.sesiones.length, 'sesión', 'sesiones')} y ${plural(db.pesadas.length, 'pesada', 'pesadas')}`} onClick={() => void exportar()} />
         <Fila texto="Importar archivo" detalle="Sustituye todo lo de este iPhone" onClick={() => entrada.current?.click()} />
@@ -505,7 +505,7 @@ function Version() {
   return (
     <Grupo titulo="Versión" pie="Las actualizaciones llegan solas al abrir la app con conexión.">
       <Fila texto="Novedades" valor={APP_VERSION} onClick={() => void verNovedades()} />
-      {pendiente ? <Fila texto="Actualizar ahora" detalle="Hay una versión nueva" onClick={actualizar} /> : <Fila texto="Buscar actualización" onClick={() => void buscar()} />}
+      {pendiente ? <Fila texto="Actualizar ahora" detalle="Hay una versión nueva" onClick={() => void actualizar()} /> : <Fila texto="Buscar actualización" onClick={() => void buscar()} />}
     </Grupo>
   )
 }

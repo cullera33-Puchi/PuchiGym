@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { crearDatosPrueba } from '../lib/datosPrueba'
 import { basePrueba, perfilPrueba, sesionPrueba } from '../lib/perfilPrueba'
+import { ejercicio, varianteDe } from '../lib/ejercicios'
 import { leerArchivo, migrar, serializar } from './archivo'
 import { actualizarPerfil, apuntarPeso, borrarDatosPrueba, cambiarMaterial, elegirVariante, empezarPrograma, ErrorDatos, fijarDiaPlan, guardarPerfil, hayDatosPrueba, marcarMolestia, quitarMolestia, terminarSesion } from './operaciones'
 
@@ -35,6 +36,10 @@ describe('operaciones', () => {
     const sin = borrarDatosPrueba(con)
     expect(sin.pesadas).toEqual(real.pesadas)
     expect(sin.sesiones).toEqual([])
+    // Con una pesada real cada día, ninguna se pierde (v0.5.1: se perdían las de los días con pesada inventada)
+    let diaria = basePrueba()
+    for (let d = 1; d <= 7; d++) diaria = apuntarPeso(diaria, { fecha: `2026-12-0${d}`, kg: 84 + d / 10, cintura: null })
+    expect(borrarDatosPrueba(crearDatosPrueba(diaria, '2026-12-07')).pesadas).toEqual(diaria.pesadas)
   })
 })
 
@@ -70,7 +75,11 @@ describe('lo que la app aprende', () => {
   it('cambiar de variante empieza de cero la progresión de ese ejercicio', () => {
     const db = guardarPerfil(basePrueba(), perfilPrueba({ variantes: { flexiones: 1 }, progresion: { flexiones: { nivel: 2, desde: '' }, sentadilla: { nivel: 1, desde: '' } } }))
     expect(elegirVariante(db, 'flexiones', 1).perfil?.progresion.flexiones?.nivel).toBe(2)
-    expect(elegirVariante(db, 'flexiones', 2).perfil?.progresion).toEqual({ sentadilla: { nivel: 1, desde: '' } })
+    expect(elegirVariante(db, 'flexiones', 2, '2026-12-07T10:00:00.000Z').perfil?.progresion).toEqual({ flexiones: { nivel: 0, desde: '2026-12-07T10:00:00.000Z' }, sentadilla: { nivel: 1, desde: '' } })
+    // Sin variante guardada, tocar la inicial (la que ya tiene) no borra lo ganado
+    const sinElegir = guardarPerfil(basePrueba(), perfilPrueba({ variantes: {}, progresion: { flexiones: { nivel: 2, desde: '' } } }))
+    const inicial = varianteDe(ejercicio('flexiones'), {})!
+    expect(elegirVariante(sinElegir, 'flexiones', inicial).perfil?.progresion.flexiones?.nivel).toBe(2)
   })
 
   it('me molesta: 14 días, sin repetir, y se puede quitar', () => {
@@ -82,7 +91,8 @@ describe('lo que la app aprende', () => {
   })
 
   it('al terminar una sesión se guardan la progresión y los descansos', () => {
-    const serie = (reps: number) => ({ ejercicio: 'flexiones', variante: 1, kg: null, reps, segundos: null, objetivo: 6 })
+    const variante = varianteDe(ejercicio('flexiones'), basePrueba().perfil!.variantes)
+    const serie = (reps: number) => ({ ejercicio: 'flexiones', variante, kg: null, reps, segundos: null, objetivo: 6 })
     const s1 = sesionPrueba('2026-12-07', 'pesas', { plantilla: 'cal-a', esfuerzo: 'facil', series: [serie(6), serie(6)] })
     const s2 = sesionPrueba('2026-12-09', 'pesas', { plantilla: 'cal-b', esfuerzo: 'facil', series: [serie(7), serie(6)] })
     let db = terminarSesion(basePrueba(), s1, { flexiones: 15 })
@@ -95,6 +105,19 @@ describe('lo que la app aprende', () => {
     // Los datos de prueba no enseñan nada
     const falsa = sesionPrueba('2026-12-10', 'pesas', { plantilla: 'cal-c', esfuerzo: 'facil', series: [serie(9)], prueba: true })
     expect(terminarSesion(db, falsa, { flexiones: 60 }).perfil).toEqual(db.perfil)
+    // Guardar otra vez la misma sesión (doble toque o reintento) no la duplica ni vuelve a sumar
+    const otraVez = terminarSesion(db, s2, { flexiones: 15, sentadilla: -15 })
+    expect(otraVez.sesiones).toHaveLength(2)
+    expect(otraVez.perfil).toEqual(db.perfil)
+  })
+
+  it('las series con otra variante (por una molestia) no cuentan para la progresión', () => {
+    const variante = varianteDe(ejercicio('flexiones'), basePrueba().perfil!.variantes)!
+    const serie = (v: number) => ({ ejercicio: 'flexiones', variante: v, kg: null, reps: 9, segundos: null, objetivo: 6 })
+    const s1 = sesionPrueba('2026-12-07', 'pesas', { plantilla: 'cal-a', esfuerzo: 'facil', series: [serie(variante - 1)] })
+    const s2 = sesionPrueba('2026-12-09', 'pesas', { plantilla: 'cal-b', esfuerzo: 'facil', series: [serie(variante - 1)] })
+    const db = terminarSesion(terminarSesion(basePrueba(), s1), s2)
+    expect(db.perfil?.progresion.flexiones).toBeUndefined()
   })
 })
 

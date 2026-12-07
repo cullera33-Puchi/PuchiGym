@@ -107,16 +107,21 @@ export function planSemana(perfil: DatosPlan, sesiones: Sesion[], cambios: Cambi
     for (const a of actividadesDe(c)) poner(f, a)
   }
 
-  // Los días preferidos de cada tipo; un día preferido de los dos queda de pesa y bici
+  // Pesas ese día: asignadas o hechas, también el domingo de la semana anterior (v0.5.1: solo miraba esta semana)
+  const esPesas = (f: string) => !!asignado.get(f)?.has('pesas') || sesiones.some((s) => s.fecha === f && s.tipo === 'pesas')
+  const pegado = (f: string) => esPesas(sumarDias(f, -1)) || esPesas(sumarDias(f, 1))
+  /** Pegado a un día de pesas que no es de los preferidos (hecho de más o fijado a mano): dos días seguidos que el usuario no eligió */
+  const pegadoSinElegir = (f: string) => [-1, 1].some((d) => esPesas(sumarDias(f, d)) && !preferidas(sumarDias(f, d)).includes('pesas'))
+
+  // Los días preferidos de cada tipo; un día preferido de los dos queda de pesa y bici. Un día de pesas pegado a otro
+  // que no se eligió se deja para el reparto de abajo, que busca días sin pesas al lado (v0.5.1)
   for (const a of ACTIVIDADES)
     for (const f of futuros) {
       if (!quedan[a]) break
-      if (!cerrado.has(f) && preferidas(f).includes(a)) poner(f, a)
+      if (!cerrado.has(f) && preferidas(f).includes(a) && !(a === 'pesas' && pegadoSinElegir(f))) poner(f, a)
     }
 
   // Lo que falta, en días libres. Las pesas, mejor sin dos días seguidos
-  const esPesas = (f: string) => !!asignado.get(f)?.has('pesas') || hechasDe(f).some((s) => s.tipo === 'pesas')
-  const pegado = (f: string) => esPesas(sumarDias(f, -1)) || esPesas(sumarDias(f, 1))
   for (const a of ACTIVIDADES)
     while (quedan[a] > 0) {
       const libres = futuros.filter((f) => !cerrado.has(f) && !asignado.get(f)?.size)
@@ -197,9 +202,15 @@ export function progresoPrograma(perfil: Pick<Perfil, 'programa_id' | 'programa_
   }
 }
 
+/**
+ * Prueba de nivel que vale: real y con algo medido (v0.5.1: antes valía una dejada en el calentamiento). Una
+ * terminada antes con parte medida vale: lo que falte sale como «Sin hacer» en las marcas
+ */
+export const pruebaValida = (s: Sesion): boolean => !s.prueba && s.series.length > 0
+
 /** Ya hay una prueba de nivel con ese material (al pasar a la pesa, se hace la suya) */
 export function hayPrueba(sesiones: Sesion[], material: Material = 'pesa'): boolean {
-  return sesiones.some((s) => s.plantilla === PRUEBAS[material].id && !s.prueba)
+  return sesiones.some((s) => s.plantilla === PRUEBAS[material].id && pruebaValida(s))
 }
 
 export type Siguiente = { tipo: 'prueba'; plantilla: Plantilla } | { tipo: 'programa'; plantilla: Plantilla; progreso: Progreso } | { tipo: 'fin'; progreso: Progreso }

@@ -28,8 +28,12 @@ export function perfilPrueba(cambios: Partial<Perfil> = {}): Perfil {
 }
 
 let n = 0
+/** Una prueba de nivel de ejemplo lleva algo medido, como una de verdad (una vacía no cuenta como hecha) */
+const SERIE_PRUEBA = { ejercicio: 'flexiones', variante: null, kg: null, reps: 5, segundos: null, objetivo: 0 }
+
 export function sesionPrueba(fecha: string, tipo: 'pesas' | 'bici', cambios: Partial<Sesion> = {}): Sesion {
   n++
+  const esPruebaNivel = cambios.plantilla === 'prueba' || cambios.plantilla === 'prueba-cuerpo'
   return {
     id: `s${n}`,
     fecha,
@@ -39,7 +43,7 @@ export function sesionPrueba(fecha: string, tipo: 'pesas' | 'bici', cambios: Par
     programa_id: null,
     plantilla: tipo === 'bici' ? 'bici-continua-20' : 'expres-10',
     titulo: 'Sesión',
-    series: [],
+    series: esPruebaNivel ? [SERIE_PRUEBA] : [],
     tiempos: null,
     bici: null,
     kcal: 200,

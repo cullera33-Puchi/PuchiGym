@@ -125,7 +125,8 @@ export function biciDeNivel(nivel: Nivel): BiciGuiada[] {
  */
 export function tocaPruebaBici(sesiones: Sesion[], hoy: string): boolean {
   const bici = sesiones.filter((s) => s.tipo === 'bici' && !s.prueba).sort((a, b) => a.inicio.localeCompare(b.inicio))
-  const pruebas = bici.filter((s) => s.plantilla === PRUEBA_BICI.id)
+  // Una prueba dejada a medias no cuenta: no cambió el ritmo cómodo (v0.5.1)
+  const pruebas = bici.filter((s) => s.plantilla === PRUEBA_BICI.id && !s.incompleta)
   const ultima = pruebas[pruebas.length - 1]
   const desde = ultima ? bici.filter((s) => s.inicio > ultima.inicio) : bici
   if (desde.length < SESIONES_PRUEBA_BICI) return false

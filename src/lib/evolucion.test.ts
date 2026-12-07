@@ -3,7 +3,7 @@ import { DIAS_PRUEBA_BICI, PRUEBA_BICI, siguienteBici, tocaPruebaBici, vatiosMed
 import { tocaAvisoExportar } from './copias'
 import { comparativaPruebas, evolucionEjercicio, resumenMes, textoAnalisis } from './evolucion'
 import { sumarDias } from './fechas'
-import { estadoObjetivo, type Tendencia } from './peso'
+import { estadoObjetivo, proyectar, type Tendencia } from './peso'
 import { basePrueba, perfilPrueba, sesionPrueba } from './perfilPrueba'
 import { siguientePesas } from './plan'
 import { PROGRAMAS, programaDeNivel, sueltasDe, usaPesa } from './programas'
@@ -113,6 +113,9 @@ describe('prueba de ritmo en la bici', () => {
     expect(tocaPruebaBici(despues, sumarDias('2026-12-05', DIAS_PRUEBA_BICI))).toBe(true)
     // La prueba no rompe la rotación de las sesiones guiadas
     expect(siguienteBici('principiante', [...cuatro, prueba]).id).toBe(siguienteBici('principiante', cuatro).id)
+    // Una prueba dejada a medias no cuenta: sigue tocando
+    const aMedias = { ...bici('2026-12-05', PRUEBA_BICI.id), incompleta: true }
+    expect(tocaPruebaBici([...cuatro, aMedias], '2026-12-07')).toBe(true)
   })
 
   it('vatios medios de toda la prueba', () => {
@@ -129,6 +132,8 @@ describe('aviso de copia', () => {
     expect(tocaAvisoExportar('2026-10-01', '2026-11-30T10:00:00.000Z', null, '2026-12-07')).toBe(false)
     expect(tocaAvisoExportar('2026-10-01', '2026-11-20T10:00:00.000Z', null, '2026-12-07')).toBe(true)
     expect(tocaAvisoExportar('2026-10-01', '2026-11-20T10:00:00.000Z', '2026-12-08', '2026-12-07')).toBe(false)
+    // Cuenta el día del iPhone: exportado a las 00:30 del 24/11 en hora local (en España, aún el 23/11 en UTC)
+    expect(tocaAvisoExportar('2026-10-01', new Date(2026, 10, 24, 0, 30).toISOString(), null, '2026-12-07')).toBe(false)
   })
 })
 
@@ -143,5 +148,17 @@ describe('camino al peso objetivo', () => {
     // Con fecha: lento si llega después
     expect(estadoObjetivo(t(-0.5), 80, '2027-01-15')).toBe('lento')
     expect(estadoObjetivo(t(-0.5), 80, '2027-06-30')).toBe('en camino')
+    // Bajando muy despacio (más de 3 años hasta el objetivo): lento, no parado
+    expect(estadoObjetivo(t(-0.044), 80, null)).toBe('lento')
+  })
+
+  it('la fecha estimada se cuenta desde hoy, no desde la última pesada', () => {
+    // Última pesada hace 15 días: lo que se ha bajado desde entonces ya cuenta y la fecha no sale en el pasado
+    const vieja = { ...t(-0.5), fecha: '2026-11-22' }
+    const p = proyectar(vieja, 89, 0, '2026-12-07')!
+    expect(p.fecha >= '2026-12-07').toBe(true)
+    expect(p.fecha).toBe(sumarDias('2026-12-07', Math.ceil((89 - (90 - (0.5 / 7) * 15)) / (-0.5 / 7))))
+    // Si con la tendencia ya se habría llegado, la fecha es hoy
+    expect(proyectar({ ...t(-0.5), fecha: '2026-11-01' }, 89, 0, '2026-12-07')?.fecha).toBe('2026-12-07')
   })
 })

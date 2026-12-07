@@ -15,7 +15,8 @@ export function prepararAudio(): void {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctx) return
     contexto ??= new Ctx()
-    if (contexto.state === 'suspended') void contexto.resume()
+    // Tras una llamada o Siri, Safari lo deja «interrupted»: se reanuda en cualquier estado que no sea «running»
+    if (contexto.state !== 'running') void contexto.resume()
     // Un sonido vacío desbloquea el audio en iOS
     const o = contexto.createOscillator()
     const g = contexto.createGain()
@@ -30,11 +31,20 @@ export function prepararAudio(): void {
   }
 }
 
+/** Reanuda el audio si Safari lo paró (llamada, Siri): se llama en cada toque del entreno */
+export function reanudarAudio(): void {
+  try {
+    if (contexto && contexto.state !== 'running') void contexto.resume()
+  } catch {
+    // sin sonido
+  }
+}
+
 /** Pitido corto (cuenta atrás) o largo (cambio) */
 export function pitar(tipo: 'corto' | 'largo' = 'corto'): void {
   try {
     if (!contexto) return
-    if (contexto.state === 'suspended') void contexto.resume()
+    if (contexto.state !== 'running') void contexto.resume()
     const o = contexto.createOscillator()
     const g = contexto.createGain()
     o.type = 'sine'
@@ -84,15 +94,27 @@ export function decir(texto: string): void {
 let candado: WakeLockSentinel | null = null
 let quiereCandado = false
 
+let pidiendo = false
+
 async function pedirCandado() {
+  if (pidiendo) return
+  pidiendo = true
   try {
     if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return
-    candado = await navigator.wakeLock.request('screen')
-    candado.addEventListener('release', () => {
-      candado = null
+    const nuevo = await navigator.wakeLock.request('screen')
+    // Si mientras tanto se terminó el entreno, se suelta enseguida: la pantalla no se queda encendida (v0.5.1)
+    if (!quiereCandado) {
+      void nuevo.release().catch(() => undefined)
+      return
+    }
+    candado = nuevo
+    nuevo.addEventListener('release', () => {
+      if (candado === nuevo) candado = null
     })
   } catch (e) {
     registrar('aviso', `Pantalla encendida no disponible: ${(e as Error)?.message ?? e}`)
+  } finally {
+    pidiendo = false
   }
 }
 

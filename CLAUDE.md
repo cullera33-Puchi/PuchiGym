@@ -53,6 +53,7 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 - v0.3.0 (07/12/2026), pedida por el usuario tras usarla: el detalle de un ejercicio ya no se abre a media página, Ajustes por apartados con engranaje también en Hoy, Registro e incidencias para pasar problemas al chat y copias de los 3 últimos días.
 - v0.4.0 (07/12/2026): las mejoras 1, 4 a 11, 13 y 14 elegidas por el usuario y modo sin pesa (el usuario aún no tiene la pesa: calistenia y bici hasta que la compre). Esquema 2: `con_pesa`, `descansos`, `molestias` y `progresion` en el perfil y `corta` en la sesión. Pendiente de validar por el usuario.
 - v0.5.0 (07/12/2026), pedida por el usuario: fuera la sentadilla en la pared (no le va bien) y aviso de subida de nivel a intermedio y a avanzado, medido en la prueba de nivel (`src/lib/nivel.ts`). Programa «Calistenia: nivel alto» para el nivel avanzado sin pesa. Sin cambio de esquema. Las marcas las propuso Claude: pendientes de validar por el usuario.
+- v0.5.1 (07/12/2026): revisión del código y de la estabilidad pedida por el usuario (tres revisiones independientes, todos los hallazgos corregidos con su prueba; detalle en `CHANGELOG.md`). Lo más relevante: el entreno a medias se recupera desde Hoy si iOS cierra la app (`src/lib/enCurso.ts`), sin sesiones guardadas dos veces, la prueba de nivel con pesa usa la pesada en la goblet y la proyección del peso cuenta desde hoy. Sin cambio de esquema (el borrador vive en `localStorage`). Propuesta de hoja de ruta con apps del mercado pendiente de que el usuario elija.
 
 # Parte 2. Especificación funcional
 
@@ -71,7 +72,7 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no te
 ## 3. Plan de la semana y replanificación
 
 - El plan no se guarda: se calcula con el objetivo semanal, los días preferidos, lo hecho y los cambios a mano (`src/lib/plan.ts`).
-- Si un día no se entrena, el resto de la semana se recoloca sola. Los días de pesa se reparten sin ir seguidos cuando se puede.
+- Si un día no se entrena, el resto de la semana se recoloca sola. Los días de pesa se reparten sin ir seguidos cuando se puede, también con el domingo de la semana anterior; un día de pesa preferido no se usa si queda pegado a otro de pesa que no se eligió (v0.5.1).
 - «Hoy no puedo» deja hoy de descanso y recoloca. Tocando un día se fija en pesa, bici, pesa y bici, o descanso, o se deja automático. Todo con «Deshacer».
 - Días de pesa y bici (petición del usuario del 07/12/2026): un día marcado en los dos tipos de días preferidos, o fijado como «Pesa y bici», lleva las dos sesiones, primero la pesa y después la bici. Hoy enseña las dos; hecha una, queda la otra. Si se hizo otra cosa distinta de lo que tocaba, el día se cierra.
 - Caben 7 sesiones a la semana más una por cada día de pesa y bici (`sesionesQueCaben`).
@@ -84,7 +85,7 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no te
 - 37 ejercicios (con pesa, sin pesa y movilidad) con técnica, errores habituales, variantes y figura animada (`src/lib/ejercicios.ts`). En la v0.4.0 entran seis sin pesa: peso muerto a una pierna, sentadilla en la pared, Y, T y W boca abajo, sentadilla búlgara, flexiones en pica y barca. La sentadilla en la pared se retira en la v0.5.0 a petición del usuario.
 - Todos los ejercicios tienen una escalera de variantes, de más fácil a más difícil (por ejemplo, flexiones en la pared, en una mesa, de rodillas, completas y con pausa); la elegida se recuerda. Los de pesa, desde la v0.4.0, con variantes más difíciles con la misma pesa (pausas y bajadas lentas); la variante «Normal» se ve solo con el nombre.
 - Programas con pesa (`src/lib/programas.ts`): «Primeras 4 semanas» (principiante), «Fuerza y fondo» (intermedio) y «Una pesa, nivel alto». Sin pesa (v0.4.0): «Calistenia: primeras 4 semanas» (principiante), «Calistenia: fuerza y fondo» (intermedio) y, desde la v0.5.0, «Calistenia: nivel alto» (avanzado). Sesiones de unos 20 a 30 minutos con calentamiento y estiramientos. Series alternas, circuitos y cada minuto.
-- Prueba de nivel al empezar y al terminar cada programa, una por material (`PRUEBAS`). Sesiones sueltas: exprés de 12 minutos, con pesa o sin ella, sin pesa y movilidad (`sueltasDe`).
+- Prueba de nivel al empezar y al terminar cada programa, una por material (`PRUEBAS`). Con pesa, la sentadilla goblet se hace con la pesada, como piden las marcas; una prueba cuenta si se apuntó alguna serie, aunque se terminara antes (v0.5.1). Sesiones sueltas: exprés de 12 minutos, con pesa o sin ella, sin pesa y movilidad (`sueltasDe`).
 - Subir de nivel (v0.5.0, petición del usuario): se mide en la prueba de nivel, que toca al empezar y al terminar cada programa. Si la última prueba con el material actual llega a todas las marcas del nivel siguiente, la app propone subir: al terminar la prueba, en Hoy («Subir» con «Deshacer», o «Ahora no», que lo quita de Hoy hasta la siguiente prueba) y en Entrenar, donde siempre se ven las marcas y lo conseguido. Subir pasa al programa de ese nivel con el mismo material, desde la primera sesión, y a la bici de ese nivel (`subirNivel`). Marcas (`MARCAS`):
 
   | Nivel | Sin pesa | Con pesa |
@@ -98,11 +99,12 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no te
 
 - Pantalla completa, una cosa cada vez, con la figura animada, la técnica a un toque, cuenta atrás con pitidos, voz en español y la pantalla encendida.
 - Repeticiones: se ajustan antes de pulsar «Hecho». Por tiempo: 3 segundos para prepararse, cuenta atrás y aviso para cambiar de lado a la mitad. Pruebas: el máximo o cronómetro.
-- Pausa, saltar paso, terminar antes guardando lo hecho y salir sin guardar.
+- Pausa, saltar paso, terminar antes guardando lo hecho y salir sin guardar. La pausa no cuenta como tiempo de entreno, también si se salta un paso con ella puesta. Terminar antes con series sin hacer guarda la sesión como a medias (v0.5.1).
+- Entreno a medias (v0.5.1): lo hecho se guarda como borrador en el iPhone a cada paso (12 horas). Si iOS cierra la app, Hoy ofrece «Seguir» (en pausa, en el mismo paso), «Guardar» lo hecho o «Descartar». Lo mismo con la bici.
 - Al terminar: tiempo, calorías estimadas, kilos movidos (sin pesa, series hechas) y cómo ha ido (fácil, bien o duro).
 - Descanso ajustable (v0.4.0): con −15 s y +15 s en cada descanso. Lo cambiado se recuerda para el descanso que va detrás de ese ejercicio, entre −60 y +120 s y nunca menos de 10 s (`Perfil.descansos`).
 - Sesión corta (v0.4.0): «Tengo 15 minutos» en Hoy y en Entrenar, y Completa o Corta antes de empezar, en sesiones de 18 minutos o más (`recortar`): calentamiento corto, la mitad de las series, una vuelta menos en los circuitos y la mitad de minutos en los de cada minuto. Cuenta como la sesión del programa.
-- Progresión por ejercicio (v0.4.0, `src/lib/progresion.ts`): dos sesiones seguidas fáciles en un ejercicio (todas las series al objetivo y la sesión marcada fácil, o alguna serie 2 repeticiones o 5 segundos por encima) suben un paso; dos duras lo bajan. Cada paso suma 2 repeticiones (1 si es por lados) o 5 segundos, hasta 3 pasos; en el tope se propone la variante siguiente. Cambiar de variante empieza la progresión de cero. No se aplica a pruebas, calentamientos ni estiramientos.
+- Progresión por ejercicio (v0.4.0, `src/lib/progresion.ts`): dos sesiones seguidas fáciles en un ejercicio (todas las series al objetivo y la sesión marcada fácil, o alguna serie 2 repeticiones o 5 segundos por encima) suben un paso; dos duras lo bajan. Cada paso suma 2 repeticiones (1 si es por lados) o 5 segundos, hasta 3 pasos; en el tope se propone la variante siguiente. Cambiar de variante empieza la progresión de cero desde ese momento, y solo cuentan las series hechas con la variante actual (v0.5.1). No se aplica a pruebas, calentamientos ni estiramientos.
 - «Me molesta» (v0.4.0): en el entreno o en el detalle del ejercicio. Durante 14 días el ejercicio baja a la variante más fácil o, si no la hay, se cambia por otro que no cargue la zona (`arregloMolestia`). La app recuerda consultar a un médico si es dolor.
 
 ## 6. Bici estática
@@ -110,7 +112,7 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no te
 - Sesiones guiadas por fases con vatios objetivo a partir del ritmo cómodo: suave 75 %, moderado 100 % y fuerte 135 %.
 - Al terminar se apuntan los vatios medios (propuestos con la sesión) y, si se quiere, las calorías que marca la bici. Si ha resultado fácil o dura, la app propone subir o bajar el ritmo cómodo 5 W.
 - También se puede apuntar una sesión sin guía: minutos y vatios medios.
-- Prueba de ritmo (v0.4.0): cada 4 semanas y al menos 4 sesiones de bici después de la anterior, la siguiente sesión guiada es la prueba (3 minutos suaves, 15 a ritmo cómodo y 2 suaves). Con los vatios de los 15 minutos se propone el nuevo ritmo cómodo.
+- Prueba de ritmo (v0.4.0): cada 4 semanas y al menos 4 sesiones de bici después de la anterior, la siguiente sesión guiada es la prueba (3 minutos suaves, 15 a ritmo cómodo y 2 suaves). Con los vatios de los 15 minutos se propone el nuevo ritmo cómodo. Una prueba terminada antes no cuenta (v0.5.1).
 - Gráfico de los vatios medios de las últimas 24 sesiones en Entrenar, Bici.
 
 ## 7. Calorías
@@ -123,10 +125,10 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no te
 
 - Pesadas con fecha (una por día) y cintura opcional.
 - Media de 7 días y tendencia con las 4 últimas semanas (al menos 4 pesadas en 10 días o más).
-- Fecha estimada para llegar al objetivo, con horquilla, y ritmo necesario si se pone fecha.
+- Fecha estimada para llegar al objetivo, con horquilla, y ritmo necesario si se pone fecha. Se cuenta desde hoy, no desde la última pesada (v0.5.1).
 - Lo que aporta el ejercicio (kcal por semana y kilos al mes, con 7.700 kcal por kilo) y simulador de calorías extra a la semana.
 - Avisos: bajar más del 1 % del peso por semana tres semanas seguidas, o tres semanas sin bajar.
-- Para llegar al objetivo (v0.4.0): estado (llegado, en camino, lento o parado; lento si se llega después de la fecha objetivo o, sin fecha, a menos de 0,2 kg por semana) y dos opciones con su efecto en kilos al mes y en la fecha: una sesión más de bici a la semana o 10 minutos más en cada sesión de bici. La primera se añade a la semana con un botón si cabe. La app recuerda que lo que más pesa es la comida.
+- Para llegar al objetivo (v0.4.0): estado (llegado, en camino, lento o parado; lento si se llega después de la fecha objetivo, a menos de 0,2 kg por semana o en más de 3 años en la buena dirección; parado si la tendencia no va hacia el objetivo) y dos opciones con su efecto en kilos al mes y en la fecha: una sesión más de bici a la semana o 10 minutos más en cada sesión de bici. La primera se añade a la semana con un botón si cabe. La app recuerda que lo que más pesa es la comida.
 
 ## 9. Progreso
 
@@ -137,9 +139,10 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no te
 
 ## 10. Datos
 
-- Copia diaria en el iPhone, copia manual y copia antes de importar, restaurar o borrar. Se conservan las de los 3 últimos días (hoy y los dos anteriores) y las anteriores se borran solas (decisión del usuario, v0.3.0); siempre queda la más reciente y nunca más de 10 (`copiasSobrantes`).
+- Copia diaria en el iPhone (al abrir la app y al volver a ella), copia manual y copia antes de importar, restaurar o borrar. La de antes de importar solo se salta si hay una de hace menos de 15 minutos con los mismos datos (v0.5.1). Se conservan las de los 3 últimos días (hoy y los dos anteriores) y las anteriores se borran solas (decisión del usuario, v0.3.0); siempre queda la más reciente y nunca más de 10 (`copiasSobrantes`).
 - Exportar e importar un archivo JSON. Importar sustituye todo y antes guarda una copia.
-- Datos de prueba (4 semanas inventadas) que se borran de una vez sin tocar lo real.
+- Datos de prueba (4 semanas inventadas) que se borran de una vez sin tocar lo real. No inventan pesadas en los días que ya tienen una real (v0.5.1).
+- Actualización (v0.5.1): el aviso de versión nueva no sale durante un entreno ni una bici, y «Actualizar» espera a que se guarde lo pendiente.
 - Aviso en Hoy (v0.4.0): con datos reales y 14 días sin exportar (o sin exportar nunca desde el primer dato), «Exportar» o «Más tarde», que lo aplaza 3 días.
 
 ## Fuera de esta versión
