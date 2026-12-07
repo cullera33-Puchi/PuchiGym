@@ -121,7 +121,11 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
   }
 }
 
-/** Comidas de los 7 días anteriores (v0.8.0), con la cena hacia las 20:30 y la primera comida hacia las 10:45: ayunos de unas 14 horas */
+/**
+ * Comidas de los 21 días anteriores (7 en la v0.8.0; 21 desde la v0.9.0, para ver las semanas de Progreso, la
+ * proyección con lo que se come y la propuesta de ajustar el objetivo), con la cena hacia las 20:30 y la primera
+ * comida hacia las 10:45: ayunos de unas 14 horas
+ */
 const COMIDAS: Record<string, [string, number][][]> = {
   desayuno: [
     [['fresco-cafe-con-leche', 200], ['fresco-pan-integral', 60], ['fresco-aceite-oliva', 10], ['fresco-tomate', 60]],
@@ -146,7 +150,7 @@ function comidaPrueba(db: BaseDatos, hoy: string, azar: () => number): Apunte[] 
   const conReal = new Set(db.apuntes.filter((a) => !a.prueba).map((a) => a.fecha))
   const hora = (h: number, min: number) => `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
   const lista: Apunte[] = []
-  for (let d = 7; d >= 1; d--) {
+  for (let d = 21; d >= 1; d--) {
     const fecha = sumarDias(hoy, -d)
     if (conReal.has(fecha)) continue
     const horas: Record<Momento, string> = {

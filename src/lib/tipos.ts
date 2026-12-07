@@ -5,7 +5,7 @@
 
 import type { Musica } from './musica'
 
-export const VERSION_ESQUEMA = 5
+export const VERSION_ESQUEMA = 6
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
 
@@ -188,7 +188,18 @@ export interface AjustesComida {
   kcal_manual: number | null
   /** Supermercados donde compra (nombres del catálogo de la app) */
   supermercados: string[]
+  /**
+   * Ajuste con los datos reales (esquema 6, v0.9.0): el gasto medido con lo comido y la tendencia del peso,
+   * como factor sobre el de la fórmula. `factor` null: se descartó la propuesta y se sigue con la fórmula.
+   * `fecha`: el día de la última decisión. null: nunca se ha propuesto
+   */
+  ajuste: AjusteGasto | null
   creado: string
+}
+
+export interface AjusteGasto {
+  factor: number | null
+  fecha: string
 }
 
 /** Valores por 100 g o 100 ml */

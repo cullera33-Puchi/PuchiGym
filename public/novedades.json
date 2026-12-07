@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.9.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Escanea el código de barras: si el producto ya está, se apunta directo; si no, se buscan sus valores en Open Food Facts (solo se envía el código).",
+      "Si no aparece, haz una foto de la etiqueta y mándala a Claude con «Revisar con Claude»; la foto se borra al pegar la respuesta.",
+      "Pide a Claude los productos de tu ticket o de tu lista de la compra con una foto.",
+      "Con dos semanas apuntadas, la app te propone ajustar el objetivo a tu gasto real; tú decides si se aplica.",
+      "Nuevo en Peso y en Progreso: hacia dónde vas con lo que comes, tus semanas de comida y ayuno y análisis con Claude."
+    ]
+  },
+  {
     "version": "0.8.0",
     "fecha": "2026-12-07",
     "cambios": [

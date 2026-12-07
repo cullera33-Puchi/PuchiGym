@@ -4,11 +4,13 @@ import { useNavigate } from 'react-router-dom'
 import { BarraNavegacion, Dato, Encabezado, Grupo } from '../componentes/comunes'
 import { GraficoBarras } from '../componentes/graficos'
 import { iconoFuerza, IconoPesa } from '../componentes/iconos'
+import { HojaClaude } from '../componentes/HojaClaude'
 import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { borrarSesion, cambiarEsfuerzo } from '../datos/operaciones'
-import { compartirArchivo, compartirTexto, copiarTexto } from '../lib/compartir'
+import { semanasComida, textoAlimentacion } from '../lib/alimentacion'
+import { compartirArchivo } from '../lib/compartir'
 import { ejercicio, existeEjercicio, nombreConVariante } from '../lib/ejercicios'
 import { comparativaPruebas, resumenMes, textoAnalisis, textoValor } from '../lib/evolucion'
 import { diaLargo, fechaCorta, hora, sumarMeses } from '../lib/fechas'
@@ -180,6 +182,8 @@ export function Progreso() {
             </button>
           </Grupo>
 
+          <ComidaSemanas hoy={hoy} />
+
           <Grupo titulo="Semanas">
             {lista.slice(0, 12).map((s) => (
               <button key={s.lunes} className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setSemanaAbierta(s)}>
@@ -262,7 +266,10 @@ export function Progreso() {
           </Grupo>
         </>
       ) : (
-        <div className="tarjeta text-center text-[15px] text-zinc-500">Aquí verás tus semanas, tus marcas y el historial cuando hagas la primera sesión.</div>
+        <>
+          <div className="tarjeta mb-5 text-center text-[15px] text-zinc-500">Aquí verás tus semanas, tus marcas y el historial cuando hagas la primera sesión.</div>
+          <ComidaSemanas hoy={hoy} />
+        </>
       )}
 
       <Hoja abierta={!!semanaAbierta} titulo={semanaAbierta ? `Semana del ${fechaCorta(semanaAbierta.lunes)}` : ''} onCerrar={() => setSemanaAbierta(null)} listo="Listo">
@@ -297,8 +304,85 @@ export function Progreso() {
         )}
       </Hoja>
       <HojaSesion id={sesionAbierta} onCerrar={() => setSesionAbierta(null)} />
-      <HojaClaude abierta={claude} hoy={hoy} onCerrar={() => setClaude(false)} />
+      <HojaAnalisis abierta={claude} hoy={hoy} onCerrar={() => setClaude(false)} />
     </div>
+  )
+}
+
+/** Comida y ayuno por semanas (v0.9.0): medias de los días apuntados enteros y ayunos cumplidos */
+function ComidaSemanas({ hoy }: { hoy: string }) {
+  const db = useDatos()
+  const [claude, setClaude] = useState(false)
+  const lista = useMemo(() => semanasComida(db, hoy, 4), [db, hoy])
+  if (!lista.length) return null
+  return (
+    <>
+      <Grupo titulo="Comida y ayuno" pie="Medias de los días apuntados enteros: los días a medias no cuentan.">
+        {lista.map((s) => {
+          const partes = [
+            s.proteinas !== null ? `${formatearNumero(s.proteinas)}${s.objetivoProteinas ? ` de ${formatearNumero(s.objetivoProteinas)}` : ''} g de proteína` : null,
+            s.dias ? `${s.dias} ${s.dias === 1 ? 'día apuntado' : 'días apuntados'}` : 'sin días apuntados enteros',
+            s.ayunos && s.ayunos.programados ? `ayunos: ${s.ayunos.cumplidos} de ${s.ayunos.programados}` : null,
+          ].filter(Boolean)
+          return (
+            <div key={s.lunes} className="fila">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">Semana del {fechaCorta(s.lunes)}</span>
+                <span className="block text-[13px] text-zinc-500">{partes.join(', ')}</span>
+              </span>
+              {s.kcal !== null && (
+                <span className="cifras shrink-0 text-right">
+                  <span className="block text-[17px] font-semibold">{formatearNumero(s.kcal)} kcal</span>
+                  {s.objetivoKcal !== null && <span className="block text-[12px] text-zinc-500">de {formatearNumero(s.objetivoKcal)}</span>}
+                </span>
+              )}
+            </div>
+          )
+        })}
+        <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setClaude(true)}>
+          <MessageSquareText className="size-6 shrink-0 text-marca-600 dark:text-marca-500" strokeWidth={1.75} />
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block text-[17px]">Analizar mi alimentación con Claude</span>
+            <span className="block text-[13px] text-zinc-500">2 o 4 semanas: medias, lo que más repites, ayuno, entrenos y peso</span>
+          </span>
+        </button>
+      </Grupo>
+      <HojaAlimentacion abierta={claude} hoy={hoy} onCerrar={() => setClaude(false)} />
+    </>
+  )
+}
+
+function HojaAlimentacion({ abierta, hoy, onCerrar }: { abierta: boolean; hoy: string; onCerrar: () => void }) {
+  const db = useDatos()
+  const [semanas, setSemanas] = useState<2 | 4>(2)
+  const [conPeso, setConPeso] = useState(true)
+  const texto = useMemo(() => (abierta ? textoAlimentacion(db, semanas, hoy, conPeso) : ''), [abierta, db, semanas, hoy, conPeso])
+  return (
+    <HojaClaude
+      abierta={abierta}
+      titulo="Analizar mi alimentación"
+      texto={texto}
+      nota="Este es el texto que se envía: lo que comes, el ayuno y los entrenos. No lleva tu nombre, edad, altura ni sexo; el peso, solo si lo dejas activado."
+      opciones={
+        <>
+          <div className="p-3">
+            <Segmentado
+              etiqueta="Semanas"
+              valor={String(semanas) as '2' | '4'}
+              onCambio={(v) => setSemanas(v === '4' ? 4 : 2)}
+              opciones={[
+                ['2', '2 semanas'],
+                ['4', '4 semanas'],
+              ]}
+            />
+          </div>
+          <FilaInterruptor texto="Incluir el peso" activo={conPeso} onCambio={setConPeso} />
+        </>
+      }
+      tituloCompartir="Mi alimentación"
+      evento="Analizar alimentación con Claude"
+      onCerrar={onCerrar}
+    />
   )
 }
 
@@ -391,50 +475,21 @@ function TarjetaMes({ hoy }: { hoy: string }) {
 }
 
 /** Largo máximo del texto que se manda en el enlace de claude.ai; si pasa, se copia y se abre Claude vacío */
-const MAX_ENLACE = 6000
-
-function HojaClaude({ abierta, hoy, onCerrar }: { abierta: boolean; hoy: string; onCerrar: () => void }) {
+function HojaAnalisis({ abierta, hoy, onCerrar }: { abierta: boolean; hoy: string; onCerrar: () => void }) {
   const db = useDatos()
-  const { avisar } = useInterfaz()
   const [conPeso, setConPeso] = useState(true)
   const texto = useMemo(() => (abierta ? textoAnalisis(db, hoy, conPeso) : ''), [abierta, db, hoy, conPeso])
-  const copiar = async () => avisar((await copiarTexto(texto)) ? 'Copiado. Pégalo en Claude' : 'No se ha podido copiar')
-  const compartir = async () => {
-    const r = await compartirTexto(texto, 'Mi progreso en PuchiGym')
-    if (r === 'copiado') avisar('Copiado. Pégalo en Claude')
-  }
-  const abrir = async () => {
-    const q = encodeURIComponent(texto)
-    registrar('info', 'Analizar con Claude', { caracteres: texto.length })
-    if (q.length <= MAX_ENLACE) {
-      window.open(`https://claude.ai/new?q=${q}`, '_blank', 'noopener')
-      return
-    }
-    await copiarTexto(texto)
-    avisar('Texto copiado: pégalo en Claude')
-    window.open('https://claude.ai/new', '_blank', 'noopener')
-  }
   return (
-    <Hoja abierta={abierta} titulo="Analizar con Claude" onCerrar={onCerrar} listo="Listo">
-      <div className="space-y-3">
-        <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Este es el texto que se envía. No lleva tu nombre ni fechas de nacimiento; el peso, solo si lo dejas activado.</p>
-        <div className="lista">
-          <FilaInterruptor texto="Incluir el peso" activo={conPeso} onCambio={setConPeso} />
-        </div>
-        <pre className="max-h-64 overflow-y-auto rounded-xl bg-zinc-100 p-3 text-[12px] leading-snug whitespace-pre-wrap dark:bg-zinc-800">{texto}</pre>
-        <button className="boton-primario h-12 w-full rounded-xl text-[17px]" onClick={() => void abrir()}>
-          Abrir Claude
-        </button>
-        <div className="grid grid-cols-2 gap-2">
-          <button className="boton-secundario h-11 rounded-xl" onClick={() => void copiar()}>
-            Copiar
-          </button>
-          <button className="boton-secundario h-11 rounded-xl" onClick={() => void compartir()}>
-            Compartir
-          </button>
-        </div>
-      </div>
-    </Hoja>
+    <HojaClaude
+      abierta={abierta}
+      titulo="Analizar con Claude"
+      texto={texto}
+      nota="Este es el texto que se envía. No lleva tu nombre ni fechas de nacimiento; el peso, solo si lo dejas activado."
+      opciones={<FilaInterruptor texto="Incluir el peso" activo={conPeso} onCambio={setConPeso} />}
+      tituloCompartir="Mi progreso en PuchiGym"
+      evento="Analizar con Claude"
+      onCerrar={onCerrar}
+    />
   )
 }
 

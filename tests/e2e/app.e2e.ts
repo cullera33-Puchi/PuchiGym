@@ -643,3 +643,183 @@ test('productos: pegar de Claude con vista previa y errores por línea, y ficha 
   await expect(page.getByText('De Claude.')).toBeVisible()
   expect(e).toEqual([])
 })
+
+/* ---------- v0.9.0: escáner, Open Food Facts, etiquetas, Revisar con Claude y alimentación ---------- */
+
+const YOGUR_OFF = {
+  status: 1,
+  product: {
+    product_name_es: 'Yogur natural',
+    brands: 'Marca Prueba',
+    nutriments: { 'energy-kcal_100g': 61, proteins_100g: 3.6, carbohydrates_100g: 4.7, sugars_100g: 4.7, fat_100g: 3.1, fiber_100g: 0, salt_100g: 0.13 },
+    serving_size: '1 yogur (125 g)',
+    serving_quantity: 125,
+  },
+}
+
+/** Open Food Facts simulado: solo conoce el yogur; anota las direcciones pedidas para ver que solo sale el código */
+async function offSimulado(p: Page): Promise<string[]> {
+  const pedidas: string[] = []
+  await p.route('https://world.openfoodfacts.org/**', (r) => {
+    pedidas.push(r.request().url())
+    const conocido = r.request().url().includes('/product/4006381333931.json')
+    return r.fulfill({ status: conocido ? 200 : 404, contentType: 'application/json', body: JSON.stringify(conocido ? YOGUR_OFF : { status: 0 }) })
+  })
+  return pedidas
+}
+
+async function configurarComida(p: Page) {
+  await p.getByRole('navigation').getByRole('link', { name: 'Comida' }).tap()
+  await p.getByLabel('Edad en años').fill('40')
+  await p.getByLabel('Altura en cm').fill('175')
+  await p.getByRole('radio', { name: 'Mujer' }).tap()
+  await p.getByRole('button', { name: 'Calcular y empezar' }).tap()
+  await expect(p.getByText(/^Te quedan/)).toBeVisible()
+}
+
+/** Un EAN-13 dibujado en el navegador, como lo haría la cámara: PNG en un Buffer */
+async function fotoCodigo(p: Page, codigo: string): Promise<Buffer> {
+  const url = await p.evaluate((c) => {
+    const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
+    const G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111']
+    const R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100']
+    const PARIDAD = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
+    const d = c.split('').map(Number)
+    let bits = '101'
+    for (let i = 1; i <= 6; i++) bits += (PARIDAD[d[0]][i - 1] === 'L' ? L : G)[d[i]]
+    bits += '01010'
+    for (let i = 7; i <= 12; i++) bits += R[d[i]]
+    bits += '101'
+    const m = 4
+    const canvas = document.createElement('canvas')
+    canvas.width = bits.length * m + 120
+    canvas.height = 260
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#000'
+    for (let i = 0; i < bits.length; i++) if (bits[i] === '1') ctx.fillRect(60 + i * m, 30, m, 200)
+    return canvas.toDataURL('image/png')
+  }, codigo)
+  return Buffer.from(url.split(',')[1], 'base64')
+}
+
+test('escáner: código escrito, Open Food Facts y vuelta a apuntarlo; el ya guardado se apunta directo (v0.9.0)', async ({ page }) => {
+  const e = errores(page)
+  const pedidas = await offSimulado(page)
+  await primerUso(page)
+  await configurarComida(page)
+  await page.getByRole('button', { name: 'Añadir a Desayuno' }).tap()
+  await page.getByRole('dialog').getByRole('button', { name: 'Escanear código de barras' }).tap()
+  const escaner = page.getByRole('dialog', { name: 'Escanear código de barras' })
+  await expect(escaner).toBeVisible()
+  // Sin cámara en la prueba: se escribe el código. Un dígito de control erróneo no deja buscar
+  await escaner.getByRole('button', { name: 'Escribirlo' }).tap()
+  await escaner.getByLabel('Código de barras').fill('4006381333932')
+  await expect(escaner.getByText('Revisa el código: alguna cifra no cuadra.')).toBeVisible()
+  await escaner.getByLabel('Código de barras').fill('4006381333931')
+  await escaner.getByRole('button', { name: 'Buscar' }).tap()
+  // No está en la lista: ficha nueva con lo que trae Open Food Facts
+  await expect(page.getByText('Datos de Open Food Facts: revísalos con la etiqueta antes de guardar.')).toBeVisible()
+  await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Yogur natural')
+  await expect(page.getByLabel('Calorías por 100 g')).toHaveValue('61')
+  expect(pedidas).toHaveLength(1)
+  expect(new URL(pedidas[0]).pathname).toBe('/api/v2/product/4006381333931.json')
+  await page.getByRole('button', { name: 'Guardar y apuntar' }).tap()
+  // De vuelta en Comida, con el yogur listo para apuntar en el desayuno
+  const hoja = page.getByRole('dialog', { name: /Añadir a desayuno/ })
+  await expect(hoja.getByLabel('Cantidad en g')).toHaveValue('125')
+  await hoja.getByRole('button', { name: 'Añadir', exact: true }).tap()
+  await expect(page.getByText('Yogur natural: 76 kcal')).toBeVisible()
+  // Escanear otra vez el mismo: ya está en la lista y va directo a la cantidad, sin consultar fuera
+  await hoja.getByRole('button', { name: 'Escanear código de barras' }).tap()
+  await escaner.getByRole('button', { name: 'Escribirlo' }).tap()
+  await escaner.getByLabel('Código de barras').fill('4006381333931')
+  await escaner.getByRole('button', { name: 'Buscar' }).tap()
+  await expect(hoja.getByLabel('Cantidad en g')).toHaveValue('125')
+  expect(pedidas).toHaveLength(1)
+  expect(e).toEqual([])
+})
+
+test('escáner con foto: el lector lee un EAN-13 de verdad (v0.9.0)', async ({ page }) => {
+  const e = errores(page)
+  await offSimulado(page)
+  await primerUso(page)
+  await configurarComida(page)
+  await page.getByRole('button', { name: 'Productos' }).tap()
+  await page.getByRole('button', { name: 'Escanear código de barras' }).tap()
+  await page.locator('input[aria-label="Foto del código de barras"]').setInputFiles({ name: 'codigo.png', mimeType: 'image/png', buffer: await fotoCodigo(page, '4006381333931') })
+  await expect(page.getByText('Datos de Open Food Facts: revísalos con la etiqueta antes de guardar.')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByLabel('Código', { exact: true })).toHaveValue('4006381333931')
+  expect(e).toEqual([])
+})
+
+test('etiquetas: producto que no está, foto, Revisar con Claude y pegar la respuesta las borra (v0.9.0)', async ({ page }) => {
+  const e = errores(page)
+  await offSimulado(page)
+  await primerUso(page)
+  await configurarComida(page)
+  await page.getByRole('button', { name: 'Productos' }).tap()
+  await page.getByRole('button', { name: 'Escanear código de barras' }).tap()
+  const escaner = page.getByRole('dialog', { name: 'Escanear código de barras' })
+  await escaner.getByRole('button', { name: 'Escribirlo' }).tap()
+  await escaner.getByLabel('Código de barras').fill('96385074')
+  await escaner.getByRole('button', { name: 'Buscar' }).tap()
+  await expect(page.getByText(/^No está en Open Food Facts/)).toBeVisible()
+  await page.getByLabel('Nombre', { exact: true }).fill('Galletas de avena')
+  await page.locator('[data-foto-etiqueta]').setInputFiles({ name: 'etiqueta.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.getByText('Foto guardada: mándala a Claude con «Revisar con Claude»')).toBeVisible()
+  await expect(page.getByText(/^1 foto pendiente de mandar a Claude/)).toBeVisible()
+  // Revisar con Claude: la foto con lo que se sabía del producto y el texto que se manda
+  await page.getByRole('link', { name: /^Revisar con Claude/ }).tap()
+  await expect(page.getByText('Fotos de etiquetas (1)')).toBeVisible()
+  await expect(page.getByText('Etiqueta 1: Galletas de avena, código 96385074')).toBeVisible()
+  await expect(page.getByRole('button', { name: '1. Copiar el texto' })).toBeVisible()
+  await page.getByRole('button', { name: 'Ver el texto que se manda' }).tap()
+  await expect(page.getByLabel('Texto para Claude')).toContainText('Fotos de etiquetas (van adjuntas, en este orden)')
+  // La respuesta de Claude con el código de la foto: el producto entra como sacado de la etiqueta
+  await page.getByRole('button', { name: /^Pegar de Claude/ }).tap()
+  await page.getByLabel('Respuesta de Claude').fill('Galletas de avena | Marca | Mercadona | 96385074 | g | 450 | 8 | 65 | 20 | 17 | 6 | 0,5 | 1 galleta = 12')
+  await page.getByRole('button', { name: 'Guardar 1 producto' }).tap()
+  await expect(page.getByText('1 producto nuevo y 0 corregidos. 1 foto de etiqueta se borra')).toBeVisible()
+  // Vuelve a Revisar con Claude y, pasado el aviso con Deshacer, la foto ya no está
+  await expect(page.getByRole('heading', { name: 'Revisar con Claude' })).toBeVisible()
+  await page.clock.fastForward(7000)
+  await expect(page.getByText('Fotos de etiquetas (0)')).toBeVisible()
+  // Al volver, la ficha nueva de ese código abre el producto ya guardado, no una ficha vacía
+  await page.locator('[data-volver]').tap()
+  await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Galletas de avena')
+  await expect(page.getByText('De la foto de la etiqueta.')).toBeVisible()
+  await page.locator('[data-volver]').tap()
+  await page.getByRole('searchbox', { name: 'Buscar producto' }).fill('avena')
+  await expect(page.getByRole('button', { name: /^Galletas de avena/ })).toBeVisible()
+  expect(e).toEqual([])
+})
+
+test('alimentación: datos de prueba, semanas en Progreso, proyección en Peso y análisis con Claude (v0.9.0)', async ({ page }) => {
+  const e = errores(page)
+  await primerUso(page)
+  await configurarComida(page)
+  await page.goto('/ajustes/pruebas')
+  await page.getByRole('button', { name: 'Cargar datos de prueba' }).tap()
+  await expect(page.getByText('Datos de prueba cargados')).toBeVisible()
+  // Peso: lo que pasaría con lo que se come
+  await page.getByRole('navigation').getByRole('link', { name: 'Peso' }).tap()
+  await expect(page.getByText('Con lo que comes')).toBeVisible()
+  await expect(page.getByText(/^En los últimos 14 días comes de media/)).toBeVisible()
+  // Progreso: semanas de comida y el análisis para Claude
+  await page.getByRole('navigation').getByRole('link', { name: 'Progreso' }).tap()
+  await expect(page.getByText('Comida y ayuno')).toBeVisible()
+  await page.getByRole('button', { name: /^Analizar mi alimentación con Claude/ }).tap()
+  const hoja = page.getByRole('dialog')
+  await expect(hoja.getByLabel('Texto para Claude')).toContainText('Analiza mi alimentación de las últimas 2 semanas')
+  await hoja.getByRole('radio', { name: '4 semanas' }).tap()
+  await expect(hoja.getByLabel('Texto para Claude')).toContainText('últimas 4 semanas')
+  await hoja.getByRole('switch', { name: 'Incluir el peso' }).tap()
+  await expect(hoja.getByLabel('Texto para Claude')).not.toContainText('Peso (media de 7 días)')
+  await hoja.getByRole('button', { name: 'Listo' }).tap()
+  // Comida: con tres semanas de datos, la app propone ajustar el objetivo o no hay nada que ajustar
+  await page.getByRole('navigation').getByRole('link', { name: 'Comida' }).tap()
+  await expect(page.getByText(/^Te quedan|^Te has pasado/)).toBeVisible()
+  expect(e).toEqual([])
+})

@@ -2,19 +2,25 @@
  * Productos y comidas habituales (v0.8.0): lista con búsqueda, ficha para darlos de alta o corregirlos,
  * «Pegar de Claude» con vista previa antes de aplicar, y comidas habituales para apuntar varias cosas de una vez.
  */
-import { ClipboardPaste, Copy, ExternalLink, Plus, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Camera, ClipboardPaste, Copy, ExternalLink, Plus, RotateCw, ScanBarcode, Sparkles, Trash2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BarraNavegacion, Chip, Fila, Grupo } from '../componentes/comunes'
+import { Escaner } from '../componentes/Escaner'
 import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useVolver } from '../componentes/navegacion'
+import { useEtiquetas } from '../componentes/useEtiquetas'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { borrarHabitual, crearProducto, guardarHabitual, guardarProducto, importarProductos, nuevoId, quitarProducto } from '../datos/operaciones'
-import { copiarTexto } from '../lib/compartir'
+import { compartirArchivos, copiarTexto } from '../lib/compartir'
+import { borrarEtiquetas, crearEtiqueta, esDe, etiquetasResueltas, guardarEtiqueta, reducirParaClaude, type Tocado } from '../lib/etiquetas'
 import { formatearNumero, leerNumero, plural } from '../lib/formato'
 import { buscarProductos, MOMENTOS, NOMBRE_MOMENTO, textoCantidad, valoresDe } from '../lib/nutricion'
 import { avisosProducto, instruccionesClaude, leerPegado, leerRacion, problemaProducto, type DatosProducto } from '../lib/pegarProductos'
+import { buscarEnOff, productoPorCodigo, type ResultadoOff } from '../lib/openFoodFacts'
+import { completarPendiente, hayPendiente } from '../lib/pendiente'
 import { registrar } from '../lib/registro'
+import { dudosos } from '../lib/revisionProductos'
 import { SUPERMERCADOS } from '../lib/supermercados'
 import type { Habitual, Momento, OrigenProducto, Producto, Unidad } from '../lib/tipos'
 import { FilaProducto } from './Comida'
@@ -34,6 +40,8 @@ type Filtro = 'todos' | 'favoritos' | 'mios'
 export function Productos() {
   const db = useDatos()
   const navegar = useNavigate()
+  const etiquetas = useEtiquetas()
+  const [escanear, setEscanear] = useState(false)
   const [buscar, setBuscar] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const lista = useMemo(() => {
@@ -41,6 +49,14 @@ export function Productos() {
     const f = filtro === 'favoritos' ? l.filter((p) => p.favorito) : filtro === 'mios' ? l.filter((p) => p.origen !== 'frescos') : l
     return buscar.trim() ? f : [...f].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   }, [db.productos, buscar, filtro])
+  const nDudosos = useMemo(() => dudosos(db.productos).length, [db.productos])
+  const nFotos = etiquetas?.length ?? 0
+  const codigoLeido = (codigo: string) => {
+    setEscanear(false)
+    const p = productoPorCodigo(db.productos, codigo)
+    registrar('info', 'Código escaneado en Productos', { conocido: !!p })
+    navegar(p ? `/comida/producto/${p.id}` : `/comida/producto/nuevo?codigo=${codigo}`)
+  }
   return (
     <>
       <BarraNavegacion
@@ -48,14 +64,26 @@ export function Productos() {
         atras="Comida"
         inicio="/comida"
         accion={
-          <button aria-label="Producto nuevo" className="boton-icono size-11" onClick={() => navegar('/comida/producto/nuevo')}>
-            <Plus className="size-6" />
-          </button>
+          <div className="flex">
+            <button aria-label="Escanear código de barras" className="boton-icono size-11" onClick={() => setEscanear(true)}>
+              <ScanBarcode className="size-6" />
+            </button>
+            <button aria-label="Producto nuevo" className="boton-icono size-11" onClick={() => navegar('/comida/producto/nuevo')}>
+              <Plus className="size-6" />
+            </button>
+          </div>
         }
       />
-      <Grupo pie="Pide a Claude los valores de lo que compras y pégalos aquí: antes de guardar se ve qué entra y qué cambia.">
+      <Grupo pie="Pide a Claude los valores de lo que compras y pégalos aquí: antes de guardar se ve qué entra y qué cambia. «Revisar con Claude» le manda los productos dudosos y las fotos de etiquetas.">
         <Fila a="/comida/productos/pegar" icono={<ClipboardPaste className="size-5 text-marca-700 dark:text-marca-500" />} texto="Pegar de Claude" />
+        <Fila
+          a="/comida/productos/revisar"
+          icono={<Sparkles className="size-5 text-marca-700 dark:text-marca-500" />}
+          texto="Revisar con Claude"
+          detalle={nDudosos || nFotos ? [nDudosos ? plural(nDudosos, 'producto dudoso', 'productos dudosos') : '', nFotos ? plural(nFotos, 'foto de etiqueta', 'fotos de etiquetas') : ''].filter(Boolean).join(' y ') : undefined}
+        />
       </Grupo>
+      <Escaner abierto={escanear} onCodigo={codigoLeido} onCerrar={() => setEscanear(false)} />
       <div className="mb-3 space-y-3">
         <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar producto, marca o supermercado" className="campo h-11 text-[17px]" aria-label="Buscar producto" />
         <Segmentado
@@ -101,6 +129,8 @@ interface Form {
   no_rompe_ayuno: boolean
   revisado: boolean
   favorito: boolean
+  /** De dónde salen los valores de un producto nuevo (v0.9.0: Open Food Facts o a mano) */
+  origen: OrigenProducto
 }
 
 function formDe(p: Producto | null): Form {
@@ -122,6 +152,7 @@ function formDe(p: Producto | null): Form {
     no_rompe_ayuno: p?.no_rompe_ayuno ?? false,
     revisado: p?.revisado ?? false,
     favorito: p?.favorito ?? false,
+    origen: p?.origen ?? 'mano',
   }
 }
 
@@ -158,22 +189,92 @@ function leerForm(f: Form): DatosProducto | string {
 
 const mismosValores = (p: Producto, d: DatosProducto) => p.unidad === d.unidad && JSON.stringify(p.por100) === JSON.stringify(d.por100)
 
-export function ProductoFicha() {
-  const { id = 'nuevo' } = useParams()
-  return <FichaProducto key={id} id={id} />
+/** Lo que trae Open Food Facts, solo en lo que aún está vacío: nunca pisa lo escrito */
+function rellenar(f: Form, d: DatosProducto): Form {
+  const de = formDe({ ...d, id: '', origen: 'openfoodfacts', revisado: false, favorito: false, archivado: false, actualizado: '' })
+  const vacio = (k: keyof Form) => typeof f[k] === 'string' && !(f[k] as string).trim()
+  const r: Form = { ...f }
+  for (const k of ['nombre', 'marca', 'kcal', 'proteinas', 'hidratos', 'azucares', 'grasas', 'fibra', 'sal', 'racionNombre', 'racionCantidad'] as const) if (vacio(k)) r[k] = de[k]
+  // Los valores son de Open Food Facts si las kcal estaban sin escribir
+  if (vacio('kcal')) {
+    r.unidad = d.unidad
+    r.origen = 'openfoodfacts'
+  }
+  r.no_rompe_ayuno = f.no_rompe_ayuno || d.no_rompe_ayuno
+  return r
 }
 
-function FichaProducto({ id }: { id: string }) {
+export function ProductoFicha() {
+  const { id = 'nuevo' } = useParams()
+  const [params] = useSearchParams()
+  const db = useDatos()
+  const codigo = id === 'nuevo' ? params.get('codigo') : null
+  const valido = codigo && /^\d{8,14}$/.test(codigo) ? codigo : null
+  // Al volver a la ficha nueva de un código que ya se ha guardado (por ejemplo, pegando la respuesta de Claude),
+  // la ficha enseña el producto guardado. Solo al entrar: guardar desde esta misma ficha no la cambia
+  const [yaGuardado] = useState(() => (valido ? productoPorCodigo(db.productos, valido) : null))
+  if (yaGuardado) return <FichaProducto key={yaGuardado.id} id={yaGuardado.id} codigoInicial={null} />
+  return <FichaProducto key={`${id}-${codigo ?? ''}`} id={id} codigoInicial={valido} />
+}
+
+function FichaProducto({ id, codigoInicial }: { id: string; codigoInicial: string | null }) {
   const db = useDatos()
   const volver = useVolver()
+  const navegar = useNavigate()
   const { avisar, confirmar } = useInterfaz()
+  const etiquetas = useEtiquetas()
   const producto = id === 'nuevo' ? null : (db.productos.find((p) => p.id === id) ?? null)
-  const [f, setF] = useState<Form>(() => formDe(producto))
+  const [f, setF] = useState<Form>(() => ({ ...formDe(producto), ...(codigoInicial ? { codigo: codigoInicial } : {}) }))
+  const [off, setOff] = useState<'buscando' | ResultadoOff | null>(null)
+  const [escanear, setEscanear] = useState(false)
+  const [conPendiente] = useState(() => !producto && hayPendiente())
+  const inputFoto = useRef<HTMLInputElement>(null)
   const cambiar = (c: Partial<Form>) => setF((x) => ({ ...x, ...c }))
   const usos = producto ? db.apuntes.filter((a) => a.producto_id === producto.id).length : 0
+
+  const buscarOff = async (codigo: string) => {
+    setOff('buscando')
+    const r = await buscarEnOff(codigo)
+    registrar('info', 'Búsqueda en Open Food Facts', { estado: r.estado })
+    setOff(r)
+    if (r.estado === 'encontrado') setF((x) => rellenar(x, r.datos))
+    else if (r.estado === 'sin-valores') setF((x) => ({ ...x, nombre: x.nombre || r.nombre || '', marca: x.marca || r.marca || '' }))
+  }
+  useEffect(() => {
+    if (codigoInicial && id === 'nuevo') void buscarOff(codigoInicial)
+    // Solo al abrir la ficha con un código escaneado
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   if (id !== 'nuevo' && !producto) return <BarraNavegacion titulo="Producto" atras="Productos" inicio="/comida/productos" />
   const leido = leerForm(f)
   const avisos = typeof leido === 'string' ? [] : avisosProducto(leido)
+  const tocado: Tocado = { id: producto?.id ?? null, codigo: f.codigo.replace(/\s/g, '') || null, nombre: f.nombre }
+  const fotos = (etiquetas ?? []).filter((e) => esDe(e, tocado))
+
+  const codigoLeido = (codigo: string) => {
+    setEscanear(false)
+    const otro = productoPorCodigo(
+      db.productos.filter((p) => p.id !== producto?.id),
+      codigo,
+    )
+    if (otro) return avisar(`Ese código ya es de ${otro.nombre}`, { texto: 'Ver', fn: () => navegar(`/comida/producto/${otro.id}`) })
+    cambiar({ codigo })
+    if (!producto) void buscarOff(codigo)
+  }
+  const deFoto = async (archivo: File | undefined) => {
+    if (!archivo) return
+    try {
+      const e = await crearEtiqueta(archivo, { codigo: tocado.codigo, nombre: f.nombre.trim() || null, producto_id: producto?.id ?? null })
+      await guardarEtiqueta(e)
+      avisar('Foto guardada: mándala a Claude con «Revisar con Claude»', { texto: 'Ir', fn: () => navegar('/comida/productos/revisar') }, 6000)
+    } catch (e) {
+      registrar('error', `No se pudo guardar la foto de la etiqueta: ${(e as Error)?.message ?? e}`)
+      avisar('No se ha podido guardar la foto')
+    } finally {
+      if (inputFoto.current) inputFoto.current.value = ''
+    }
+  }
 
   const guardar = async () => {
     if (typeof leido === 'string') return avisar(leido)
@@ -187,11 +288,16 @@ function FichaProducto({ id }: { id: string }) {
       })
     const nuevo: Producto = producto
       ? { ...producto, ...leido, revisado: f.revisado, favorito: f.favorito, archivado: false, actualizado: ahora }
-      : { ...crearProducto(leido, 'mano', ahora), revisado: f.revisado, favorito: f.favorito }
+      : { ...crearProducto(leido, f.origen, ahora), revisado: f.revisado, favorito: f.favorito }
     const error = await intentar((d) => guardarProducto(d, nuevo, { recalcular }), producto ? 'Producto corregido' : 'Producto añadido')
     if (error) return avisar(error)
-    registrar('info', producto ? 'Producto corregido' : 'Producto añadido', { recalculados: recalcular ? usos : 0 })
-    avisar(producto ? 'Producto guardado' : `${nuevo.nombre} añadido`)
+    registrar('info', producto ? 'Producto corregido' : 'Producto añadido', { recalculados: recalcular ? usos : 0, origen: nuevo.origen })
+    // Comprobado con la etiqueta: sus fotos ya no hacen falta
+    const resueltas = nuevo.revisado ? etiquetasResueltas(etiquetas ?? [], [{ id: nuevo.id, codigo: nuevo.codigo, nombre: nuevo.nombre }]) : []
+    if (resueltas.length) void borrarEtiquetas(resueltas).catch((e) => registrar('aviso', `No se pudieron borrar las fotos de etiquetas: ${(e as Error)?.message ?? e}`))
+    const borradas = resueltas.length ? `. ${plural(resueltas.length, 'foto de etiqueta borrada', 'fotos de etiquetas borradas')}` : ''
+    if (!producto && conPendiente) completarPendiente(nuevo.id)
+    avisar(producto ? `Producto guardado${borradas}` : `${nuevo.nombre} añadido${borradas}`)
     volver('/comida/productos')
   }
   const quitar = async () => {
@@ -228,11 +334,18 @@ function FichaProducto({ id }: { id: string }) {
           </button>
         }
       />
+      {off && <EstadoOff r={off} onReintentar={() => void buscarOff(f.codigo.replace(/\s/g, ''))} />}
       <Grupo>
         {textoFila('Nombre', 'nombre', { placeholder: 'Yogur natural', maxLength: 80 })}
         {textoFila('Marca', 'marca', { placeholder: 'Opcional', maxLength: 40 })}
         {textoFila('Supermercado', 'supermercado', { placeholder: 'Opcional', list: 'lista-supermercados', maxLength: 40 })}
-        {textoFila('Código', 'codigo', { placeholder: 'Código de barras', inputMode: 'numeric', maxLength: 14 })}
+        <div className="fila">
+          <span className="w-28 shrink-0 text-[17px]">Código</span>
+          <input value={f.codigo} onChange={(e) => cambiar({ codigo: e.target.value })} className="min-w-0 flex-1 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Código" placeholder="Código de barras" inputMode="numeric" maxLength={14} />
+          <button aria-label="Escanear el código" className="boton-icono -mr-2 size-11 shrink-0" onClick={() => setEscanear(true)}>
+            <ScanBarcode className="size-5" />
+          </button>
+        </div>
       </Grupo>
       <datalist id="lista-supermercados">
         {SUPERMERCADOS.map((s) => (
@@ -262,8 +375,19 @@ function FichaProducto({ id }: { id: string }) {
         {numero('Fibra', 'fibra')}
         {numero('Sal', 'sal')}
       </Grupo>
+      <Grupo
+        pie={
+          fotos.length
+            ? `${plural(fotos.length, 'foto pendiente', 'fotos pendientes')} de mandar a Claude. Se borra${fotos.length > 1 ? 'n' : ''} al marcar el producto como comprobado o al pegar la respuesta de Claude.`
+            : 'Sin los valores a mano, haz una foto de la tabla de la etiqueta: se manda a Claude con «Revisar con Claude».'
+        }
+      >
+        <Fila onClick={() => inputFoto.current?.click()} icono={<Camera className="size-5 text-marca-700 dark:text-marca-500" />} texto="Foto de la etiqueta" valor={fotos.length ? formatearNumero(fotos.length) : undefined} />
+        {fotos.length > 0 && <Fila a="/comida/productos/revisar" icono={<Sparkles className="size-5 text-marca-700 dark:text-marca-500" />} texto="Revisar con Claude" />}
+      </Grupo>
+      <input ref={inputFoto} type="file" accept="image/*" capture="environment" className="hidden" data-foto-etiqueta="" onChange={(e) => void deFoto(e.target.files?.[0])} />
       <Grupo titulo="Ración habitual" pie="Para apuntar más rápido: «1 yogur» de 125 g.">
-        {textoFila('Nombre', 'racionNombre', { placeholder: '1 yogur', maxLength: 40 })}
+        {textoFila('Nombre', 'racionNombre', { placeholder: '1 yogur', maxLength: 40, 'aria-label': 'Nombre de la ración' })}
         <label className="fila">
           <span className="flex-1 text-[17px]">Cantidad</span>
           <input inputMode="decimal" value={f.racionCantidad} onChange={(e) => cambiar({ racionCantidad: e.target.value })} className="cifras w-24 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" placeholder="–" aria-label="Cantidad de la ración" />
@@ -276,8 +400,9 @@ function FichaProducto({ id }: { id: string }) {
         <FilaInterruptor texto="No rompe el ayuno" nota="Agua, café solo, té o infusiones" activo={f.no_rompe_ayuno} onCambio={(no_rompe_ayuno) => cambiar({ no_rompe_ayuno })} />
       </Grupo>
       <button className="boton-primario mb-4 h-12 w-full rounded-xl text-[17px]" onClick={() => void guardar()}>
-        Guardar
+        {conPendiente ? 'Guardar y apuntar' : 'Guardar'}
       </button>
+      <Escaner abierto={escanear} onCodigo={codigoLeido} onCerrar={() => setEscanear(false)} />
       {producto && (
         <Grupo pie={usos ? 'Lo ya apuntado se conserva: el producto sale de las listas.' : undefined}>
           <Fila onClick={() => void quitar()} icono={<Trash2 className="size-5 text-[#FF3B30] dark:text-[#FF453A]" />} texto="Quitar el producto" peligro />
@@ -287,12 +412,44 @@ function FichaProducto({ id }: { id: string }) {
   )
 }
 
+function EstadoOff({ r, onReintentar }: { r: 'buscando' | ResultadoOff; onReintentar: () => void }) {
+  const textos: Record<ResultadoOff['estado'] | 'buscando', string> = {
+    buscando: 'Buscando el código en Open Food Facts…',
+    encontrado: 'Datos de Open Food Facts: revísalos con la etiqueta antes de guardar.',
+    'sin-valores': 'Open Food Facts conoce el producto, pero no sus valores: escríbelos o haz una foto de la etiqueta.',
+    'no-esta': 'No está en Open Food Facts: escribe los valores o haz una foto de la etiqueta para Claude.',
+    'sin-conexion': 'Sin conexión: escribe los valores o haz una foto de la etiqueta.',
+    error: 'Open Food Facts no responde ahora: escribe los valores o haz una foto de la etiqueta.',
+  }
+  const estado = r === 'buscando' ? 'buscando' : r.estado
+  const faltan = r !== 'buscando' && r.estado === 'encontrado' && r.faltan.length ? ` Faltan ${r.faltan.join(', ').replace(/, ([^,]*)$/, ' y $1')}.` : ''
+  return (
+    <div className="tarjeta mb-4 flex items-start gap-3" role="status">
+      <ScanBarcode className={`mt-0.5 size-5 shrink-0 ${estado === 'encontrado' ? 'text-marca-700 dark:text-marca-500' : 'text-zinc-500'}`} />
+      <p className="flex-1 text-[15px]">
+        {textos[estado]}
+        {faltan}
+      </p>
+      {(estado === 'sin-conexion' || estado === 'error') && (
+        <button aria-label="Buscar otra vez" className="boton-icono -my-2 -mr-2 size-11 shrink-0" onClick={onReintentar}>
+          <RotateCw className="size-5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
 /* ---------- Pegar de Claude ---------- */
 
 export function PegarClaude() {
   const db = useDatos()
   const volver = useVolver()
   const { avisar } = useInterfaz()
+  const etiquetas = useEtiquetas()
+  const inputTicket = useRef<HTMLInputElement>(null)
+  // La foto del ticket o de la lista va a Claude y no se guarda: solo vive en esta pantalla
+  const [ticket, setTicket] = useState<{ blob: Blob; url: string } | null>(null)
+  useEffect(() => () => void (ticket && URL.revokeObjectURL(ticket.url)), [ticket])
   const [texto, setTexto] = useState('')
   const [recalcular, setRecalcular] = useState(false)
   const r = useMemo(() => (texto.trim() ? leerPegado(texto, db.productos) : null), [texto, db.productos])
@@ -310,24 +467,93 @@ export function PegarClaude() {
     }
   }
   const aplicar = async () => {
-    if (!r || (!r.nuevos.length && !r.cambios.length)) return
-    const { error, deshacer } = await intentarDeshacible((d) => importarProductos(d, r, new Date().toISOString(), { recalcular }), 'Productos de Claude')
-    if (error) return avisar(error)
-    registrar('info', 'Productos pegados de Claude', { nuevos: r.nuevos.length, cambios: r.cambios.length, errores: r.errores.length, recalcular })
+    if (!r || (!r.nuevos.length && !r.cambios.length && !r.iguales)) return
+    // Las fotos de etiquetas de lo que vuelve de Claude ya no hacen falta
+    const lista = etiquetas ?? []
+    const deEtiqueta = (d: DatosProducto, id: string | null) => lista.some((e) => esDe(e, { id, codigo: d.codigo, nombre: d.nombre }))
+    const porId = new Map(db.productos.map((p) => [p.id, p]))
+    const tocados: Tocado[] = [
+      ...r.nuevos.map((n) => ({ codigo: n.datos.codigo, nombre: n.datos.nombre })),
+      ...r.cambios.map((c) => ({ id: c.producto.id, codigo: c.datos.codigo, nombre: c.datos.nombre })),
+      ...r.igualesIds.flatMap((id) => {
+        const p = porId.get(id)
+        return p ? [{ id, codigo: p.codigo, nombre: p.nombre }] : []
+      }),
+    ]
+    const resueltas = etiquetasResueltas(lista, tocados)
+    let borrar: number | undefined
+    if (r.nuevos.length || r.cambios.length) {
+      const { error, deshacer } = await intentarDeshacible((d) => importarProductos(d, r, new Date().toISOString(), { recalcular, deEtiqueta }), 'Productos de Claude')
+      if (error) return avisar(error)
+      // Se borran cuando ya no se puede deshacer
+      if (resueltas.length) borrar = window.setTimeout(() => void borrarEtiquetas(resueltas).catch(() => undefined), 6500)
+      registrar('info', 'Productos pegados de Claude', { nuevos: r.nuevos.length, cambios: r.cambios.length, errores: r.errores.length, recalcular, fotos: resueltas.length })
+      volver('/comida/productos')
+      const fotos = resueltas.length ? `. ${plural(resueltas.length, 'foto de etiqueta se borra', 'fotos de etiquetas se borran')}` : ''
+      return avisar(
+        `${plural(r.nuevos.length, 'producto nuevo', 'productos nuevos')} y ${plural(r.cambios.length, 'corregido', 'corregidos')}${fotos}`,
+        {
+          texto: 'Deshacer',
+          fn: () => {
+            window.clearTimeout(borrar)
+            void deshacer()
+          },
+        },
+        6000,
+      )
+    }
+    // Todo estaba ya igual: solo quedan las fotos que confirman los valores
+    if (resueltas.length) await borrarEtiquetas(resueltas).catch(() => undefined)
+    registrar('info', 'Productos pegados de Claude sin cambios', { iguales: r.iguales, fotos: resueltas.length })
     volver('/comida/productos')
-    avisar(`${plural(r.nuevos.length, 'producto nuevo', 'productos nuevos')} y ${plural(r.cambios.length, 'corregido', 'corregidos')}`, { texto: 'Deshacer', fn: () => void deshacer() }, 6000)
+    avisar(`Nada que cambiar${resueltas.length ? `: ${plural(resueltas.length, 'foto de etiqueta borrada', 'fotos de etiquetas borradas')}` : ''}`)
+  }
+  const deTicket = async (archivo: File | undefined) => {
+    if (!archivo) return
+    try {
+      const blob = await reducirParaClaude(archivo)
+      setTicket({ blob, url: URL.createObjectURL(blob) })
+    } catch (e) {
+      registrar('aviso', `No se pudo preparar la foto del ticket: ${(e as Error)?.message ?? e}`)
+      avisar('No se ha podido leer la foto')
+    } finally {
+      if (inputTicket.current) inputTicket.current.value = ''
+    }
+  }
+  const mandarTicket = async () => {
+    if (!ticket) return
+    const r = await compartirArchivos([{ blob: ticket.blob, nombre: 'lista-de-la-compra.jpg' }], 'Lista de la compra')
+    registrar('info', 'Foto del ticket mandada a Claude', { resultado: r })
+    if (r === 'descargado') avisar('Foto descargada: adjúntala en Claude con las instrucciones')
   }
 
   return (
     <>
       <BarraNavegacion titulo="Pegar de Claude" atras="Productos" inicio="/comida/productos" />
-      <Grupo titulo="1. Pide los productos" pie="Copia las instrucciones, pégalas en Claude y escribe debajo lo que compras. Claude responde con una línea por producto.">
+      <Grupo
+        titulo="1. Pide los productos"
+        pie="Copia las instrucciones, pégalas en Claude y escribe debajo lo que compras, o adjunta la foto del ticket o de la lista. La foto no se guarda en la app. Claude responde con una línea por producto."
+      >
         <Fila onClick={() => void copiar()} icono={<Copy className="size-5 text-marca-700 dark:text-marca-500" />} texto="Copiar las instrucciones" />
+        {ticket ? (
+          <div className="fila">
+            <img src={ticket.url} alt="Foto del ticket o de la lista" className="size-14 shrink-0 rounded-lg object-cover" />
+            <button className="boton-texto min-h-11 flex-1 text-left text-[17px]" onClick={() => void mandarTicket()}>
+              Mandar la foto a Claude
+            </button>
+            <button aria-label="Quitar la foto" className="boton-icono -mr-2 size-11 shrink-0" onClick={() => setTicket(null)}>
+              <X className="size-5" />
+            </button>
+          </div>
+        ) : (
+          <Fila onClick={() => inputTicket.current?.click()} icono={<Camera className="size-5 text-marca-700 dark:text-marca-500" />} texto="Foto del ticket o de la lista" />
+        )}
         <a href="https://claude.ai/new" target="_blank" rel="noreferrer" className="fila active:bg-zinc-100 dark:active:bg-zinc-800">
           <ExternalLink className="size-5 text-marca-700 dark:text-marca-500" />
           <span className="flex-1 text-[17px]">Abrir Claude</span>
         </a>
       </Grupo>
+      <input ref={inputTicket} type="file" accept="image/*" className="hidden" data-foto-ticket="" onChange={(e) => void deTicket(e.target.files?.[0])} />
       <Grupo titulo="2. Pega la respuesta">
         <div className="p-3">
           <textarea
@@ -410,8 +636,8 @@ export function PegarClaude() {
             </Grupo>
           )}
           {r.iguales > 0 && <p className="mb-4 px-4 text-[13px] text-zinc-500">{plural(r.iguales, 'producto ya está igual', 'productos ya están iguales')}.</p>}
-          <button className="boton-primario mb-6 h-12 w-full rounded-xl text-[17px]" disabled={!r.nuevos.length && !r.cambios.length} onClick={() => void aplicar()}>
-            {r.nuevos.length || r.cambios.length ? `Guardar ${plural(r.nuevos.length + r.cambios.length, 'producto', 'productos')}` : 'Nada que guardar'}
+          <button className="boton-primario mb-6 h-12 w-full rounded-xl text-[17px]" disabled={!r.nuevos.length && !r.cambios.length && !r.iguales} onClick={() => void aplicar()}>
+            {r.nuevos.length || r.cambios.length ? `Guardar ${plural(r.nuevos.length + r.cambios.length, 'producto', 'productos')}` : r.iguales ? 'Dar por revisados' : 'Nada que guardar'}
           </button>
         </>
       )}

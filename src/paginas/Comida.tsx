@@ -2,18 +2,20 @@
  * Comida (v0.8.0): registro del día por momentos, objetivo de calorías y de proteína, y el ayuno en la misma
  * pestaña («Registro» y «Ayuno»). Los productos y las comidas habituales están en src/paginas/Productos.tsx.
  */
-import { BookmarkPlus, ChevronLeft, ChevronRight, Copy, PackageSearch, Plus, Star, Target, Timer, Trash2, Utensils, Zap } from 'lucide-react'
+import { BookmarkPlus, ChevronLeft, ChevronRight, Copy, PackageSearch, Plus, ScanBarcode, Star, Target, Timer, Trash2, Utensils, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Barra, Chip, Encabezado, Fila, Grupo } from '../componentes/comunes'
+import { Escaner } from '../componentes/Escaner'
 import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useAhora } from '../componentes/useAhora'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, apuntar, apuntarPeso, borrarApuntes, cambiarApunte, configurarComida, copiarApuntes, guardarHabitual, nuevoId } from '../datos/operaciones'
+import { actualizarComida, actualizarPerfil, apuntar, apuntarPeso, borrarApuntes, cambiarApunte, configurarComida, copiarApuntes, guardarHabitual, nuevoId } from '../datos/operaciones'
+import { propuestaAjuste } from '../lib/alimentacion'
 import { estadoAyuno, horaDe, textoDuracion } from '../lib/ayuno'
 import { diaLargo, diaSemana, sumarDias } from '../lib/fechas'
-import { formatearKg, formatearNumero, leerNumero, plural } from '../lib/formato'
+import { formatearCambioKg, formatearKg, formatearNumero, leerNumero, plural } from '../lib/formato'
 import {
   actividadPropuesta,
   apunteDe,
@@ -38,6 +40,8 @@ import {
   valoresDe,
   type ObjetivoComida,
 } from '../lib/nutricion'
+import { productoPorCodigo } from '../lib/openFoodFacts'
+import { dejarPendiente, tomarPendiente, type ApuntePendiente } from '../lib/pendiente'
 import { registrar } from '../lib/registro'
 import { SUPERMERCADOS } from '../lib/supermercados'
 import type { Actividad, Apunte, BaseDatos, Momento, Producto, Sexo } from '../lib/tipos'
@@ -80,8 +84,10 @@ function Registro({ db }: { db: BaseDatos }) {
   const hoy = useHoy()
   const navegar = useNavigate()
   const { avisar } = useInterfaz()
-  const [fecha, setFecha] = useState(hoy)
-  const [anadir, setAnadir] = useState<Momento | null>(null)
+  // Al volver de dar de alta un producto escaneado, se sigue apuntándolo donde se dejó
+  const [inicial, setInicial] = useState<ApuntePendiente | null>(() => tomarPendiente())
+  const [fecha, setFecha] = useState(() => inicial?.fecha ?? hoy)
+  const [anadir, setAnadir] = useState<Momento | null>(() => inicial?.momento ?? null)
   const [editar, setEditar] = useState<Apunte | null>(null)
   const [detalle, setDetalle] = useState(false)
   const objetivo = useMemo(() => objetivoComida(db, hoy), [db, hoy])
@@ -144,6 +150,8 @@ function Registro({ db }: { db: BaseDatos }) {
         </button>
       </section>
 
+      <PropuestaObjetivo db={db} hoy={hoy} />
+
       <AvisoAyuno db={db} onVer={() => navegar('/comida?vista=ayuno', { replace: true })} />
 
       {MOMENTOS.map((m) => {
@@ -204,10 +212,56 @@ function Registro({ db }: { db: BaseDatos }) {
         <Fila onClick={() => navegar('/ajustes/comida', { state: { atras: 'Comida' } })} icono={<Target className="size-5 text-marca-700 dark:text-marca-500" />} texto="Tu objetivo" valor={objetivo ? `${formatearNumero(objetivo.kcal)} kcal` : undefined} />
       </Grupo>
 
-      <HojaAnadir db={db} fecha={fecha} hoy={hoy} momento={anadir} onCerrar={() => setAnadir(null)} />
+      <HojaAnadir
+        db={db}
+        fecha={fecha}
+        hoy={hoy}
+        momento={anadir}
+        inicial={inicial}
+        onCerrar={() => {
+          setAnadir(null)
+          setInicial(null)
+        }}
+      />
       <HojaApunte db={db} apunte={editar} onCerrar={() => setEditar(null)} />
       <HojaDetalle abierta={detalle} onCerrar={() => setDetalle(false)} apuntes={apuntes} objetivo={objetivo} />
     </>
+  )
+}
+
+/** Objetivo adaptativo (v0.9.0): con dos semanas de datos, se propone ajustar el gasto al real. Nunca solo */
+function PropuestaObjetivo({ db, hoy }: { db: BaseDatos; hoy: string }) {
+  const { avisar } = useInterfaz()
+  const p = useMemo(() => propuestaAjuste(db, hoy), [db, hoy])
+  if (!p || !db.comida) return null
+  const c = db.comida
+  const decidir = async (aceptar: boolean) => {
+    const ajuste = aceptar ? { factor: p.real.factor, fecha: hoy } : { factor: c.ajuste?.factor ?? null, fecha: hoy }
+    const { error, deshacer } = await intentarDeshacible((d) => actualizarComida(d, { ajuste }), aceptar ? 'Objetivo ajustado' : 'Ajuste descartado')
+    if (error) return avisar(error)
+    registrar('info', aceptar ? 'Objetivo ajustado con datos reales' : 'Ajuste del objetivo descartado', { dias: p.real.dias, limitado: p.real.limitado })
+    avisar(aceptar ? `Objetivo: ${formatearNumero(p.kcalNuevo)} kcal al día` : 'Sigues con el objetivo de ahora: lo vuelvo a mirar en una semana', { texto: 'Deshacer', fn: () => void deshacer() })
+  }
+  return (
+    <section className="tarjeta mb-4 space-y-2" aria-label="Ajustar el objetivo">
+      <p className="text-[17px] font-semibold">Tu gasto real es {p.real.gasto > p.gastoActual ? 'mayor' : 'menor'} de lo calculado</p>
+      <p className="text-[15px]">
+        En {plural(p.real.dias, 'día apuntado', 'días apuntados')} de las últimas 4 semanas has comido {formatearNumero(p.real.ingesta)} kcal de media y tu peso va a {formatearCambioKg(p.real.kgSemana)} por semana. Eso da un gasto de unas{' '}
+        {formatearNumero(p.real.gasto)} kcal al día; ahora se cuenta con {formatearNumero(p.gastoActual)}.
+      </p>
+      <p className="text-[15px]">
+        Propuesta: <strong className="cifras">{formatearNumero(p.kcalNuevo)} kcal al día</strong> (ahora {formatearNumero(p.kcalActual)}).
+      </p>
+      {p.real.limitado && <p className="text-[13px] text-zinc-500">La diferencia sale muy grande: puede que falten cosas por apuntar. El ajuste se queda en el límite.</p>}
+      <div className="grid grid-cols-2 gap-2 pt-1">
+        <button className="boton-secundario h-11 rounded-xl" onClick={() => void decidir(false)}>
+          Ahora no
+        </button>
+        <button className="boton-primario h-11 rounded-xl" onClick={() => void decidir(true)}>
+          Ajustar
+        </button>
+      </div>
+    </section>
   )
 }
 
@@ -250,7 +304,7 @@ function AvisoAyuno({ db, onVer }: { db: BaseDatos; onVer: () => void }) {
 
 type Lista = 'recientes' | 'favoritos' | 'habituales' | 'todos'
 
-function HojaAnadir({ db, fecha, hoy, momento, onCerrar }: { db: BaseDatos; fecha: string; hoy: string; momento: Momento | null; onCerrar: () => void }) {
+function HojaAnadir({ db, fecha, hoy, momento, inicial, onCerrar }: { db: BaseDatos; fecha: string; hoy: string; momento: Momento | null; inicial: ApuntePendiente | null; onCerrar: () => void }) {
   const { avisar } = useInterfaz()
   const navegar = useNavigate()
   const [lista, setLista] = useState<Lista>('recientes')
@@ -258,6 +312,7 @@ function HojaAnadir({ db, fecha, hoy, momento, onCerrar }: { db: BaseDatos; fech
   const [elegido, setElegido] = useState<Producto | null>(null)
   const [rapido, setRapido] = useState(false)
   const [anadidos, setAnadidos] = useState(0)
+  const [escanear, setEscanear] = useState(false)
   // Siempre el último momento pedido (al cerrar, la hoja sigue mostrando el suyo mientras sale)
   const [m, setM] = useState<Momento>('desayuno')
   if (momento && momento !== m) setM(momento)
@@ -267,10 +322,10 @@ function HojaAnadir({ db, fecha, hoy, momento, onCerrar }: { db: BaseDatos; fech
   useEffect(() => {
     if (!momento) return
     setBuscar('')
-    setElegido(null)
+    setElegido(inicial?.producto_id ? (db.productos.find((p) => p.id === inicial.producto_id) ?? null) : null)
     setRapido(false)
     setAnadidos(0)
-    setHora(fecha === hoy ? horaLocal() : HORA_MOMENTO[momento])
+    setHora(inicial?.hora ?? (fecha === hoy ? horaLocal() : HORA_MOMENTO[momento]))
     const tieneRecientes = recientes(db, 1).length > 0
     setLista(tieneRecientes ? 'recientes' : 'todos')
     // Solo al abrir
@@ -296,89 +351,113 @@ function HojaAnadir({ db, fecha, hoy, momento, onCerrar }: { db: BaseDatos; fech
     avisar(texto, { texto: 'Deshacer', fn: () => void deshacer().then((ok) => ok && setAnadidos((n) => Math.max(0, n - nuevos.length))) })
   }
 
+  // Código leído: si el producto ya está, a la cantidad; si no, a darlo de alta y se vuelve aquí
+  const codigoLeido = (codigo: string) => {
+    setEscanear(false)
+    const p = productoPorCodigo(db.productos, codigo)
+    registrar('info', 'Código escaneado al apuntar', { conocido: !!p })
+    if (p) {
+      setBuscar('')
+      setRapido(false)
+      return setElegido(p)
+    }
+    dejarPendiente({ fecha, momento: m, hora })
+    onCerrar()
+    navegar(`/comida/producto/nuevo?codigo=${codigo}`)
+  }
+
   const titulo = `Añadir a ${NOMBRE_MOMENTO[m].toLowerCase()}${anadidos ? ` (${anadidos})` : ''}`
   return (
-    <Hoja abierta={!!momento} titulo={titulo} onCerrar={onCerrar} listo="Listo">
-      {elegido ? (
-        <PasoCantidad
-          producto={elegido}
-          hora={hora}
-          setHora={setHora}
-          onVolver={() => setElegido(null)}
-          onAnadir={(cantidad) => {
-            const a = apunteDe(elegido, cantidad, { id: nuevoId(), fecha, hora, momento: m })
-            void anadir([a], `${elegido.nombre}: ${formatearNumero(a.kcal)} kcal`)
-          }}
-        />
-      ) : rapido ? (
-        <PasoRapido
-          onVolver={() => setRapido(false)}
-          hora={hora}
-          setHora={setHora}
-          onAnadir={(nombre, kcal, proteinas) => {
-            const a: Apunte = { id: nuevoId(), fecha, hora, momento: m, producto_id: null, nombre, cantidad: 1, unidad: 'g', kcal, proteinas, hidratos: 0, grasas: 0, rompe_ayuno: kcal > 0 }
-            void anadir([a], `${nombre}: ${formatearNumero(kcal)} kcal`)
-          }}
-        />
-      ) : (
-        <div className="space-y-3">
-          <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar producto, marca o supermercado" className="campo h-11 text-[17px]" aria-label="Buscar producto" />
-          {!buscar.trim() && (
-            <Segmentado
-              etiqueta="Lista"
-              valor={lista}
-              onCambio={setLista}
-              opciones={[
-                ['recientes', 'Recientes'],
-                ['favoritos', 'Favoritos'],
-                ['habituales', 'Habituales'],
-                ['todos', 'Todos'],
-              ]}
-            />
-          )}
-          {lista === 'habituales' && !buscar.trim() ? (
-            <ListaHabituales
-              db={db}
-              onElegir={(h) => {
-                const porId = new Map(db.productos.map((p) => [p.id, p]))
-                const nuevos = h.items.flatMap((i) => {
-                  const p = porId.get(i.producto_id)
-                  return p ? [apunteDe(p, i.cantidad, { id: nuevoId(), fecha, hora, momento: m })] : []
-                })
-                void anadir(nuevos, `${h.nombre}: ${formatearNumero(sumar(nuevos).kcal)} kcal`)
-              }}
-            />
-          ) : (
-            <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
-              {productos.map((p) => (
-                <FilaProducto key={p.id} p={p} onClick={() => setElegido(p)} />
-              ))}
-              {!productos.length && (
-                <p className="px-4 py-3 text-[15px] text-zinc-500">
-                  {buscar.trim() ? 'Nada con ese nombre.' : lista === 'favoritos' ? 'Marca favoritos con la estrella en la ficha del producto.' : 'Aún no has apuntado nada: busca o mira Todos.'}
-                </p>
-              )}
+    <>
+      <Hoja abierta={!!momento} titulo={titulo} onCerrar={onCerrar} listo="Listo">
+        {elegido ? (
+          <PasoCantidad
+            producto={elegido}
+            hora={hora}
+            setHora={setHora}
+            onVolver={() => setElegido(null)}
+            onAnadir={(cantidad) => {
+              const a = apunteDe(elegido, cantidad, { id: nuevoId(), fecha, hora, momento: m })
+              void anadir([a], `${elegido.nombre}: ${formatearNumero(a.kcal)} kcal`)
+            }}
+          />
+        ) : rapido ? (
+          <PasoRapido
+            onVolver={() => setRapido(false)}
+            hora={hora}
+            setHora={setHora}
+            onAnadir={(nombre, kcal, proteinas) => {
+              const a: Apunte = { id: nuevoId(), fecha, hora, momento: m, producto_id: null, nombre, cantidad: 1, unidad: 'g', kcal, proteinas, hidratos: 0, grasas: 0, rompe_ayuno: kcal > 0 }
+              void anadir([a], `${nombre}: ${formatearNumero(kcal)} kcal`)
+            }}
+          />
+        ) : (
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar producto, marca o supermercado" className="campo h-11 min-w-0 flex-1 text-[17px]" aria-label="Buscar producto" />
+              <button aria-label="Escanear código de barras" className="boton-icono size-11 shrink-0" onClick={() => setEscanear(true)}>
+                <ScanBarcode className="size-6" />
+              </button>
             </div>
-          )}
-          <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
-            <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setRapido(true)}>
-              <Zap className="size-5 shrink-0 text-marca-700 dark:text-marca-500" />
-              <span className="flex-1 text-[17px]">Apunte rápido (solo calorías)</span>
-            </button>
-            <button
-              className="fila active:bg-zinc-100 dark:active:bg-zinc-800"
-              onClick={() => {
-                onCerrar()
-                navegar('/comida/producto/nuevo')
-              }}
-            >
-              <Plus className="size-5 shrink-0 text-marca-700 dark:text-marca-500" />
-              <span className="flex-1 text-[17px]">Producto nuevo</span>
-            </button>
+            {!buscar.trim() && (
+              <Segmentado
+                etiqueta="Lista"
+                valor={lista}
+                onCambio={setLista}
+                opciones={[
+                  ['recientes', 'Recientes'],
+                  ['favoritos', 'Favoritos'],
+                  ['habituales', 'Habituales'],
+                  ['todos', 'Todos'],
+                ]}
+              />
+            )}
+            {lista === 'habituales' && !buscar.trim() ? (
+              <ListaHabituales
+                db={db}
+                onElegir={(h) => {
+                  const porId = new Map(db.productos.map((p) => [p.id, p]))
+                  const nuevos = h.items.flatMap((i) => {
+                    const p = porId.get(i.producto_id)
+                    return p ? [apunteDe(p, i.cantidad, { id: nuevoId(), fecha, hora, momento: m })] : []
+                  })
+                  void anadir(nuevos, `${h.nombre}: ${formatearNumero(sumar(nuevos).kcal)} kcal`)
+                }}
+              />
+            ) : (
+              <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
+                {productos.map((p) => (
+                  <FilaProducto key={p.id} p={p} onClick={() => setElegido(p)} />
+                ))}
+                {!productos.length && (
+                  <p className="px-4 py-3 text-[15px] text-zinc-500">
+                    {buscar.trim() ? 'Nada con ese nombre.' : lista === 'favoritos' ? 'Marca favoritos con la estrella en la ficha del producto.' : 'Aún no has apuntado nada: busca o mira Todos.'}
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
+              <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setRapido(true)}>
+                <Zap className="size-5 shrink-0 text-marca-700 dark:text-marca-500" />
+                <span className="flex-1 text-[17px]">Apunte rápido (solo calorías)</span>
+              </button>
+              <button
+                className="fila active:bg-zinc-100 dark:active:bg-zinc-800"
+                onClick={() => {
+                  onCerrar()
+                  navegar('/comida/producto/nuevo')
+                }}
+              >
+                <Plus className="size-5 shrink-0 text-marca-700 dark:text-marca-500" />
+                <span className="flex-1 text-[17px]">Producto nuevo</span>
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-    </Hoja>
+        )}
+      </Hoja>
+      {/* Fuera de la hoja: los eventos de un portal suben por el árbol de React y la hoja los tomaría */}
+      <Escaner abierto={escanear} onCodigo={codigoLeido} onCerrar={() => setEscanear(false)} />
+    </>
   )
 }
 
@@ -650,8 +729,13 @@ function ComoSeCalcula({ objetivo: o }: { objetivo: ObjetivoComida }) {
       ) : (
         <>
           <p>
-            Gasto en reposo (fórmula de Mifflin-St Jeor, con {o.edad} años y {formatearKg(o.peso)}): {formatearNumero(o.reposo)} kcal. Con tu actividad del día a día y los entrenos: {formatearNumero(o.total)} kcal.
+            Gasto en reposo (fórmula de Mifflin-St Jeor, con {o.edad} años y {formatearKg(o.peso)}): {formatearNumero(o.reposo)} kcal. Con tu actividad del día a día y los entrenos: {formatearNumero(o.formula)} kcal.
           </p>
+          {o.factor !== null && (
+            <p>
+              Ajustado con tus datos (lo que comes y cómo cambia tu peso): tu gasto real es un {formatearNumero(Math.round(Math.abs(o.factor - 1) * 100))} % {o.factor >= 1 ? 'mayor' : 'menor'} que el de la fórmula, {formatearNumero(o.total)} kcal.
+            </p>
+          )}
           <p>
             {o.fase === 'bajar' ? `Para bajar al ritmo elegido se restan ${formatearNumero(o.deficit)} kcal al día.` : 'Para mantener el peso, sin déficit.'}
             {o.limitado === 'deficit' && ' El déficit se queda en el 25 % del gasto para no pasarse.'}
@@ -660,7 +744,7 @@ function ComoSeCalcula({ objetivo: o }: { objetivo: ObjetivoComida }) {
         </>
       )}
       <p>Proteína: {formatearNumero(o.proteinas)} g al día por tu peso. Las calorías del ejercicio no se suman: ya cuentan en la actividad.</p>
-      <p>Es una estimación. Con unas semanas de peso y comida apuntados se podrá ajustar a tu caso.</p>
+      <p>{o.factor !== null ? 'Se revisa cada semana con lo que apuntas.' : 'Es una estimación. Con dos semanas de comida y peso apuntados, la app propone ajustarlo a tu caso.'}</p>
     </div>
   )
 }
@@ -712,7 +796,9 @@ export function FormObjetivo() {
   const nacimiento = e !== null ? Number(hoy.slice(0, 4)) - Math.round(e) : null
   const valido = sexo !== '' && e !== null && e >= 14 && e <= 100 && a !== null && a >= 120 && a <= 230 && k !== null && k >= 30 && k <= 300 && (o === null || (o >= 30 && o <= 300)) && (km === null || (km >= 1000 && km <= 5000))
   const datos = valido && nacimiento !== null ? { sexo: sexo as Sexo, nacimiento, altura_cm: Math.round(a!), actividad, ritmo_kg: ritmo, proteina_g_kg: proteina, kcal_manual: km !== null ? Math.round(km) : null, supermercados: supers } : null
-  const vista = datos && k !== null ? calcularObjetivo({ ...datos, creado: '' }, k, o, hoy) : null
+  // El ajuste con datos reales se conserva si no cambia lo que forma la fórmula (como al guardar)
+  const ajuste = c && datos && c.sexo === datos.sexo && c.nacimiento === datos.nacimiento && c.altura_cm === datos.altura_cm && c.actividad === datos.actividad ? c.ajuste : null
+  const vista = datos && k !== null ? calcularObjetivo({ ...datos, ajuste, creado: '' }, k, o, hoy) : null
 
   const guardar = async () => {
     if (!datos || k === null) return

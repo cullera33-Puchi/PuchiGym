@@ -5,6 +5,9 @@
  * altura y peso), por la actividad del día a día con los entrenos ya incluidos, menos el déficit del ritmo
  * elegido hacia el peso objetivo (0,5 kg a la semana son unas 550 kcal al día). Nunca por debajo del mínimo
  * de seguridad ni con un déficit de más del 25 %. Las calorías del ejercicio no se suman al objetivo del día.
+ *
+ * Desde la v0.9.0, el gasto de la fórmula se puede ajustar con los datos reales (lo comido y la tendencia del
+ * peso, src/lib/alimentacion.ts): se guarda como factor sobre la fórmula y el usuario lo acepta o lo descarta.
  */
 import { guardado } from './cache'
 import { sumarDias } from './fechas'
@@ -54,7 +57,12 @@ export interface ObjetivoComida {
   proteinas: number
   /** Desglose del cálculo */
   reposo: number
+  /** Gasto total del día: el de la fórmula o, con ajuste, el medido */
   total: number
+  /** Gasto total según la fórmula, sin ajuste */
+  formula: number
+  /** Ajuste con datos reales aceptado (factor sobre la fórmula) o null */
+  factor: number | null
   deficit: number
   peso: number
   edad: number
@@ -69,7 +77,9 @@ const redondear10 = (n: number) => Math.round(n / 10) * 10
 export function calcularObjetivo(c: AjustesComida, peso: number, objetivoKg: number | null, hoy: string): ObjetivoComida {
   const edad = edadDe(c.nacimiento, hoy)
   const reposo = gastoReposo(c.sexo, peso, c.altura_cm, edad)
-  const total = reposo * FACTOR_ACTIVIDAD[c.actividad]
+  const formula = reposo * FACTOR_ACTIVIDAD[c.actividad]
+  const factor = c.ajuste?.factor ?? null
+  const total = factor ? formula * factor : formula
   const bajar = c.ritmo_kg > 0 && (objetivoKg === null || peso > objetivoKg)
   const pedido = bajar ? (c.ritmo_kg * KCAL_POR_KG) / 7 : 0
   let limitado: ObjetivoComida['limitado'] = null
@@ -84,7 +94,7 @@ export function calcularObjetivo(c: AjustesComida, peso: number, objetivoKg: num
     limitado = 'minimo'
   }
   const proteinas = Math.round(peso * c.proteina_g_kg)
-  const base = { reposo: Math.round(reposo), total: Math.round(total), deficit: Math.round(total - kcal), peso, edad, fase: bajar ? ('bajar' as const) : ('mantener' as const), proteinas }
+  const base = { reposo: Math.round(reposo), total: Math.round(total), formula: Math.round(formula), factor, deficit: Math.round(total - kcal), peso, edad, fase: bajar ? ('bajar' as const) : ('mantener' as const), proteinas }
   if (c.kcal_manual !== null) return { ...base, kcal: c.kcal_manual, limitado: null, manual: true }
   return { ...base, kcal, limitado, manual: false }
 }

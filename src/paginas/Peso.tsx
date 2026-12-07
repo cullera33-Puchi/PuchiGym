@@ -8,6 +8,7 @@ import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, borrarPesada } from '../datos/operaciones'
+import { proyeccionComida } from '../lib/alimentacion'
 import { kcalBici } from '../lib/calorias'
 import { diaLargo, fechaCorta, lunesDe, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearCm, formatearDecimal, formatearKg, formatearNumero, leerNumero, plural } from '../lib/formato'
@@ -35,6 +36,7 @@ export function Peso() {
   const t = useMemo(() => tendencia(db.pesadas, hoy), [db.pesadas, hoy])
   const avisos = useMemo(() => avisosPeso(db.pesadas, objetivo, hoy), [db.pesadas, objetivo, hoy])
   const hitos = useMemo(() => hitosPeso(db.pesadas, objetivo, hoy), [db.pesadas, objetivo, hoy])
+  const conComida = useMemo(() => proyeccionComida(db, hoy), [db, hoy])
   const ultimo = ultimoPeso(db.pesadas)
   const media = serie.length ? serie[serie.length - 1].media : null
   const semanales = mediasSemanales(db.pesadas)
@@ -162,6 +164,31 @@ export function Peso() {
               </div>
             )}
           </Grupo>
+
+          {conComida && (
+            <Grupo
+              titulo="Con lo que comes"
+              pie={
+                conComida.medido
+                  ? 'Con tu gasto medido con lo que apuntas y la tendencia del peso. Unas 7.700 kcal por kilo.'
+                  : 'Con el gasto que calcula la fórmula; desde la tercera semana se mide con tus datos. Unas 7.700 kcal por kilo.'
+              }
+            >
+              <div className="space-y-1 px-4 py-3 text-[15px]">
+                <p>
+                  En los últimos 14 días comes de media <span className="font-semibold">{formatearNumero(conComida.ingesta)} kcal</span> ({plural(conComida.dias, 'día apuntado entero', 'días apuntados enteros')}). Con un gasto de unas{' '}
+                  {formatearNumero(conComida.gasto)} kcal, son <span className="font-semibold">{formatearCambioKg(conComida.kgSemana)} por semana</span>.
+                </p>
+                {objetivo !== null && !conComida.enObjetivo && <p>{conComida.llegada ? <>Así llegarías a tu objetivo hacia el <span className="font-semibold">{fechaObjetivo(conComida.llegada)}</span>.</> : 'Así no te acercas a tu objetivo.'}</p>}
+                {Math.abs(conComida.objetivoKcal - conComida.ingesta) >= 50 && (
+                  <p className="text-[13px] text-zinc-500">
+                    Comiendo tu objetivo de {formatearNumero(conComida.objetivoKcal)} kcal: {formatearCambioKg(conComida.kgSemanaObjetivo)} por semana
+                    {objetivo !== null && !conComida.enObjetivo && conComida.llegadaObjetivo ? `, hacia el ${fechaObjetivo(conComida.llegadaObjetivo)}` : ''}.
+                  </p>
+                )}
+              </div>
+            </Grupo>
+          )}
 
           {hitos && (hitos.conseguidos.length > 0 || hitos.siguiente) && (
             <Grupo titulo="Hitos" pie={`Cada ${HITO_KG} kg y cada ${HITO_PCT} % menos desde tu peso de partida, ${formatearKg(hitos.inicio)} de media en la primera semana. Cuentan con la media de 7 días, no con una pesada suelta.`}>

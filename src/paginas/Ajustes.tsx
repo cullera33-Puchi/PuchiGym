@@ -529,7 +529,7 @@ function Pruebas() {
     navegar('/')
   }
   return (
-    <Grupo titulo="Pruebas" pie="Los datos de prueba son 4 semanas inventadas de sesiones y pesadas, y una semana de comidas si ya has configurado Comida, para ver la app llena. Se borran de una vez sin tocar lo tuyo.">
+    <Grupo titulo="Pruebas" pie="Los datos de prueba son 4 semanas inventadas de sesiones y pesadas, y tres semanas de comidas si ya has configurado Comida, para ver la app llena. Se borran de una vez sin tocar lo tuyo.">
       {hay ? <Fila texto="Borrar los datos de prueba" onClick={() => void quitar()} /> : <Fila texto="Cargar datos de prueba" onClick={() => void cargar()} />}
       <Fila texto="Empezar de cero" peligro onClick={() => void deCero()} />
     </Grupo>

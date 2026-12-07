@@ -174,7 +174,8 @@ export function migrar(d: Partial<BaseDatos>): BaseDatos {
     pesadas: Array.isArray(d.pesadas) ? d.pesadas : base.pesadas,
     cambios_plan: Array.isArray(d.cambios_plan) ? d.cambios_plan : base.cambios_plan,
     // Esquema 5 (v0.8.0): comida y ayuno. Los archivos anteriores no traen nada
-    comida: d.comida ? { ...d.comida, kcal_manual: d.comida.kcal_manual ?? null, supermercados: d.comida.supermercados ?? [] } : null,
+    // Esquema 6 (v0.9.0): ajuste del gasto con datos reales, sin ajuste en los anteriores
+    comida: d.comida ? { ...d.comida, kcal_manual: d.comida.kcal_manual ?? null, supermercados: d.comida.supermercados ?? [], ajuste: d.comida.ajuste ?? null } : null,
     productos: Array.isArray(d.productos) ? d.productos : base.productos,
     apuntes: Array.isArray(d.apuntes) ? d.apuntes : base.apuntes,
     habituales: Array.isArray(d.habituales) ? d.habituales : base.habituales,

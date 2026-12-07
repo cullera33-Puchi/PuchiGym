@@ -189,7 +189,7 @@ export function borrarTodasLasFotos(): Promise<void> {
 // Imagen: se lee con <img> (respeta la orientación de la cámara) y se reduce en un canvas
 // ---------------------------------------------------------------------------
 
-function cargarImagen(archivo: Blob): Promise<HTMLImageElement> {
+export function cargarImagen(archivo: Blob): Promise<HTMLImageElement> {
   return new Promise((resolver, rechazar) => {
     const url = URL.createObjectURL(archivo)
     const img = new Image()
@@ -206,7 +206,7 @@ function cargarImagen(archivo: Blob): Promise<HTMLImageElement> {
   })
 }
 
-function dibujar(fuente: CanvasImageSource, ancho: number, alto: number): HTMLCanvasElement {
+export function dibujar(fuente: CanvasImageSource, ancho: number, alto: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = ancho
   canvas.height = alto
@@ -217,7 +217,7 @@ function dibujar(fuente: CanvasImageSource, ancho: number, alto: number): HTMLCa
 }
 
 /** En iOS, un canvas cuenta para el límite de memoria hasta que se libera: se deja a cero en cuanto se usa */
-function liberar(canvas: HTMLCanvasElement | null): void {
+export function liberar(canvas: HTMLCanvasElement | null): void {
   if (!canvas) return
   canvas.width = 0
   canvas.height = 0

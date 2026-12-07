@@ -34,6 +34,8 @@ export interface ResultadoPegado {
   nuevos: { linea: number; datos: DatosProducto; avisos: string[] }[]
   cambios: { linea: number; producto: Producto; datos: DatosProducto; campos: CambioCampo[]; avisos: string[] }[]
   iguales: number
+  /** Los productos que ya estaban igual: con foto de etiqueta, quedan revisados (v0.9.0) */
+  igualesIds: string[]
   errores: { linea: number; texto: string; error: string }[]
 }
 
@@ -173,7 +175,7 @@ export function unirDatos(p: Producto, d: DatosProducto): DatosProducto {
 
 /** Lee todo lo pegado y lo compara con lo guardado */
 export function leerPegado(texto: string, productos: Producto[]): ResultadoPegado {
-  const r: ResultadoPegado = { nuevos: [], cambios: [], iguales: 0, errores: [] }
+  const r: ResultadoPegado = { nuevos: [], cambios: [], iguales: 0, igualesIds: [], errores: [] }
   const vistas = new Set<string>()
   texto.split(/\r?\n/).forEach((linea, i) => {
     const t = linea.trim().replace(/^[-*•]\s*/, '')
@@ -187,7 +189,10 @@ export function leerPegado(texto: string, productos: Producto[]): ResultadoPegad
     const p = productoIgual(productos, d)
     if (!p) return r.nuevos.push({ linea: i + 1, datos: d, avisos: avisosProducto(d) })
     const campos = camposCambiados(p, d)
-    if (!campos.length) return r.iguales++
+    if (!campos.length) {
+      r.igualesIds.push(p.id)
+      return r.iguales++
+    }
     const unido = unirDatos(p, d)
     r.cambios.push({ linea: i + 1, producto: p, datos: unido, campos, avisos: avisosProducto(unido) })
   })

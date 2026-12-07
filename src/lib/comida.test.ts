@@ -19,7 +19,7 @@ import { apunteDe, buscarProductos, calcularObjetivo, mediaKcal, momentoDeHora, 
 import { avisosProducto, instruccionesClaude, leerPegado, lineaDe, noRompePorNombre } from './pegarProductos'
 import { basePrueba } from './perfilPrueba'
 import { nombreSupermercado } from './supermercados'
-import type { AjustesComida, BaseDatos, Producto } from './tipos'
+import { VERSION_ESQUEMA, type AjustesComida, type BaseDatos, type Producto } from './tipos'
 
 const HOY = '2026-12-07'
 const AHORA = '2026-12-07T10:00:00.000Z'
@@ -33,6 +33,7 @@ const comida = (c: Partial<AjustesComida> = {}): Omit<AjustesComida, 'creado'> =
   proteina_g_kg: 1.6,
   kcal_manual: null,
   supermercados: [],
+  ajuste: null,
   ...c,
 })
 
@@ -252,7 +253,7 @@ describe('datos y archivo (esquema 5)', () => {
     const viejo = { ...basePrueba(), esquema: 4 } as Partial<BaseDatos>
     for (const k of ['comida', 'productos', 'apuntes', 'habituales', 'ayuno', 'marcas_ayuno'] as const) delete viejo[k]
     const d = migrar(viejo)
-    expect(d).toMatchObject({ esquema: 5, comida: null, productos: [], apuntes: [], habituales: [], marcas_ayuno: [] })
+    expect(d).toMatchObject({ esquema: VERSION_ESQUEMA, comida: null, productos: [], apuntes: [], habituales: [], marcas_ayuno: [] })
     expect(d.ayuno.activo).toBe(false)
   })
 

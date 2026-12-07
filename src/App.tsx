@@ -13,6 +13,7 @@ import { Hoy } from './paginas/Hoy'
 import { Peso } from './paginas/Peso'
 import { PrimerUso } from './paginas/PrimerUso'
 import { HabitualFicha, Habituales, PegarClaude, ProductoFicha, Productos } from './paginas/Productos'
+import { RevisarClaude } from './paginas/Revisar'
 import { Logros, Progreso } from './paginas/Progreso'
 
 function Rutas() {
@@ -35,6 +36,7 @@ function Rutas() {
         <Route path="comida" element={<Comida />} />
         <Route path="comida/productos" element={<Productos />} />
         <Route path="comida/productos/pegar" element={<PegarClaude />} />
+        <Route path="comida/productos/revisar" element={<RevisarClaude />} />
         <Route path="comida/producto/:id" element={<ProductoFicha />} />
         <Route path="comida/habituales" element={<Habituales />} />
         <Route path="comida/habitual/:id" element={<HabitualFicha />} />

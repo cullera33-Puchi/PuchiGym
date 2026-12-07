@@ -41,7 +41,7 @@ export default defineConfig({
       },
       workbox: {
         // Se cachea la app para que funcione sin conexión. novedades.json siempre va a la red.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,wasm}'],
         globIgnores: ['**/novedades.json'],
         navigateFallbackDenylist: [/novedades\.json$/],
       },

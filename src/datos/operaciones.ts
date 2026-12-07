@@ -315,14 +315,19 @@ export function comprobarComida(c: AjustesComida): void {
   if (!(c.proteina_g_kg >= 1.2 && c.proteina_g_kg <= 2.5)) throw new ErrorDatos('La proteína va de 1,2 a 2,5 g por kilo')
   if (c.kcal_manual !== null && !(c.kcal_manual >= 1000 && c.kcal_manual <= 5000)) throw new ErrorDatos('El objetivo de calorías va de 1.000 a 5.000')
   if (!Array.isArray(c.supermercados) || c.supermercados.some((x) => typeof x !== 'string')) throw new ErrorDatos('Revisa los supermercados')
+  if (c.ajuste !== null && (typeof c.ajuste !== 'object' || !FECHA.test(c.ajuste.fecha) || (c.ajuste.factor !== null && !(c.ajuste.factor >= 0.75 && c.ajuste.factor <= 1.3)))) throw new ErrorDatos('Revisa el ajuste del gasto')
 }
 
 /**
  * Datos para el objetivo de calorías. La primera vez se cargan también los alimentos frescos (los que falten:
  * si se han borrado o corregido, no se tocan)
  */
-export function configurarComida(db: BaseDatos, c: Omit<AjustesComida, 'creado'>, ahora = new Date().toISOString()): BaseDatos {
-  const comida: AjustesComida = { ...c, supermercados: [...new Set(c.supermercados)], creado: db.comida?.creado ?? ahora }
+export function configurarComida(db: BaseDatos, c: Omit<AjustesComida, 'creado' | 'ajuste'> & { ajuste?: AjustesComida['ajuste'] }, ahora = new Date().toISOString()): BaseDatos {
+  // El ajuste con datos reales se mide contra la fórmula: si cambia lo que la forma, vuelve a empezar (v0.9.0)
+  const p = db.comida
+  const misma = !!p && p.sexo === c.sexo && p.nacimiento === c.nacimiento && p.altura_cm === c.altura_cm && p.actividad === c.actividad
+  const ajuste = c.ajuste !== undefined ? c.ajuste : misma && p ? p.ajuste : null
+  const comida: AjustesComida = { ...c, ajuste, supermercados: [...new Set(c.supermercados)], creado: db.comida?.creado ?? ahora }
   comprobarComida(comida)
   if (db.comida) return { ...db, comida }
   const hay = new Set(db.productos.map((p) => p.id))
@@ -388,14 +393,23 @@ export function quitarProducto(db: BaseDatos, id: string): BaseDatos {
   return { ...db, productos, habituales }
 }
 
-/** Aplica lo pegado de Claude: altas y correcciones. Con `recalcular`, también lo ya apuntado de lo corregido */
-export function importarProductos(db: BaseDatos, r: ResultadoPegado, ahora: string, { recalcular = false }: { recalcular?: boolean } = {}): BaseDatos {
+/**
+ * Aplica lo pegado de Claude: altas y correcciones. Con `recalcular`, también lo ya apuntado de lo corregido.
+ * Lo que Claude ha sacado de una foto de la etiqueta (`deEtiqueta`, v0.9.0) queda con ese origen y comprobado
+ */
+export function importarProductos(
+  db: BaseDatos,
+  r: ResultadoPegado,
+  ahora: string,
+  { recalcular = false, deEtiqueta = () => false }: { recalcular?: boolean; deEtiqueta?: (d: DatosProducto, id: string | null) => boolean } = {},
+): BaseDatos {
   let d = db
-  for (const n of r.nuevos) d = guardarProducto(d, crearProducto(n.datos, 'claude', ahora))
+  for (const n of r.nuevos) d = guardarProducto(d, crearProducto(n.datos, deEtiqueta(n.datos, null) ? 'etiqueta' : 'claude', ahora))
   for (const c of r.cambios) {
     const actual = d.productos.find((p) => p.id === c.producto.id)
     if (!actual) continue
-    d = guardarProducto(d, { ...actual, ...c.datos, origen: 'claude', revisado: false, archivado: false, actualizado: ahora }, { recalcular })
+    const etiqueta = deEtiqueta(c.datos, actual.id)
+    d = guardarProducto(d, { ...actual, ...c.datos, origen: etiqueta ? 'etiqueta' : 'claude', revisado: etiqueta, archivado: false, actualizado: ahora }, { recalcular })
   }
   return d
 }
