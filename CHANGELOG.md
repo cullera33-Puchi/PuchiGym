@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.9.1 (07/12/2026)
+
+Comida que a veces no se guardaba, informada por el usuario con su registro. El registro no tenía ningún fallo: cada «Comida apuntada» llegó a los datos y al disco, y no se deshizo nada. Lo que faltaba no se había llegado a apuntar: con el teclado abierto para escribir la cantidad, «Añadir» quedaba debajo del teclado y lo único a la vista era «Listo», que cerraba la hoja sin apuntar el producto. Comprobado en el simulador con la altura de la pantalla del usuario. Sin cambio de esquema.
+
+- Hoja de añadir (`HojaAnadir` en `src/paginas/Comida.tsx`): «Añadir» va al pie de la hoja, que sube con el teclado, para el producto y para el apunte rápido. La cantidad y el apunte rápido pasan a la hoja (`cantidadValida`, `rapidoValido`).
+- «Listo», arrastrar la hoja, tocar fuera o Escape apuntan lo que está en pantalla con su aviso y «Deshacer». Si falta la cantidad, o el nombre o las calorías del apunte rápido, no se apunta y se dice. «Otro producto» sigue volviendo a la lista sin apuntar.
+- «Ya apuntado en…»: lo apuntado desde que se abrió la hoja se ve arriba de la lista, con su cantidad y sus calorías; el título lo cuenta y lo deshecho desaparece solo.
+- Sin apuntes dobles: la hoja vuelve a la lista antes de guardar, así que «Añadir» y después «Listo» no apuntan dos veces. Una comida habitual sin productos en la lista ya no apunta nada vacío.
+- Registro técnico: «Comida apuntada» con `al_cerrar` cuando se apunta al cerrar, y «Hoja de añadir cerrada con algo incompleto».
+- Pruebas: 359 unitarias y 21 recorridos de navegador (nuevo: «Listo» con un producto, Escape con un apunte rápido, «Ya apuntado» y cantidad vacía).
+
 ## 0.9.0 (07/12/2026)
 
 Escáner, fotos de etiquetas y «Revisar con Claude» (lo previsto para la v0.9.0) y objetivo adaptativo, proyección y análisis de la alimentación (lo previsto para la v0.10.0), juntos a petición del usuario. Esquema 6.

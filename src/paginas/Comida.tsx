@@ -2,7 +2,7 @@
  * Comida (v0.8.0): registro del día por momentos, objetivo de calorías y de proteína, y el ayuno en la misma
  * pestaña («Registro» y «Ayuno»). Los productos y las comidas habituales están en src/paginas/Productos.tsx.
  */
-import { BookmarkPlus, ChevronLeft, ChevronRight, Copy, PackageSearch, Plus, ScanBarcode, Star, Target, Timer, Trash2, Utensils, Zap } from 'lucide-react'
+import { BookmarkPlus, Check, ChevronLeft, ChevronRight, Copy, PackageSearch, Plus, ScanBarcode, Star, Target, Timer, Trash2, Utensils, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Barra, Chip, Encabezado, Fila, Grupo } from '../componentes/comunes'
@@ -304,14 +304,39 @@ function AvisoAyuno({ db, onVer }: { db: BaseDatos; onVer: () => void }) {
 
 type Lista = 'recientes' | 'favoritos' | 'habituales' | 'todos'
 
+/** Lo escrito en el apunte rápido, tal cual */
+interface Rapido {
+  nombre: string
+  kcal: string
+  prot: string
+}
+const RAPIDO_VACIO: Rapido = { nombre: '', kcal: '', prot: '' }
+
+/** Cantidad válida (más de 0 y hasta 5.000) o null */
+function cantidadValida(texto: string): number | null {
+  const c = leerNumero(texto)
+  return c !== null && c > 0 && c <= 5000 ? c : null
+}
+
+/** Apunte rápido válido (nombre y calorías; la proteína es opcional) o null */
+function rapidoValido(r: Rapido): { nombre: string; kcal: number; proteinas: number } | null {
+  const k = leerNumero(r.kcal)
+  const pr = r.prot.trim() ? leerNumero(r.prot) : 0
+  if (!r.nombre.trim() || k === null || k < 0 || k > 5000 || pr === null || pr < 0 || pr > 300) return null
+  return { nombre: r.nombre.trim(), kcal: Math.round(k), proteinas: Math.round(pr * 10) / 10 }
+}
+
 function HojaAnadir({ db, fecha, hoy, momento, inicial, onCerrar }: { db: BaseDatos; fecha: string; hoy: string; momento: Momento | null; inicial: ApuntePendiente | null; onCerrar: () => void }) {
   const { avisar } = useInterfaz()
   const navegar = useNavigate()
   const [lista, setLista] = useState<Lista>('recientes')
   const [buscar, setBuscar] = useState('')
   const [elegido, setElegido] = useState<Producto | null>(null)
-  const [rapido, setRapido] = useState(false)
-  const [anadidos, setAnadidos] = useState(0)
+  const [cantidad, setCantidad] = useState('')
+  // null: no se está escribiendo un apunte rápido
+  const [rapido, setRapido] = useState<Rapido | null>(null)
+  // Lo apuntado desde que se abrió la hoja (v0.9.1): se enseña arriba y cuenta en el título; lo deshecho desaparece solo
+  const [hechos, setHechos] = useState<string[]>([])
   const [escanear, setEscanear] = useState(false)
   // Siempre el último momento pedido (al cerrar, la hoja sigue mostrando el suyo mientras sale)
   const [m, setM] = useState<Momento>('desayuno')
@@ -319,12 +344,17 @@ function HojaAnadir({ db, fecha, hoy, momento, inicial, onCerrar }: { db: BaseDa
   const horaInicial = fecha === hoy ? horaLocal() : HORA_MOMENTO[m]
   const [hora, setHora] = useState(horaInicial)
 
+  const elegir = (p: Producto | null) => {
+    setElegido(p)
+    setCantidad(p ? redondeo(p.racion?.cantidad ?? 100) : '')
+  }
+
   useEffect(() => {
     if (!momento) return
     setBuscar('')
-    setElegido(inicial?.producto_id ? (db.productos.find((p) => p.id === inicial.producto_id) ?? null) : null)
-    setRapido(false)
-    setAnadidos(0)
+    elegir(inicial?.producto_id ? (db.productos.find((p) => p.id === inicial.producto_id) ?? null) : null)
+    setRapido(null)
+    setHechos([])
     setHora(inicial?.hora ?? (fecha === hoy ? horaLocal() : HORA_MOMENTO[momento]))
     const tieneRecientes = recientes(db, 1).length > 0
     setLista(tieneRecientes ? 'recientes' : 'todos')
@@ -339,16 +369,56 @@ function HojaAnadir({ db, fecha, hoy, momento, inicial, onCerrar }: { db: BaseDa
     if (lista === 'todos') return buscarProductos(db.productos, '').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
     return []
   }, [db, buscar, lista])
+  const apuntadosAhora = useMemo(() => {
+    const ids = new Set(hechos)
+    return db.apuntes.filter((a) => ids.has(a.id))
+  }, [db, hechos])
 
-  const anadir = async (nuevos: Apunte[], texto: string) => {
-    const { error, deshacer } = await intentarDeshacible((d) => apuntar(d, nuevos), 'Comida apuntada')
-    if (error) return avisar(error)
-    registrar('info', 'Comida apuntada', { apuntes: nuevos.length })
-    setAnadidos((n) => n + nuevos.length)
+  const anadir = async (nuevos: Apunte[], texto: string, alCerrar = false) => {
+    if (!nuevos.length) return
+    // La hoja vuelve a la lista antes de guardar: un segundo toque («Añadir» y después «Listo») no apunta dos veces
+    const antes = { elegido, cantidad, rapido }
     setElegido(null)
-    setRapido(false)
+    setRapido(null)
     setBuscar('')
-    avisar(texto, { texto: 'Deshacer', fn: () => void deshacer().then((ok) => ok && setAnadidos((n) => Math.max(0, n - nuevos.length))) })
+    const { error, deshacer } = await intentarDeshacible((d) => apuntar(d, nuevos), 'Comida apuntada')
+    if (error) {
+      setElegido(antes.elegido)
+      setCantidad(antes.cantidad)
+      setRapido(antes.rapido)
+      return avisar(error)
+    }
+    registrar('info', 'Comida apuntada', { apuntes: nuevos.length, ...(alCerrar ? { al_cerrar: true } : {}) })
+    setHechos((h) => [...h, ...nuevos.map((a) => a.id)])
+    avisar(texto, { texto: 'Deshacer', fn: () => void deshacer() })
+  }
+
+  /** Lo que está en pantalla listo para apuntar, «incompleto» si falta algo o null si no hay nada a medias */
+  const enPantalla = (): { apuntes: Apunte[]; texto: string } | 'incompleto' | null => {
+    if (elegido) {
+      const c = cantidadValida(cantidad)
+      if (c === null) return 'incompleto'
+      const a = apunteDe(elegido, c, { id: nuevoId(), fecha, hora, momento: m })
+      return { apuntes: [a], texto: `${elegido.nombre}: ${formatearNumero(a.kcal)} kcal` }
+    }
+    if (rapido) {
+      const r = rapidoValido(rapido)
+      if (!r) return rapido.nombre.trim() || rapido.kcal.trim() ? 'incompleto' : null
+      const a: Apunte = { id: nuevoId(), fecha, hora, momento: m, producto_id: null, nombre: r.nombre, cantidad: 1, unidad: 'g', kcal: r.kcal, proteinas: r.proteinas, hidratos: 0, grasas: 0, rompe_ayuno: r.kcal > 0 }
+      return { apuntes: [a], texto: `${r.nombre}: ${formatearNumero(r.kcal)} kcal` }
+    }
+    return null
+  }
+
+  // «Listo», arrastrar la hoja o tocar fuera (v0.9.1): lo que está en pantalla se apunta, con «Deshacer».
+  // Antes se perdía: con el teclado abierto, «Añadir» quedaba debajo y lo único a la vista era «Listo»
+  const cerrar = () => {
+    const p = enPantalla()
+    if (p === 'incompleto') {
+      registrar('info', 'Hoja de añadir cerrada con algo incompleto')
+      avisar(elegido ? `${elegido.nombre} no se ha apuntado: falta la cantidad` : 'El apunte rápido no se ha apuntado: falta el nombre o las calorías')
+    } else if (p) void anadir(p.apuntes, p.texto, true)
+    onCerrar()
   }
 
   // Código leído: si el producto ya está, a la cantidad; si no, a darlo de alta y se vuelve aquí
@@ -358,41 +428,53 @@ function HojaAnadir({ db, fecha, hoy, momento, inicial, onCerrar }: { db: BaseDa
     registrar('info', 'Código escaneado al apuntar', { conocido: !!p })
     if (p) {
       setBuscar('')
-      setRapido(false)
-      return setElegido(p)
+      setRapido(null)
+      return elegir(p)
     }
     dejarPendiente({ fecha, momento: m, hora })
     onCerrar()
     navegar(`/comida/producto/nuevo?codigo=${codigo}`)
   }
 
-  const titulo = `Añadir a ${NOMBRE_MOMENTO[m].toLowerCase()}${anadidos ? ` (${anadidos})` : ''}`
+  const pendiente = elegido || rapido ? enPantalla() : null
+  // «Añadir» va al pie de la hoja: con el teclado abierto sigue a la vista
+  const acciones =
+    elegido || rapido ? (
+      <button
+        className="boton-primario h-12 flex-1 rounded-xl text-[17px]"
+        disabled={!pendiente || pendiente === 'incompleto'}
+        onClick={() => {
+          if (pendiente && pendiente !== 'incompleto') void anadir(pendiente.apuntes, pendiente.texto)
+        }}
+      >
+        Añadir
+      </button>
+    ) : undefined
+
+  const titulo = `Añadir a ${NOMBRE_MOMENTO[m].toLowerCase()}${apuntadosAhora.length ? ` (${apuntadosAhora.length})` : ''}`
   return (
     <>
-      <Hoja abierta={!!momento} titulo={titulo} onCerrar={onCerrar} listo="Listo">
+      <Hoja abierta={!!momento} titulo={titulo} onCerrar={cerrar} listo="Listo" acciones={acciones}>
         {elegido ? (
-          <PasoCantidad
-            producto={elegido}
-            hora={hora}
-            setHora={setHora}
-            onVolver={() => setElegido(null)}
-            onAnadir={(cantidad) => {
-              const a = apunteDe(elegido, cantidad, { id: nuevoId(), fecha, hora, momento: m })
-              void anadir([a], `${elegido.nombre}: ${formatearNumero(a.kcal)} kcal`)
-            }}
-          />
+          <PasoCantidad producto={elegido} cantidad={cantidad} setCantidad={setCantidad} hora={hora} setHora={setHora} onVolver={() => elegir(null)} />
         ) : rapido ? (
-          <PasoRapido
-            onVolver={() => setRapido(false)}
-            hora={hora}
-            setHora={setHora}
-            onAnadir={(nombre, kcal, proteinas) => {
-              const a: Apunte = { id: nuevoId(), fecha, hora, momento: m, producto_id: null, nombre, cantidad: 1, unidad: 'g', kcal, proteinas, hidratos: 0, grasas: 0, rompe_ayuno: kcal > 0 }
-              void anadir([a], `${nombre}: ${formatearNumero(kcal)} kcal`)
-            }}
-          />
+          <PasoRapido valor={rapido} cambiar={(c) => setRapido((r) => ({ ...(r ?? RAPIDO_VACIO), ...c }))} hora={hora} setHora={setHora} onVolver={() => setRapido(null)} />
         ) : (
           <div className="space-y-3">
+            {apuntadosAhora.length > 0 && (
+              <Grupo className="!mb-0" titulo={`Ya apuntado en ${NOMBRE_MOMENTO[m].toLowerCase()}`}>
+                {apuntadosAhora.map((a) => (
+                  <div key={a.id} className="fila">
+                    <Check className="size-5 shrink-0 text-[#248A3D] dark:text-[#30D158]" strokeWidth={2.5} />
+                    <span className="min-w-0 flex-1 truncate text-[15px]">{a.nombre}</span>
+                    <span className="cifras shrink-0 text-[15px] text-zinc-500">
+                      {a.producto_id ? `${textoCantidad(a.cantidad, a.unidad)}, ` : ''}
+                      {formatearNumero(a.kcal)} kcal
+                    </span>
+                  </div>
+                ))}
+              </Grupo>
+            )}
             <div className="flex gap-2">
               <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar producto, marca o supermercado" className="campo h-11 min-w-0 flex-1 text-[17px]" aria-label="Buscar producto" />
               <button aria-label="Escanear código de barras" className="boton-icono size-11 shrink-0" onClick={() => setEscanear(true)}>
@@ -421,13 +503,14 @@ function HojaAnadir({ db, fecha, hoy, momento, inicial, onCerrar }: { db: BaseDa
                     const p = porId.get(i.producto_id)
                     return p ? [apunteDe(p, i.cantidad, { id: nuevoId(), fecha, hora, momento: m })] : []
                   })
+                  if (!nuevos.length) return avisar('Los productos de esa comida habitual ya no están en la lista')
                   void anadir(nuevos, `${h.nombre}: ${formatearNumero(sumar(nuevos).kcal)} kcal`)
                 }}
               />
             ) : (
               <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
                 {productos.map((p) => (
-                  <FilaProducto key={p.id} p={p} onClick={() => setElegido(p)} />
+                  <FilaProducto key={p.id} p={p} onClick={() => elegir(p)} />
                 ))}
                 {!productos.length && (
                   <p className="px-4 py-3 text-[15px] text-zinc-500">
@@ -437,7 +520,7 @@ function HojaAnadir({ db, fecha, hoy, momento, inicial, onCerrar }: { db: BaseDa
               </div>
             )}
             <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
-              <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setRapido(true)}>
+              <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setRapido(RAPIDO_VACIO)}>
                 <Zap className="size-5 shrink-0 text-marca-700 dark:text-marca-500" />
                 <span className="flex-1 text-[17px]">Apunte rápido (solo calorías)</span>
               </button>
@@ -504,11 +587,9 @@ function ListaHabituales({ db, onElegir }: { db: BaseDatos; onElegir: (h: BaseDa
 
 const redondeo = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10).replace('.', ','))
 
-function PasoCantidad({ producto: p, hora, setHora, onVolver, onAnadir }: { producto: Producto; hora: string; setHora: (h: string) => void; onVolver: () => void; onAnadir: (cantidad: number) => void }) {
-  const [texto, setTexto] = useState(redondeo(p.racion?.cantidad ?? 100))
-  const cantidad = leerNumero(texto)
-  const valida = cantidad !== null && cantidad > 0 && cantidad <= 5000
-  const v = valida ? valoresDe(p, cantidad) : null
+function PasoCantidad({ producto: p, cantidad: texto, setCantidad: setTexto, hora, setHora, onVolver }: { producto: Producto; cantidad: string; setCantidad: (t: string) => void; hora: string; setHora: (h: string) => void; onVolver: () => void }) {
+  const cantidad = cantidadValida(texto)
+  const v = cantidad !== null ? valoresDe(p, cantidad) : null
   const veces = p.racion ? [0.5, 1, 1.5, 2] : []
   return (
     <div className="space-y-4">
@@ -548,9 +629,6 @@ function PasoCantidad({ producto: p, hora, setHora, onVolver, onAnadir }: { prod
         </div>
       )}
       {p.no_rompe_ayuno && <p className="text-[13px] text-zinc-500">No rompe el ayuno.</p>}
-      <button className="boton-primario h-12 w-full rounded-xl text-[17px]" disabled={!valida} onClick={() => valida && onAnadir(cantidad)}>
-        Añadir
-      </button>
     </div>
   )
 }
@@ -564,13 +642,8 @@ function Cifra({ valor, etiqueta }: { valor: string; etiqueta: string }) {
   )
 }
 
-function PasoRapido({ hora, setHora, onVolver, onAnadir }: { hora: string; setHora: (h: string) => void; onVolver: () => void; onAnadir: (nombre: string, kcal: number, proteinas: number) => void }) {
-  const [nombre, setNombre] = useState('')
-  const [kcal, setKcal] = useState('')
-  const [prot, setProt] = useState('')
-  const k = leerNumero(kcal)
-  const pr = prot.trim() ? leerNumero(prot) : 0
-  const valido = nombre.trim().length > 0 && k !== null && k >= 0 && k <= 5000 && pr !== null && pr >= 0 && pr <= 300
+function PasoRapido({ valor, cambiar, hora, setHora, onVolver }: { valor: Rapido; cambiar: (c: Partial<Rapido>) => void; hora: string; setHora: (h: string) => void; onVolver: () => void }) {
+  const { nombre, kcal, prot } = valor
   return (
     <div className="space-y-4">
       <button className="boton-texto -ml-1 flex min-h-9 items-center text-[15px]" onClick={onVolver}>
@@ -580,24 +653,21 @@ function PasoRapido({ hora, setHora, onVolver, onAnadir }: { hora: string; setHo
       <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
         <label className="fila">
           <span className="w-24 text-[17px]">Qué</span>
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Menú del día" className="min-w-0 flex-1 bg-transparent text-right text-[17px] outline-none" maxLength={60} />
+          <input value={nombre} onChange={(e) => cambiar({ nombre: e.target.value })} placeholder="Menú del día" className="min-w-0 flex-1 bg-transparent text-right text-[17px] outline-none" maxLength={60} />
         </label>
         <label className="fila">
           <span className="flex-1 text-[17px]">Calorías</span>
-          <input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} placeholder="kcal" className="cifras w-24 bg-transparent text-right text-[17px] outline-none" aria-label="Calorías" />
+          <input inputMode="numeric" value={kcal} onChange={(e) => cambiar({ kcal: e.target.value })} placeholder="kcal" className="cifras w-24 bg-transparent text-right text-[17px] outline-none" aria-label="Calorías" />
         </label>
         <label className="fila">
           <span className="flex-1 text-[17px]">Proteína (opcional)</span>
-          <input inputMode="decimal" value={prot} onChange={(e) => setProt(e.target.value)} placeholder="g" className="cifras w-24 bg-transparent text-right text-[17px] outline-none" aria-label="Proteína en gramos" />
+          <input inputMode="decimal" value={prot} onChange={(e) => cambiar({ prot: e.target.value })} placeholder="g" className="cifras w-24 bg-transparent text-right text-[17px] outline-none" aria-label="Proteína en gramos" />
         </label>
         <label className="fila">
           <span className="flex-1 text-[17px]">Hora</span>
           <input type="time" value={hora} onChange={(e) => e.target.value && setHora(e.target.value)} className="bg-transparent text-right text-[17px] outline-none" aria-label="Hora" />
         </label>
       </div>
-      <button className="boton-primario h-12 w-full rounded-xl text-[17px]" disabled={!valido} onClick={() => valido && k !== null && onAnadir(nombre.trim(), Math.round(k), Math.round((pr ?? 0) * 10) / 10)}>
-        Añadir
-      </button>
     </div>
   )
 }

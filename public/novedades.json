@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.9.1",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Arreglado: lo que añadías a una comida a veces no se apuntaba. Con el teclado abierto, el botón «Añadir» quedaba tapado y «Listo» cerraba sin apuntar.",
+      "«Añadir» está ahora siempre a la vista, aunque tengas el teclado abierto.",
+      "«Listo», o cerrar la hoja deslizando hacia abajo, apunta lo que tengas en pantalla, con «Deshacer» por si no querías.",
+      "En la hoja ves lo que ya has apuntado en esa comida."
+    ]
+  },
+  {
     "version": "0.9.0",
     "fecha": "2026-12-07",
     "cambios": [
