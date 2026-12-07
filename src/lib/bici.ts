@@ -25,6 +25,10 @@ export interface BiciGuiada {
   prueba?: boolean
   /** Prueba FTP (v0.7.0): al terminar se apuntan los vatios de los 20 minutos y el FTP es el 95 % */
   ftp?: boolean
+  /** Para ver una serie (v0.11.0): fases de 5 a 10 minutos, sin voz y con la pantalla en grande */
+  serie?: boolean
+  /** Libre con cronómetro (v0.11.0): sin vatios objetivo; al terminar se apuntan los vatios medios de la bici */
+  libre?: boolean
 }
 
 /** Sobre el ritmo cómodo. El máximo de 20 minutos, sin FTP, es una referencia para empezar (1,45 veces el ritmo cómodo) */
@@ -93,6 +97,74 @@ export const BICI: BiciGuiada[] = [
     ],
   },
 ]
+
+/**
+ * Para ver una serie (v0.11.0): la duración de un capítulo, con fases de 5 a 10 minutos para no tener que mirar
+ * el iPhone a menudo. Sin voz, para no tapar la serie. No entran en la rotación de la siguiente sesión guiada.
+ */
+export const BICI_SERIES: BiciGuiada[] = [
+  {
+    id: 'bici-serie-25',
+    nombre: 'Capítulo de 25 minutos',
+    nivel: 'principiante',
+    descripcion: '10 minutos a ritmo moderado y 5 fuertes, con 5 suaves al empezar y al terminar.',
+    fases: [
+      { segundos: min(5), intensidad: 'suave' },
+      { segundos: min(10), intensidad: 'moderado' },
+      { segundos: min(5), intensidad: 'fuerte' },
+      { segundos: min(5), intensidad: 'suave' },
+    ],
+    serie: true,
+  },
+  {
+    id: 'bici-serie-45',
+    nombre: 'Capítulo de 45 minutos',
+    nivel: 'principiante',
+    descripcion: 'Dos veces 10 minutos a ritmo moderado y 5 fuertes, con 5 suaves al empezar y 10 al terminar.',
+    fases: [
+      { segundos: min(5), intensidad: 'suave' },
+      { segundos: min(10), intensidad: 'moderado' },
+      { segundos: min(5), intensidad: 'fuerte' },
+      { segundos: min(10), intensidad: 'moderado' },
+      { segundos: min(5), intensidad: 'fuerte' },
+      { segundos: min(10), intensidad: 'suave' },
+    ],
+    serie: true,
+  },
+  {
+    id: 'bici-serie-60',
+    nombre: 'Capítulo de 60 minutos',
+    nivel: 'principiante',
+    descripcion: 'Tres tramos de 10 minutos a ritmo moderado y dos de 5 fuertes, con tramos suaves para recuperar.',
+    fases: [
+      { segundos: min(5), intensidad: 'suave' },
+      { segundos: min(10), intensidad: 'moderado' },
+      { segundos: min(5), intensidad: 'fuerte' },
+      { segundos: min(10), intensidad: 'moderado' },
+      { segundos: min(5), intensidad: 'suave' },
+      { segundos: min(10), intensidad: 'moderado' },
+      { segundos: min(5), intensidad: 'fuerte' },
+      { segundos: min(10), intensidad: 'suave' },
+    ],
+    serie: true,
+  },
+]
+
+/** Lo más que dura la bici libre: a las 3 horas se termina sola, por si se olvida pararla */
+export const MAX_LIBRE_MIN = 180
+
+/**
+ * Libre con cronómetro (v0.11.0): se empieza, se pedalea al ritmo de cada uno y al terminar se apuntan los vatios
+ * medios. Se guarda como «Bici a mi aire», igual que la que se apunta a mano después.
+ */
+export const BICI_LIBRE: BiciGuiada = {
+  id: 'bici-libre',
+  nombre: 'Libre con cronómetro',
+  nivel: 'principiante',
+  descripcion: 'Pedaleas a tu ritmo, por ejemplo mientras ves una serie. Al terminar apuntas los vatios medios que marca la bici.',
+  fases: [{ segundos: min(MAX_LIBRE_MIN), intensidad: 'moderado' }],
+  libre: true,
+}
 
 /** Prueba de ritmo cada 4 semanas (v0.4.0): ajusta los vatios de referencia con un dato medido */
 export const PRUEBA_BICI: BiciGuiada = {
@@ -171,7 +243,8 @@ export const SESIONES_PRUEBA_BICI = 4
 export function biciGuiada(id: string): BiciGuiada | undefined {
   if (id === PRUEBA_BICI.id) return PRUEBA_BICI
   if (id === PRUEBA_FTP.id) return PRUEBA_FTP
-  return BICI.find((b) => b.id === id)
+  if (id === BICI_LIBRE.id) return BICI_LIBRE
+  return BICI.find((b) => b.id === id) ?? BICI_SERIES.find((b) => b.id === id)
 }
 
 const ORDEN_NIVEL: Record<Nivel, number> = { principiante: 0, intermedio: 1, avanzado: 2 }

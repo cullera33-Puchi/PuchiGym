@@ -23,6 +23,7 @@ import { NOMBRE_NIVEL } from '../lib/ejercicios'
 import { diasDobles, nombreFuerza, progresoPrograma, sesionesQueCaben } from '../lib/plan'
 import { borrarRegistro, entradasRegistro, MAX_ENTRADAS, registrar, restaurarRegistro, suscribirRegistro, textoRegistro } from '../lib/registro'
 import { decir, pitar, prepararAudio } from '../lib/sonido'
+import { guardarADosMetros, useADosMetros } from '../lib/pantalla'
 import { aplicarTema, guardarTema, leerTema, type Tema } from '../lib/tema'
 import type { Material, Nivel, Perfil } from '../lib/tipos'
 import { APP_VERSION } from '../lib/version'
@@ -354,7 +355,9 @@ function Guiado({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
 
 function Apariencia() {
   const [tema, setTema] = useState<Tema>(leerTema)
+  const aDosMetros = useADosMetros()
   return (
+    <>
     <Grupo titulo="Apariencia">
       <div className="px-4 py-3">
         <Segmentado<Tema>
@@ -373,6 +376,13 @@ function Apariencia() {
         />
       </div>
     </Grupo>
+    <Grupo
+      titulo="Entreno y bici"
+      pie="Nombre del ejercicio y cifras en grande y con más contraste, para cuando el iPhone está en el suelo o en el manillar. También se cambia durante la sesión con el botón Aa. Las sesiones de bici para ver una serie van siempre en grande, y la bici se pone en horizontal con el botón de girar."
+    >
+      <FilaInterruptor texto="A dos metros" activo={aDosMetros} onCambio={guardarADosMetros} />
+    </Grupo>
+    </>
   )
 }
 

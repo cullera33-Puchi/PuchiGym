@@ -103,7 +103,7 @@ export interface TiemposSesion {
 export interface DatosBici {
   minutos: number
   vatios_medios: number
-  /** Sesión guiada que se hizo, o null si se apuntó a mano */
+  /** Sesión guiada que se hizo, o null si fue libre (apuntada a mano o, desde la v0.11.0, con el cronómetro) */
   guiada: string | null
   /** Calorías que marcaba la bici, si se apuntaron (solo referencia) */
   kcal_bici: number | null

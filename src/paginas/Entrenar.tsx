@@ -1,4 +1,4 @@
-import { Bike, BookOpen, Check, Lock, Play, Timer, TrendingUp } from 'lucide-react'
+import { Bike, BookOpen, Check, Lock, Play, Timer, TrendingUp, Tv } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Barra, BarraNavegacion, Chip, Contador, Encabezado, Fila, Grupo } from '../componentes/comunes'
@@ -13,7 +13,7 @@ import { GraficoLinea } from '../componentes/graficos'
 import { evolucionEjercicio } from '../lib/evolucion'
 import { DIAS_MOLESTIA, molestiaActiva, MAX_PROGRESION, incrementoDe } from '../lib/progresion'
 import { Figura } from '../figuras/Figura'
-import { biciDeNivel, duracionBici, PRUEBA_BICI, PRUEBA_FTP, siguienteBici, TEXTO_INTENSIDAD, vatiosObjetivo } from '../lib/bici'
+import { BICI_LIBRE, BICI_SERIES, biciDeNivel, duracionBici, PRUEBA_BICI, PRUEBA_FTP, siguienteBici, TEXTO_INTENSIDAD, vatiosObjetivo } from '../lib/bici'
 import { FilasZonas } from './Bici'
 import { CATALOGO, ejercicio, existeEjercicio, NOMBRE_GRUPO, NOMBRE_NIVEL, nombreConVariante, varianteDe, type Grupo as GrupoEjercicio } from '../lib/ejercicios'
 import { estadoRamas, RAMAS, textoPaso, type PasoRama } from '../lib/habilidades'
@@ -321,8 +321,11 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
         <button className="boton-primario boton-grande h-12 w-full rounded-xl text-[17px] font-semibold" onClick={() => onAbrir(`/bici/${sig.id}`)}>
           <Play className="size-5 fill-current" /> Empezar
         </button>
+        <button className="boton-texto w-full py-1" onClick={() => onAbrir(`/bici/${BICI_LIBRE.id}`)}>
+          Libre con cronómetro
+        </button>
         <button className="boton-texto w-full py-1" onClick={() => onAbrir('/bici-apuntar')}>
-          Pedalear sin guía y apuntarlo
+          Apuntar una que ya has hecho
         </button>
       </section>
 
@@ -340,6 +343,13 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
         ))}
         <Fila a={`/bici/${PRUEBA_BICI.id}`} icono={<Bike className="size-6 text-[#FF9500]" strokeWidth={1.75} />} texto={PRUEBA_BICI.nombre} detalle="Ajusta tu ritmo cómodo con un dato medido" />
         <Fila a={`/bici/${PRUEBA_FTP.id}`} icono={<Bike className="size-6 text-[#AF52DE]" strokeWidth={1.75} />} texto={PRUEBA_FTP.nombre} detalle="Opcional, cuando aguantes 30 minutos: tu FTP y tus zonas" />
+      </Grupo>
+
+      <Grupo titulo="Para ver una serie" pie="Sin voz y con la pantalla en grande. Mientras ves la serie, el tiempo sigue contando; al volver a PuchiGym ves en qué fase vas y cuánto queda.">
+        {BICI_SERIES.map((b) => (
+          <Fila key={b.id} a={`/bici/${b.id}`} icono={<Tv className="size-6 text-[#5856D6]" strokeWidth={1.75} />} texto={b.nombre} detalle={`${plural(b.fases.length, 'fase', 'fases')} de 5 a 10 minutos`} />
+        ))}
+        <Fila a={`/bici/${BICI_LIBRE.id}`} icono={<Timer className="size-6 text-[#5856D6]" strokeWidth={1.75} />} texto={BICI_LIBRE.nombre} detalle="A tu ritmo; al terminar apuntas los vatios medios" />
       </Grupo>
 
       {perfil.ftp ? (

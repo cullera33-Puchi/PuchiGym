@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { biciGuiada, COMODO_FTP, duracionBici, FACTOR, finDeLoMedido, ftpDe, PRUEBA_BICI, PRUEBA_FTP, pruebaCompleta, siguienteBici, vatiosMediosFtp, vatiosObjetivo, zonaDe, zonasFtp } from './bici'
+import { BICI, BICI_LIBRE, BICI_SERIES, biciGuiada, COMODO_FTP, duracionBici, FACTOR, finDeLoMedido, ftpDe, MAX_LIBRE_MIN, PRUEBA_BICI, PRUEBA_FTP, pruebaCompleta, siguienteBici, tocaPruebaBici, vatiosMediosFtp, vatiosMediosObjetivo, vatiosObjetivo, zonaDe, zonasFtp } from './bici'
 import { sesionPrueba } from './perfilPrueba'
 
 describe('prueba FTP y zonas de potencia', () => {
@@ -58,5 +58,42 @@ describe('pruebas de bici paradas en la vuelta a la calma (v0.7.1)', () => {
     expect(pruebaCompleta(PRUEBA_BICI, finRitmo - 60)).toBe(false)
     // Una sesión que no es prueba no tiene nada que medir
     expect(finDeLoMedido(biciGuiada('bici-continua-30')!)).toBeNull()
+  })
+})
+
+describe('bici para ver una serie y libre con cronómetro (v0.11.0)', () => {
+  it('tres sesiones de la duración de un capítulo, con fases de 5 a 10 minutos y suaves al empezar y al terminar', () => {
+    expect(BICI_SERIES.map((b) => duracionBici(b) / 60)).toEqual([25, 45, 60])
+    for (const b of BICI_SERIES) {
+      expect(b.serie).toBe(true)
+      expect(b.nivel).toBe('principiante')
+      expect(b.fases[0].intensidad).toBe('suave')
+      expect(b.fases[b.fases.length - 1].intensidad).toBe('suave')
+      for (const f of b.fases) {
+        expect(f.segundos).toBeGreaterThanOrEqual(5 * 60)
+        expect(f.segundos).toBeLessThanOrEqual(10 * 60)
+        expect(f.intensidad).not.toBe('maximo')
+      }
+      // Cada fase cambia de ritmo: dos seguidas iguales no avisarían de nada
+      for (let i = 1; i < b.fases.length; i++) expect(b.fases[i].intensidad).not.toBe(b.fases[i - 1].intensidad)
+      expect(biciGuiada(b.id)).toBe(b)
+    }
+  })
+
+  it('no entran en la rotación de la siguiente sesión guiada, pero cuentan para la prueba de ritmo', () => {
+    const ids = new Set(BICI_SERIES.map((b) => b.id))
+    const sesiones = BICI_SERIES.map((b, i) => sesionPrueba(`2026-12-0${i + 1}`, 'bici', { plantilla: b.id }))
+    for (const nivel of ['principiante', 'intermedio', 'avanzado'] as const) {
+      for (let n = 0; n <= BICI.length; n++) expect(ids.has(siguienteBici(nivel, sesiones.slice(0, n)).id)).toBe(false)
+    }
+    const cuatro = [...sesiones, sesionPrueba('2026-12-04', 'bici', { plantilla: BICI_LIBRE.id })]
+    expect(tocaPruebaBici(cuatro, '2026-12-07')).toBe(true)
+  })
+
+  it('la libre dura como mucho 3 horas, sin vatios objetivo propios: propone el ritmo cómodo', () => {
+    expect(biciGuiada('bici-libre')).toBe(BICI_LIBRE)
+    expect(BICI_LIBRE.libre).toBe(true)
+    expect(duracionBici(BICI_LIBRE)).toBe(MAX_LIBRE_MIN * 60)
+    expect(vatiosMediosObjetivo(BICI_LIBRE.fases, 90, 25 * 60)).toBe(90)
   })
 })

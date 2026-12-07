@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.11.0 (07/12/2026)
+
+Mejoras de usabilidad 1, 2, 3, 5 y 7 de la propuesta de la v0.7.1, elegidas por el usuario: bici para ver una serie, bici libre con cronómetro, cuenta atrás antes del cronómetro de las pruebas, modo «a dos metros» y bici en horizontal. Sin cambio de esquema.
+
+- Bici para ver una serie (`BICI_SERIES` en `src/lib/bici.ts`): «Capítulo de 25 minutos», «de 45» y «de 60», con fases de 5 a 10 minutos, suaves al empezar y al terminar, y uno o dos tramos de 5 minutos fuertes. Sin voz (los pitidos siguen) y siempre en grande: al volver de la serie se ve la fase, cuánto queda para el cambio, qué viene después y cuánto falta en total. No entran en la rotación de la siguiente sesión guiada; cuentan como bici en la semana y para la prueba de ritmo. En Entrenar, Bici («Para ver una serie») y en Hoy, los días de bici («Para ver una serie, libre o apuntarla», `HojaOtraBici`).
+- Bici libre con cronómetro (`BICI_LIBRE`, `/bici/bici-libre`): tiempo en grande, «Pausa» y «Terminar»; al terminar, los vatios medios (propuestos con el ritmo cómodo), las calorías de la bici y cómo ha ido. Se guarda como «Bici a mi aire», igual que la apuntada a mano, y se para sola a las 3 horas (`MAX_LIBRE_MIN`). Con borrador, como la guiada: si iOS cierra la app, Hoy deja seguirla.
+- Cuenta atrás de 3 segundos en el cronómetro de las pruebas de nivel (la plancha): al tocar «Empezar», «Prepárate» con un pitido por segundo y uno largo al arrancar. Parar durante la cuenta atrás no suma nada, «Guardar» no se activa hasta que arranca y lo aguantado se cuenta desde ese momento. Los ejercicios por tiempo de las sesiones ya la tenían.
+- «A dos metros» (`src/lib/pantalla.ts`, guardado en el iPhone como el tema): nombre del ejercicio, objetivo, repeticiones, relojes y vatios en grande, fondo liso y textos secundarios más oscuros (`.a-dos-metros`). Se cambia con el botón Aa del entreno y de la bici, o en Ajustes, Apariencia. `Contador` admite `enorme` y `Reloj`, un tamaño mayor.
+- Bici en horizontal: botón de girar en la bici en marcha (horizontal, horizontal al revés y vertical; `Girada`). Gira la propia pantalla de la app, así que vale con la rotación del iPhone bloqueada; si el iPhone ya ha girado la app (`useApaisado`), se usa la misma pantalla sin girarla. El ritmo y los vatios a la izquierda, el cambio de fase y lo que viene a la derecha, y el perfil de la sesión abajo. El principio y el final de la sesión siguen en vertical.
+- Pruebas: 379 unitarias (nuevas: series y libre en `src/lib/bici.test.ts` y `src/lib/pantalla.test.ts`) y 24 recorridos de navegador (nuevos: bici para ver una serie, en horizontal y libre; cuenta atrás del cronómetro y «A dos metros»).
+
 ## 0.10.0 (07/12/2026)
 
 Progreso de las calorías, previsión del peso con lo que se come y lo que se entrena, y Progreso y Peso más limpios, pedidos por el usuario. Diseño propuesto con maquetas tras revisar apps del mercado y aprobado por el usuario. Sin cambio de esquema.

@@ -119,6 +119,7 @@ export function Contador({
   etiqueta,
   unidad,
   grande = false,
+  enorme = false,
 }: {
   valor: number
   onCambio: (v: number) => void
@@ -128,6 +129,8 @@ export function Contador({
   etiqueta: string
   unidad?: string
   grande?: boolean
+  /** Cifra aún más grande, para el entreno «a dos metros» (v0.11.0) */
+  enorme?: boolean
 }) {
   const cambiar = (d: number) => {
     const v = Math.round(Math.min(max, Math.max(min, valor + d)) * 100) / 100
@@ -142,7 +145,7 @@ export function Contador({
       <button className={boton} aria-label={`Menos ${etiqueta}`} onClick={() => cambiar(-paso)} disabled={valor <= min}>
         <Minus className={grande ? 'size-7' : 'size-5'} strokeWidth={2.5} />
       </button>
-      <span className={`cifras min-w-0 flex-1 text-center font-semibold ${grande ? 'text-6xl' : 'text-[28px]'}`} aria-live="polite">
+      <span className={`cifras min-w-0 flex-1 text-center font-semibold ${enorme ? 'text-[88px] leading-none' : grande ? 'text-6xl' : 'text-[28px]'}`} aria-live="polite">
         {valor.toLocaleString('es-ES')}
         {unidad && <span className={`ml-1 font-medium text-zinc-500 ${grande ? 'text-2xl' : 'text-base'}`}>{unidad}</span>}
       </span>

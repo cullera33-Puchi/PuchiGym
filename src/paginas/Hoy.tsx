@@ -1,4 +1,4 @@
-import { BatteryLow, Bike, Check, CloudUpload, Moon, Play, Scale, Settings, Timer, TrendingUp, Utensils } from 'lucide-react'
+import { BatteryLow, Bike, Check, CloudUpload, Moon, PenLine, Play, Scale, Settings, Timer, TrendingUp, Tv, Utensils } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Barra, Dato, Encabezado } from '../componentes/comunes'
@@ -12,7 +12,7 @@ import { cuandoEsteEnDisco } from '../datos/almacen'
 import { AVISO_SIN_DISCO, intentarDeshacible, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
 import { empezarDescarga, fijarDiaPlan, hayDatosPrueba, quitarDescarga, terminarSesion } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
-import { siguienteBici, duracionBici, vatiosMediosObjetivo } from '../lib/bici'
+import { BICI_LIBRE, BICI_SERIES, siguienteBici, duracionBici, vatiosMediosObjetivo } from '../lib/bici'
 import { avisoExportarPospuesto, exportarArchivo, posponerAvisoExportar, suscribirCopias, tocaAvisoExportar, ultimaExportacion } from '../lib/copias'
 import { aplazarDescarga, descargaAplazada, enDescarga, estadoDescarga } from '../lib/descarga'
 import { ejercicio } from '../lib/ejercicios'
@@ -40,6 +40,7 @@ export function Hoy() {
   const { avisar } = useInterfaz()
   const [diaElegido, setDiaElegido] = useState<DiaPlan | null>(null)
   const [otro, setOtro] = useState(false)
+  const [otraBici, setOtraBici] = useState(false)
   const [peso, setPeso] = useState(false)
 
   const plan = useMemo(() => planSemana(perfil, db.sesiones, db.cambios_plan, hoy), [perfil, db.sesiones, db.cambios_plan, hoy])
@@ -147,8 +148,8 @@ export function Hoy() {
                       Media prevista de <span className="cifras font-semibold">{vatiosMediosObjetivo(bici.fases, perfil.vatios_comodos)} W</span> en {formatearDuracion(duracionBici(bici))}
                     </p>
                     <BotonEmpezar onClick={() => navegar(`/bici/${bici.id}`)}>{deHoy.falta.length > 1 ? 'Empezar la bici' : 'Empezar'}</BotonEmpezar>
-                    <button className="boton-texto w-full py-1" onClick={() => navegar('/bici-apuntar')}>
-                      Pedalear sin guía y apuntarlo
+                    <button className="boton-texto w-full py-1" onClick={() => setOtraBici(true)}>
+                      Para ver una serie, libre o apuntarla
                     </button>
                   </div>
                 )}
@@ -225,6 +226,14 @@ export function Hoy() {
         biciId={bici.id}
         onElegir={(ruta) => {
           setOtro(false)
+          navegar(ruta)
+        }}
+      />
+      <HojaOtraBici
+        abierta={otraBici}
+        onCerrar={() => setOtraBici(false)}
+        onElegir={(ruta) => {
+          setOtraBici(false)
           navegar(ruta)
         }}
       />
@@ -420,6 +429,37 @@ function HojaOtro({ abierta, onCerrar, pesas, sueltas, biciNombre, biciId, onEle
         ))}
       </div>
       <p className="mt-3 text-[13px] text-zinc-500">Lo que hagas cuenta para la semana y el resto se recoloca.</p>
+    </Hoja>
+  )
+}
+
+/** Otra bici en lugar de la guiada (v0.11.0): para ver una serie, libre con cronómetro o apuntar una ya hecha */
+function HojaOtraBici({ abierta, onCerrar, onElegir }: { abierta: boolean; onCerrar: () => void; onElegir: (ruta: string) => void }) {
+  return (
+    <Hoja abierta={abierta} titulo="Otra bici" onCerrar={onCerrar}>
+      <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
+        {BICI_SERIES.map((b) => (
+          <button key={b.id} className="fila" onClick={() => onElegir(`/bici/${b.id}`)}>
+            <Tv className="size-6 text-[#5856D6]" />
+            <span className="flex-1">
+              <span className="block text-[17px]">{b.nombre}</span>
+              <span className="block text-[13px] text-zinc-500">Para ver una serie, sin voz</span>
+            </span>
+          </button>
+        ))}
+        <button className="fila" onClick={() => onElegir(`/bici/${BICI_LIBRE.id}`)}>
+          <Timer className="size-6 text-[#5856D6]" />
+          <span className="flex-1">
+            <span className="block text-[17px]">{BICI_LIBRE.nombre}</span>
+            <span className="block text-[13px] text-zinc-500">A tu ritmo; al terminar apuntas los vatios</span>
+          </span>
+        </button>
+        <button className="fila" onClick={() => onElegir('/bici-apuntar')}>
+          <PenLine className="size-6 text-zinc-400" />
+          <span className="flex-1 text-[17px]">Apuntar una que ya has hecho</span>
+        </button>
+      </div>
+      <p className="mt-3 text-[13px] text-zinc-500">Cuenta como la bici de hoy.</p>
     </Hoja>
   )
 }

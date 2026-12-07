@@ -1,4 +1,4 @@
-import { BatteryLow, ChevronDown, Dumbbell, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
+import { ALargeSmall, BatteryLow, ChevronDown, Dumbbell, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AvisoAMedias, useCerrar } from '../componentes/AMedias'
@@ -29,6 +29,7 @@ import { calcularProgresion, DESCANSO_MIN, DIAS_MOLESTIA, incrementoDe, molestia
 import { plantilla as buscarPlantilla, esPrueba, MINUTOS_PARA_CORTA, recortar, sesionPara, type Plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
 import { kgMovidos } from '../lib/semana'
+import { guardarADosMetros, useADosMetros } from '../lib/pantalla'
 import { decir, pantallaEncendida, pitar, prepararAudio, reanudarAudio } from '../lib/sonido'
 import { pesoSiguiente, sugerirPesa, textoKg } from '../lib/pesas'
 import type { Chequeo, Esfuerzo, Perfil, SerieHecha, Sesion, TiemposSesion } from '../lib/tipos'
@@ -107,6 +108,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     return p0?.tipo === 'trabajo' ? p0.objetivo : 0
   })
   const [crono, setCrono] = useState<{ desde: number | null; acumulado: number }>({ desde: null, acumulado: 0 })
+  // «A dos metros» (v0.11.0): nombre y cifras en grande y con más contraste, para el iPhone en el suelo
+  const grande = useADosMetros()
   const [series, setSeries] = useState<SerieHecha[]>(borrador?.series ?? [])
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(borrador?.sesion.esfuerzo ?? null)
   const [info, setInfo] = useState(false)
@@ -216,12 +219,19 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
 
   // Pitidos de los últimos segundos, cambio de lado y paso automático al terminar la cuenta atrás
   useEffect(() => {
-    if (fase !== 'marcha' || pausado || !paso || restante === null) return
+    if (fase !== 'marcha' || pausado || !paso) return
     const una = (clave: string, f: () => void) => {
       if (avisado.current.has(clave)) return
       avisado.current.add(clave)
       f()
     }
+    // Cronómetro de las pruebas (v0.11.0): 3 segundos para colocarse con un pitido cada uno y uno largo al arrancar
+    if (paso.tipo === 'trabajo' && paso.modo === 'cronometro' && crono.desde !== null) {
+      const falta = (crono.desde - ahora) / 1000
+      if (falta > 0) una(`crono${crono.desde}-${Math.ceil(falta)}`, () => sonar('corto'))
+      else una(`crono${crono.desde}-ya`, () => sonar('largo'))
+    }
+    if (restante === null) return
     const s = Math.ceil(restante)
     if (paso.tipo === 'trabajo' && paso.modo === 'segundos' && transcurrido < PREPARADO) {
       una(`prep${s}`, () => sonar('corto'))
@@ -323,7 +333,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     vibrar()
     reanudarAudio()
     if (paso.modo === 'cronometro') {
-      const seg = Math.round(crono.acumulado + (crono.desde !== null ? (Date.now() - crono.desde) / 1000 : 0))
+      const seg = Math.round(crono.acumulado + (crono.desde !== null ? Math.max(0, Date.now() - crono.desde) / 1000 : 0))
       irA(indice + 1, registroDe(paso, seg))
     } else if (paso.modo === 'segundos') {
       // Terminado antes: cuenta lo aguantado
@@ -817,9 +827,9 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const anillo = duracion !== null && restante !== null ? restante / duracion : null
 
   return (
-    <div className={base}>
+    <div className={`${base} ${grande ? 'a-dos-metros' : ''}`}>
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
-        {/* Barra superior: salir, progreso y terminar */}
+        {/* Barra superior: salir, progreso, «A dos metros» y terminar */}
         <div className="flex min-h-11 items-center gap-3">
           <button aria-label="Salir sin guardar" className="-ml-2 grid size-11 place-items-center" onClick={() => void salir()}>
             <X className="size-6 text-zinc-500" />
@@ -827,6 +837,9 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
             <div className="h-full rounded-full bg-marca-600 transition-[width] dark:bg-marca-500" style={{ width: `${progreso * 100}%` }} />
           </div>
+          <button aria-label="A dos metros" aria-pressed={grande} className={`-mr-1 grid size-11 place-items-center rounded-full ${grande ? 'text-marca-700 dark:text-marca-500' : 'text-zinc-500'}`} onClick={() => guardarADosMetros(!grande)}>
+            <ALargeSmall className="size-6" />
+          </button>
           <button className="boton-texto min-h-11 px-1" onClick={() => void terminarAntes()}>
             Terminar
           </button>
@@ -834,8 +847,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
 
         {paso.tipo === 'descanso' ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-            <p className="text-[17px] font-semibold text-zinc-500 uppercase">{paso.cambio ? 'Prepárate' : 'Descanso'}</p>
-            <Reloj valor={restante ?? 0} fraccion={anillo ?? 0} />
+            <p className={`font-semibold text-zinc-500 uppercase ${grande ? 'text-[22px]' : 'text-[17px]'}`}>{paso.cambio ? 'Prepárate' : 'Descanso'}</p>
+            <Reloj valor={restante ?? 0} fraccion={anillo ?? 0} enorme={grande} />
             {paso.kg !== undefined && (
               <p className="flex items-center gap-2 rounded-2xl bg-marca-50 px-4 py-2.5 text-[20px] font-semibold text-marca-700 dark:bg-marca-900/50 dark:text-marca-300">
                 <Dumbbell className="size-6" /> Pon la mancuerna a {textoKg(paso.kg)}
@@ -858,9 +871,9 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
               <div className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left dark:bg-zinc-900">
                 <Figura id={siguienteTrabajo.ejercicio} className="size-16 shrink-0" postura="a" />
                 <div>
-                  <p className="text-[13px] text-zinc-500">Después</p>
-                  <p className="text-[17px] font-semibold">{nombreConVariante(ejercicio(siguienteTrabajo.ejercicio), siguienteTrabajo.variante)}</p>
-                  <p className="text-[15px] text-zinc-500">
+                  <p className={`text-zinc-500 ${grande ? 'text-[15px]' : 'text-[13px]'}`}>Después</p>
+                  <p className={`font-semibold ${grande ? 'text-[24px] leading-tight' : 'text-[17px]'}`}>{nombreConVariante(ejercicio(siguienteTrabajo.ejercicio), siguienteTrabajo.variante)}</p>
+                  <p className={`text-zinc-500 ${grande ? 'text-[18px]' : 'text-[15px]'}`}>
                     {textoObjetivo(siguienteTrabajo)}
                     {siguienteTrabajo.kg ? `, ${formatearPesa(siguienteTrabajo.kg)} kg` : ''}
                   </p>
@@ -880,6 +893,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
             setCrono={setCrono}
             ahora={ahora}
             pausado={pausado}
+            grande={grande}
             onInfo={() => setInfo(true)}
           />
         )}
@@ -893,7 +907,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
             <button
               className="boton-primario boton-grande h-16 flex-1 rounded-2xl text-[20px] font-semibold"
               onClick={hecho}
-              disabled={pausado || (paso.modo === 'cronometro' && crono.desde === null && crono.acumulado === 0)}
+              disabled={pausado || (paso.modo === 'cronometro' && crono.acumulado === 0 && (crono.desde === null || ahora < crono.desde))}
             >
               {paso.modo === 'segundos' ? 'Terminar ya' : paso.modo === 'cronometro' ? 'Guardar' : 'Hecho'}
             </button>
@@ -938,16 +952,16 @@ function Cifra({ valor, texto }: { valor: string; texto: string }) {
   )
 }
 
-function Reloj({ valor, fraccion, pequeno = false }: { valor: number; fraccion: number; pequeno?: boolean }) {
+function Reloj({ valor, fraccion, pequeno = false, enorme = false }: { valor: number; fraccion: number; pequeno?: boolean; enorme?: boolean }) {
   const r = 44
   const c = 2 * Math.PI * r
   return (
-    <div className={`relative ${pequeno ? 'size-28' : 'size-56'}`}>
+    <div className={`relative ${pequeno ? 'size-28' : enorme ? 'size-72' : 'size-56'}`}>
       <svg viewBox="0 0 100 100" className="size-full -rotate-90">
         <circle cx="50" cy="50" r={r} fill="none" strokeWidth="6" className="stroke-zinc-200 dark:stroke-zinc-800" />
         <circle cx="50" cy="50" r={r} fill="none" strokeWidth="6" strokeLinecap="round" className="anillo stroke-marca-600 dark:stroke-marca-500" strokeDasharray={c} strokeDashoffset={c * (1 - fraccion)} />
       </svg>
-      <span className={`cifras absolute inset-0 grid place-items-center font-semibold ${pequeno ? 'text-[28px]' : 'text-6xl'}`}>{formatearReloj(Math.ceil(valor))}</span>
+      <span className={`cifras absolute inset-0 grid place-items-center font-semibold ${pequeno ? 'text-[28px]' : enorme ? 'text-[84px]' : 'text-6xl'}`}>{formatearReloj(Math.ceil(valor))}</span>
     </div>
   )
 }
@@ -963,6 +977,7 @@ function Trabajo({
   setCrono,
   ahora,
   pausado,
+  grande,
   onInfo,
 }: {
   paso: PasoTrabajo
@@ -975,48 +990,60 @@ function Trabajo({
   setCrono: (c: { desde: number | null; acumulado: number }) => void
   ahora: number
   pausado: boolean
+  /** «A dos metros» (v0.11.0) */
+  grande: boolean
   onInfo: () => void
 }) {
   const e = ejercicio(paso.ejercicio)
-  const segCrono = crono.acumulado + (crono.desde !== null ? (ahora - crono.desde) / 1000 : 0)
+  const segCrono = crono.acumulado + (crono.desde !== null ? Math.max(0, ahora - crono.desde) / 1000 : 0)
+  // Cuenta atrás para colocarse antes de que arranque el cronómetro (v0.11.0)
+  const preparandoCrono = crono.desde !== null && ahora < crono.desde
   return (
     <div className="flex flex-1 flex-col">
-      <p className="mt-2 text-center text-[13px] font-semibold text-zinc-500 uppercase">
+      <p className={`mt-2 text-center font-semibold text-zinc-500 uppercase ${grande ? 'text-[15px]' : 'text-[13px]'}`}>
         {paso.bloqueTitulo}. {paso.posicion}
       </p>
-      <button onClick={onInfo} className="relative mx-auto my-1 aspect-square w-full max-w-[min(84vw,340px)]" aria-label="Ver técnica">
+      <button onClick={onInfo} className={`relative mx-auto my-1 aspect-square w-full ${grande ? 'max-w-[min(56vw,220px)]' : 'max-w-[min(84vw,340px)]'}`} aria-label="Ver técnica">
         <Figura id={paso.ejercicio} animar className="size-full" etiqueta={e.nombre} />
         <span className="absolute top-1 right-0 flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[13px] font-medium text-marca-700 shadow-sm dark:bg-zinc-800/90 dark:text-marca-400">
           <Info className="size-4" /> Técnica
         </span>
       </button>
-      <h1 className="text-center text-[26px] leading-tight font-bold">{nombreConVariante(e, paso.variante)}</h1>
-      <p className="mt-1 text-center text-[17px] text-zinc-500">
+      <h1 className={`text-center leading-tight font-bold ${grande ? 'text-[36px]' : 'text-[26px]'}`}>{nombreConVariante(e, paso.variante)}</h1>
+      <p className={`mt-1 text-center text-zinc-500 ${grande ? 'text-[22px] font-semibold' : 'text-[17px]'}`}>
         {paso.kg ? <span className="font-semibold text-zinc-800 dark:text-zinc-200">{formatearPesa(paso.kg)} kg. </span> : null}
         {textoObjetivo(paso)}
       </p>
       <div className="flex flex-1 items-center justify-center py-3">
         {paso.modo === 'reps' || paso.modo === 'maximo' ? (
           <div className="w-full max-w-xs">
-            <Contador valor={reps} onCambio={setReps} min={0} max={200} etiqueta="repeticiones" grande />
+            <Contador valor={reps} onCambio={setReps} min={0} max={200} etiqueta="repeticiones" grande enorme={grande} />
             <p className="mt-1 text-center text-[13px] text-zinc-500">{paso.modo === 'maximo' ? 'Apunta las que te han salido bien' : 'Si no salen todas, ajusta antes de pulsar Hecho'}</p>
           </div>
         ) : paso.modo === 'emom' ? (
           <div className="flex w-full max-w-xs flex-col items-center gap-2">
-            <Reloj valor={restante ?? 0} fraccion={anillo ?? 0} pequeno />
-            <Contador valor={reps} onCambio={setReps} min={0} max={100} etiqueta="repeticiones" />
+            <Reloj valor={restante ?? 0} fraccion={anillo ?? 0} pequeno={!grande} />
+            <Contador valor={reps} onCambio={setReps} min={0} max={100} etiqueta="repeticiones" grande={grande} />
             <p className="text-center text-[13px] text-zinc-500">Haz las repeticiones y descansa lo que quede del minuto</p>
           </div>
         ) : paso.modo === 'cronometro' ? (
           <div className="flex flex-col items-center gap-3">
-            <p className="cifras text-7xl font-semibold">{formatearReloj(segCrono)}</p>
+            {preparandoCrono ? (
+              <>
+                <p className={`font-semibold text-zinc-500 uppercase ${grande ? 'text-[22px]' : 'text-[17px]'}`}>Prepárate</p>
+                <p className={`cifras leading-none font-semibold ${grande ? 'text-[120px]' : 'text-7xl'}`}>{Math.ceil(((crono.desde ?? ahora) - ahora) / 1000)}</p>
+              </>
+            ) : (
+              <p className={`cifras font-semibold ${grande ? 'text-[96px] leading-none' : 'text-7xl'}`}>{formatearReloj(segCrono)}</p>
+            )}
             <button
               className="boton-secundario h-12 rounded-full px-6 text-[17px]"
               // En pausa no se arranca: al seguir, la pausa se descuenta y se perdería lo aguantado (v0.7.1)
               disabled={pausado}
               onClick={() => {
                 vibrar()
-                setCrono(crono.desde === null ? { desde: Date.now(), acumulado: crono.acumulado } : { desde: null, acumulado: segCrono })
+                // Al arrancar, PREPARADO segundos para colocarse; parar durante la cuenta atrás no suma nada
+                setCrono(crono.desde === null ? { desde: Date.now() + PREPARADO * 1000, acumulado: crono.acumulado } : { desde: null, acumulado: segCrono })
               }}
             >
               {crono.desde === null ? (crono.acumulado ? 'Seguir' : 'Empezar') : 'Parar'}
@@ -1026,11 +1053,11 @@ function Trabajo({
           <div className="flex flex-col items-center gap-1">
             {preparando ? (
               <>
-                <p className="text-[17px] font-semibold text-zinc-500 uppercase">Prepárate</p>
-                <p className="cifras text-7xl font-semibold">{Math.ceil((restante ?? 0) - paso.objetivo)}</p>
+                <p className={`font-semibold text-zinc-500 uppercase ${grande ? 'text-[22px]' : 'text-[17px]'}`}>Prepárate</p>
+                <p className={`cifras leading-none font-semibold ${grande ? 'text-[120px]' : 'text-7xl'}`}>{Math.ceil((restante ?? 0) - paso.objetivo)}</p>
               </>
             ) : (
-              <Reloj valor={restante ?? 0} fraccion={paso.duracion ? (restante ?? 0) / paso.duracion : 0} pequeno />
+              <Reloj valor={restante ?? 0} fraccion={paso.duracion ? (restante ?? 0) / paso.duracion : 0} pequeno={!grande} />
             )}
           </div>
         )}

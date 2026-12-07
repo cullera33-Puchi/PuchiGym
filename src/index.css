@@ -343,3 +343,25 @@ html.con-hoja #contenido {
     transition: none;
   }
 }
+/* «A dos metros» (v0.11.0): fondo liso y textos secundarios más oscuros en el entreno y la bici */
+.a-dos-metros {
+  background-color: #fff;
+}
+[data-theme='dark'] .a-dos-metros {
+  background-color: #000;
+}
+.a-dos-metros .text-zinc-500 {
+  color: #3f3f46;
+}
+[data-theme='dark'] .a-dos-metros .text-zinc-500 {
+  color: #d4d4d8;
+}
+.a-dos-metros .tarjeta {
+  background-color: #f4f4f5;
+}
+[data-theme='dark'] .a-dos-metros .tarjeta {
+  background-color: #18181b;
+}
+[data-theme='light'] .a-dos-metros .bg-white {
+  background-color: #f4f4f5;
+}

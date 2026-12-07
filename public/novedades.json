@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.11.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Bici para ver una serie: sesiones de 25, 45 y 60 minutos, sin voz y en grande. Al volver de la serie ves en qué fase vas, cuánto queda y qué viene.",
+      "Bici libre con cronómetro: pedaleas a tu ritmo y al terminar apuntas los vatios medios que marca la bici.",
+      "En la prueba de nivel, 3 segundos para colocarte antes de que arranque el cronómetro de la plancha.",
+      "Modo «a dos metros»: nombre y cifras más grandes en el entreno y la bici. Botón Aa durante la sesión o en Ajustes, Apariencia.",
+      "La bici se puede poner en horizontal, para el iPhone de lado en el manillar."
+    ]
+  },
+  {
     "version": "0.10.0",
     "fecha": "2026-12-07",
     "cambios": [

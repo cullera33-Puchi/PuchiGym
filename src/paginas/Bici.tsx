@@ -1,5 +1,5 @@
-import { ChevronDown, Pause, Play } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ALargeSmall, ChevronDown, Pause, Play, RotateCw, Square } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useVolver } from '../componentes/navegacion'
 import { AvisoAMedias, useCerrar } from '../componentes/AMedias'
@@ -10,13 +10,14 @@ import { BotonMusica } from '../componentes/Musica'
 import { cuandoEsteEnDisco } from '../datos/almacen'
 import { AVISO_SIN_DISCO, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, guardarFtp, guardarSesion, nuevoId } from '../datos/operaciones'
-import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, pruebaCompleta, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
+import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, MAX_LIBRE_MIN, pruebaCompleta, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
 import { kcalBici } from '../lib/calorias'
 import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, type BorradorBici } from '../lib/enCurso'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
 import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
 import { registrar } from '../lib/registro'
+import { guardarADosMetros, guardarGiro, siguienteGiro, useADosMetros, useApaisado, useGiro, type Giro } from '../lib/pantalla'
 import { decir, pantallaEncendida, pitar, prepararAudio } from '../lib/sonido'
 import type { BaseDatos, Esfuerzo, Perfil, Sesion } from '../lib/tipos'
 import type { Logro } from '../lib/logros'
@@ -24,11 +25,11 @@ import type { Logro } from '../lib/logros'
 const COLOR: Record<Fase['intensidad'], string> = { suave: '#34C759', moderado: '#FF9500', fuerte: '#FF3B30', maximo: '#AF52DE' }
 
 /** Perfil de la sesión: una barra por fase, de alto según la intensidad */
-function PerfilFases({ fases, hasta }: { fases: Fase[]; hasta?: number }) {
+function PerfilFases({ fases, hasta, bajo = false }: { fases: Fase[]; hasta?: number; bajo?: boolean }) {
   const total = fases.reduce((s, f) => s + f.segundos, 0)
   const alto = { suave: 35, moderado: 65, fuerte: 100, maximo: 100 }
   return (
-    <div className="relative flex h-16 items-end gap-px" aria-hidden>
+    <div className={`relative flex items-end gap-px ${bajo ? 'h-9' : 'h-16'}`} aria-hidden>
       {fases.map((f, i) => (
         <div key={i} className="rounded-t-[3px]" style={{ width: `${(f.segundos / total) * 100}%`, height: `${alto[f.intensidad]}%`, background: COLOR[f.intensidad], opacity: 0.85 }} />
       ))}
@@ -97,7 +98,12 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
   const actual = bici.fases[indice]
   const siguiente = bici.fases[indice + 1]
 
-  const hablar = useCallback((t: string) => perfil.voz && decir(t), [perfil.voz])
+  // Sin voz para ver una serie y en la libre (v0.11.0): no tapa la serie y no hay fases que anunciar
+  const conVoz = perfil.voz && !bici.serie && !bici.libre
+  const hablar = useCallback((t: string) => conVoz && decir(t), [conVoz])
+  const aDosMetros = useADosMetros()
+  const giro = useGiro()
+  const apaisado = useApaisado()
   const sonar = useCallback((t: 'corto' | 'largo') => perfil.sonido && pitar(t), [perfil.sonido])
 
   const terminar = useCallback(
@@ -131,10 +137,11 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
       terminar(total)
       return
     }
-    una(`fase${indice}`, () => {
-      if (indice > 0) sonar('largo')
-      hablar(`${TEXTO_INTENSIDAD[actual.intensidad].nombre}. ${vatiosObjetivo(actual.intensidad, ref, perfil.ftp)} vatios`)
-    })
+    if (!bici.libre)
+      una(`fase${indice}`, () => {
+        if (indice > 0) sonar('largo')
+        hablar(`${TEXTO_INTENSIDAD[actual.intensidad].nombre}. ${vatiosObjetivo(actual.intensidad, ref, perfil.ftp)} vatios`)
+      })
     const s = Math.ceil(restante)
     if (siguiente && s <= 3 && s >= 1) una(`cuenta${indice}-${s}`, () => sonar('corto'))
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -175,7 +182,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
     setAhora(Date.now())
     setFase('marcha')
     apuntarBorrador(null)
-    registrar('info', 'Bici guiada empezada', { sesion: bici.id })
+    registrar('info', bici.libre ? 'Bici libre empezada' : 'Bici guiada empezada', { sesion: bici.id })
   }
 
   const pausar = () => {
@@ -196,7 +203,11 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
   }
 
   const terminarAntes = async () => {
-    const ok = await confirmar({ titulo: 'Terminar la sesión', texto: 'Se apunta el tiempo que llevas.', aceptar: 'Terminar' })
+    const ok = await confirmar(
+      bici.libre
+        ? { titulo: 'Terminar la bici', texto: 'Después apuntas los vatios medios que marca la bici.', aceptar: 'Terminar' }
+        : { titulo: 'Terminar la sesión', texto: 'Se apunta el tiempo que llevas.', aceptar: 'Terminar' },
+    )
     // Con la hora del toque en «Terminar», no la de antes de abrir la confirmación; si terminó sola, ya está apuntada
     if (!ok || faseRef.current !== 'marcha') return
     const t = pausado && pausaDesde.current ? pausaDesde.current : Date.now()
@@ -215,14 +226,31 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
           <h1 className="mt-2 text-[28px] leading-tight font-bold tracking-tight">{bici.nombre}</h1>
           <p className="text-[17px] text-zinc-500">{bici.descripcion}</p>
           {aMedias && <AvisoAMedias borrador={aMedias} mismo={aMedias.tipo === 'bici' && aMedias.bici === bici.id} />}
-          <div className="tarjeta mt-5">
-            <PerfilFases fases={bici.fases} />
-          </div>
+          {!bici.libre && (
+            <div className="tarjeta mt-5">
+              <PerfilFases fases={bici.fases} />
+            </div>
+          )}
+          {(bici.serie || bici.libre) && (
+            <p className="mt-5 rounded-2xl bg-white p-3 text-[15px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+              {bici.serie
+                ? 'Sin voz, para no tapar la serie. Puedes irte a la app de la serie: el tiempo sigue contando, aunque con otra app delante el iPhone no deja sonar los pitidos. Al volver, la pantalla te dice en grande en qué fase vas, cuánto queda y qué viene después.'
+                : `Puedes irte a la app de la serie: el tiempo sigue contando. Al volver, toca Terminar. Si se te olvida, a las ${MAX_LIBRE_MIN / 60} horas se para sola.`}
+            </p>
+          )}
           {bici.ftp && (
             <p className="mt-5 rounded-2xl bg-white p-3 text-[15px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
               Prueba exigente: hazla descansado y cuando ya aguantes 30 minutos seguidos. Empieza los 20 minutos un poco por debajo de lo que creas y sube en los últimos 5 si te queda fuerza. Lo que cuenta es la media.
             </p>
           )}
+          {bici.libre ? (
+            <Grupo titulo="Tu referencia" className="mt-5" pie="A ritmo cómodo puedes hablar sin esfuerzo. Lo cambias en Entrenar, Bici.">
+              <div className="fila">
+                <span className="flex-1 text-[17px]">Ritmo cómodo</span>
+                <span className="cifras text-[17px] font-semibold">{ref} W</span>
+              </div>
+            </Grupo>
+          ) : (
           <Grupo
             titulo="Vatios de cada ritmo"
             pie={bici.ftp && !perfil.ftp ? `Salen de tu ritmo cómodo, ${ref} W. Los del máximo son solo una referencia para empezar.` : `Salen de tu ritmo cómodo, ${ref} W. Lo puedes cambiar en Entrenar, Bici.`}
@@ -241,6 +269,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
                 </div>
               ))}
           </Grupo>
+          )}
         </div>
         <div className="mx-auto mt-4 w-full max-w-lg space-y-3">
           <BotonMusica tipo="bici" />
@@ -255,40 +284,230 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
 
   const vatios = vatiosObjetivo(actual.intensidad, ref, perfil.ftp)
   // Con FTP, la zona de potencia de cada fase (v0.7.0)
-  const zona = perfil.ftp ? zonaDe(vatios, perfil.ftp) : null
-  return (
-    <div className={base}>
-      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
-        <div className="flex min-h-11 items-center justify-between">
-          <span className="cifras text-[15px] text-zinc-500">
-            {formatearReloj(transcurrido)} de {formatearReloj(total)}
-          </span>
+  const zona = perfil.ftp && !bici.libre ? zonaDe(vatios, perfil.ftp) : null
+  const datos: DatosMarcha = {
+    libre: !!bici.libre,
+    nombre: TEXTO_INTENSIDAD[actual.intensidad].nombre,
+    color: COLOR[actual.intensidad],
+    vatios,
+    como: TEXTO_INTENSIDAD[actual.intensidad].como,
+    zona: zona ? `Zona ${zona.n}, ${zona.nombre.toLowerCase()}` : null,
+    restante,
+    ultima: !siguiente,
+    despues: siguiente ? `Después: ${TEXTO_INTENSIDAD[siguiente.intensidad].nombre.toLowerCase()}, ${vatiosObjetivo(siguiente.intensidad, ref, perfil.ftp)} W` : 'Última fase',
+    fase: `Fase ${indice + 1} de ${bici.fases.length}`,
+    faltan: Math.max(0, total - transcurrido),
+    transcurrido,
+    ref,
+  }
+  // Para ver una serie y la libre, siempre en grande; las demás, con «A dos metros» (v0.11.0)
+  const grande = aDosMetros || !!bici.serie || !!bici.libre
+  // En horizontal: el iPhone ya ha girado la app, o se gira la pantalla con el botón (rotación bloqueada)
+  const horizontal = apaisado || giro !== 0
+  const textoGiro = giro === 0 ? 'Poner en horizontal' : giro === 90 ? 'Dar la vuelta' : 'Poner en vertical'
+  const arriba = (
+    <div className="flex min-h-11 items-center justify-between gap-2">
+      <span className={`cifras text-zinc-500 ${grande ? 'text-[17px] font-semibold' : 'text-[15px]'}`}>{bici.libre ? 'Bici libre' : `${formatearReloj(transcurrido)} de ${formatearReloj(total)}`}</span>
+      <div className="flex items-center">
+        {!bici.serie && !bici.libre && (
+          <button aria-label="A dos metros" aria-pressed={aDosMetros} className={`grid size-11 place-items-center rounded-full ${aDosMetros ? 'text-marca-700 dark:text-marca-500' : 'text-zinc-500'}`} onClick={() => guardarADosMetros(!aDosMetros)}>
+            <ALargeSmall className="size-6" />
+          </button>
+        )}
+        {!apaisado && (
+          <button aria-label={textoGiro} className={`grid size-11 place-items-center rounded-full ${giro ? 'text-marca-700 dark:text-marca-500' : 'text-zinc-500'}`} onClick={() => guardarGiro(siguienteGiro(giro))}>
+            <RotateCw className="size-6" />
+          </button>
+        )}
+        {!bici.libre && (
           <button className="boton-texto min-h-11 px-1" onClick={() => void terminarAntes()}>
             Terminar
           </button>
-        </div>
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-          <p className="text-[22px] font-bold uppercase" style={{ color: COLOR[actual.intensidad] }}>
-            {TEXTO_INTENSIDAD[actual.intensidad].nombre}
-          </p>
-          <p className="cifras text-[96px] leading-none font-bold">
-            {vatios}
-            <span className="ml-1 text-4xl font-semibold text-zinc-500">W</span>
-          </p>
-          <p className="text-[17px] text-zinc-500">{TEXTO_INTENSIDAD[actual.intensidad].como}</p>
-          {zona && <p className="text-[15px] text-zinc-500">Zona {zona.n}, {zona.nombre.toLowerCase()}</p>}
-          <p className="cifras mt-6 text-6xl font-semibold">{formatearReloj(Math.ceil(restante))}</p>
-          <p className="text-[15px] text-zinc-500">
-            {siguiente ? `Después: ${TEXTO_INTENSIDAD[siguiente.intensidad].nombre.toLowerCase()}, ${vatiosObjetivo(siguiente.intensidad, ref, perfil.ftp)} W` : 'Última fase'}
-          </p>
-        </div>
-        <div className="tarjeta mb-4">
-          <PerfilFases fases={bici.fases} hasta={transcurrido} />
-        </div>
-        <button className="boton-secundario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={pausar}>
-          {pausado ? <Play className="size-6 fill-current" /> : <Pause className="size-6 fill-current" />} {pausado ? 'Seguir' : 'Pausa'}
-        </button>
+        )}
       </div>
+    </div>
+  )
+  const botonPausa = (clase: string) => (
+    <button className={`boton-secundario boton-grande rounded-2xl font-semibold ${clase}`} onClick={pausar}>
+      {pausado ? <Play className="size-6 fill-current" /> : <Pause className="size-6 fill-current" />} {pausado ? 'Seguir' : 'Pausa'}
+    </button>
+  )
+  const botonTerminar = (clase: string) => (
+    <button className={`boton-primario boton-grande rounded-2xl font-semibold ${clase}`} onClick={() => void terminarAntes()}>
+      <Square className="size-5 fill-current" /> Terminar
+    </button>
+  )
+
+  if (horizontal)
+    return (
+      <Girada giro={apaisado ? 0 : giro} contraste={grande}>
+        {arriba}
+        {bici.libre ? <CentroLibre datos={datos} pausado={pausado} horizontal /> : <CentroHorizontal datos={datos} />}
+        <div className="flex items-center gap-3 pt-1">
+          {bici.libre ? (
+            <>
+              {botonPausa('h-12 flex-1 text-[18px]')}
+              {botonTerminar('h-12 flex-1 text-[18px]')}
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 flex-1">
+                <PerfilFases fases={bici.fases} hasta={transcurrido} bajo />
+              </div>
+              {botonPausa('h-12 px-6 text-[18px]')}
+            </>
+          )}
+        </div>
+      </Girada>
+    )
+
+  return (
+    <div className={`${base} ${grande ? 'a-dos-metros' : ''}`}>
+      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
+        {arriba}
+        {bici.libre ? <CentroLibre datos={datos} pausado={pausado} /> : grande ? <CentroGrande datos={datos} /> : <CentroNormal datos={datos} />}
+        {!bici.libre && (
+          <div className="tarjeta mb-4">
+            <PerfilFases fases={bici.fases} hasta={transcurrido} />
+          </div>
+        )}
+        {bici.libre ? (
+          <div className="grid grid-cols-2 gap-3">
+            {botonPausa('h-16 text-[20px]')}
+            {botonTerminar('h-16 text-[20px]')}
+          </div>
+        ) : (
+          botonPausa('h-16 w-full text-[20px]')
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Lo que enseña la pantalla de la bici en marcha */
+interface DatosMarcha {
+  libre: boolean
+  nombre: string
+  color: string
+  vatios: number
+  como: string
+  zona: string | null
+  /** Segundos que quedan de la fase */
+  restante: number
+  ultima: boolean
+  despues: string
+  fase: string
+  /** Segundos que quedan de la sesión */
+  faltan: number
+  transcurrido: number
+  ref: number
+}
+
+function CentroNormal({ datos: d }: { datos: DatosMarcha }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+      <p className="text-[22px] font-bold uppercase" style={{ color: d.color }}>
+        {d.nombre}
+      </p>
+      <p className="cifras text-[96px] leading-none font-bold">
+        {d.vatios}
+        <span className="ml-1 text-4xl font-semibold text-zinc-500">W</span>
+      </p>
+      <p className="text-[17px] text-zinc-500">{d.como}</p>
+      {d.zona && <p className="text-[15px] text-zinc-500">{d.zona}</p>}
+      <p className="cifras mt-6 text-6xl font-semibold">{formatearReloj(Math.ceil(d.restante))}</p>
+      <p className="text-[15px] text-zinc-500">{d.despues}</p>
+    </div>
+  )
+}
+
+/**
+ * En grande (v0.11.0): para ver una serie y con «A dos metros». Al volver de la serie se ve de un vistazo en qué
+ * fase se va, cuánto queda y qué viene después
+ */
+function CentroGrande({ datos: d }: { datos: DatosMarcha }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
+      <p className="text-[34px] leading-tight font-bold uppercase" style={{ color: d.color }}>
+        {d.nombre}
+      </p>
+      <p className="cifras text-[124px] leading-none font-bold">
+        {d.vatios}
+        <span className="ml-1 text-5xl font-semibold text-zinc-500">W</span>
+      </p>
+      <p className="text-[20px] font-medium text-zinc-500">{d.como}</p>
+      {d.zona && <p className="text-[17px] text-zinc-500">{d.zona}</p>}
+      <p className="mt-5 text-[17px] font-semibold text-zinc-500 uppercase">{d.ultima ? 'Termina en' : 'Cambia en'}</p>
+      <p className="cifras text-[84px] leading-none font-semibold">{formatearReloj(Math.ceil(d.restante))}</p>
+      <p className="mt-2 text-[22px] font-semibold">{d.despues}</p>
+      <p className="text-[17px] text-zinc-500">
+        {d.fase}. Quedan {formatearReloj(Math.ceil(d.faltan))} en total
+      </p>
+    </div>
+  )
+}
+
+/** En horizontal (v0.11.0): el ritmo a la izquierda y el tiempo a la derecha */
+function CentroHorizontal({ datos: d }: { datos: DatosMarcha }) {
+  return (
+    <div className="grid flex-1 grid-cols-2 items-center gap-4 text-center">
+      <div>
+        <p className="text-[28px] leading-tight font-bold uppercase" style={{ color: d.color }}>
+          {d.nombre}
+        </p>
+        <p className="cifras text-[112px] leading-none font-bold">
+          {d.vatios}
+          <span className="ml-1 text-4xl font-semibold text-zinc-500">W</span>
+        </p>
+        <p className="text-[17px] font-medium text-zinc-500">{d.zona ?? d.como}</p>
+      </div>
+      <div>
+        <p className="text-[15px] font-semibold text-zinc-500 uppercase">{d.ultima ? 'Termina en' : 'Cambia en'}</p>
+        <p className="cifras text-[84px] leading-none font-semibold">{formatearReloj(Math.ceil(d.restante))}</p>
+        <p className="mt-1 text-[20px] font-semibold">{d.despues}</p>
+        <p className="text-[15px] text-zinc-500">
+          {d.fase}. Quedan {formatearReloj(Math.ceil(d.faltan))}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/** Bici libre (v0.11.0): el tiempo que se lleva, en grande */
+function CentroLibre({ datos: d, pausado, horizontal = false }: { datos: DatosMarcha; pausado: boolean; horizontal?: boolean }) {
+  const largo = d.transcurrido >= 3600
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+      <p className="text-[22px] font-bold text-zinc-500 uppercase">{pausado ? 'En pausa' : 'A tu ritmo'}</p>
+      <p className={`cifras leading-none font-bold ${horizontal ? 'text-[132px]' : largo ? 'text-[80px]' : 'text-[104px]'}`}>{formatearReloj(d.transcurrido)}</p>
+      <p className="text-[17px] text-zinc-500">Tu ritmo cómodo: {d.ref} W</p>
+    </div>
+  )
+}
+
+/**
+ * Pantalla de la bici en horizontal (v0.11.0). Con la rotación del iPhone bloqueada, la app sigue en vertical:
+ * se gira la propia pantalla 90 grados a un lado o al otro, y los márgenes de la isla y la barra de inicio pasan
+ * a los lados. Si el iPhone ya ha girado la app, se pinta sin girar.
+ */
+function Girada({ giro, contraste, children }: { giro: Giro; contraste: boolean; children: ReactNode }) {
+  const arriba = 'max(1rem, env(safe-area-inset-top))'
+  const abajo = 'max(1rem, env(safe-area-inset-bottom))'
+  const estilo: CSSProperties =
+    giro === 90
+      ? { top: 0, left: 0, width: '100dvh', height: '100vw', transformOrigin: 'top left', transform: 'translateX(100vw) rotate(90deg)', paddingLeft: arriba, paddingRight: abajo, paddingTop: '0.5rem', paddingBottom: '0.5rem' }
+      : giro === -90
+        ? { top: 0, left: 0, width: '100dvh', height: '100vw', transformOrigin: 'top left', transform: 'translateY(100dvh) rotate(-90deg)', paddingLeft: abajo, paddingRight: arriba, paddingTop: '0.5rem', paddingBottom: '0.5rem' }
+        : {
+            inset: 0,
+            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+            paddingRight: 'max(1rem, env(safe-area-inset-right))',
+            paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+          }
+  return (
+    <div data-giro={giro} className={`fixed z-30 flex flex-col overflow-hidden bg-[#F2F2F7] dark:bg-black ${contraste ? 'a-dos-metros' : ''}`} style={estilo}>
+      {children}
     </div>
   )
 }
@@ -302,7 +521,9 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
   const esPrueba = !!bici.prueba && pruebaCompleta(bici, segundos)
   // Prueba FTP completa (v0.7.0): se apuntan los vatios de los 20 minutos; el FTP es el 95 %
   const esFtp = !!bici.ftp && pruebaCompleta(bici, segundos)
-  const [vatios, setVatios] = useState(() => (esPrueba ? ref : esFtp ? vatiosObjetivo('maximo', ref, perfil.ftp) : vatiosMediosObjetivo(bici.fases, ref, segundos) || ref))
+  // Libre con cronómetro (v0.11.0): sin vatios objetivo, se propone el ritmo cómodo
+  const libre = !!bici.libre
+  const [vatios, setVatios] = useState(() => (esPrueba ? ref : esFtp ? vatiosObjetivo('maximo', ref, perfil.ftp) : libre ? ref : vatiosMediosObjetivo(bici.fases, ref, segundos) || ref))
   const [usarPrueba, setUsarPrueba] = useState(true)
   const ftp = esFtp ? ftpDe(vatios) : null
   const comodoFtp = ftp ? redondearVatios(ftp * COMODO_FTP) : null
@@ -319,7 +540,7 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
   const vatiosSesion = esPrueba ? vatiosMediosPrueba(vatios, ref) : esFtp ? vatiosMediosFtp(vatios, ref) : vatios
   const kcal = kcalBici(vatiosSesion, segundos)
   const minutos = Math.max(1, Math.round(segundos / 60))
-  const sugerida = esPrueba || esFtp ? null : esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
+  const sugerida = esPrueba || esFtp || libre ? null : esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
   const refPrueba = esPrueba && usarPrueba ? redondearVatios(vatios) : null
 
   const guardar = async () => {
@@ -342,14 +563,15 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
       duracion_s: segundos,
       tipo: 'bici',
       programa_id: null,
+      // La libre se guarda como la que se apunta a mano: «Bici a mi aire», sin sesión guiada
       plantilla: bici.id,
-      titulo: `Bici: ${bici.nombre.charAt(0).toLowerCase()}${bici.nombre.slice(1)}`,
+      titulo: libre ? 'Bici a mi aire' : `Bici: ${bici.nombre.charAt(0).toLowerCase()}${bici.nombre.slice(1)}`,
       series: [],
       tiempos: null,
-      bici: { minutos, vatios_medios: vatiosSesion, guiada: bici.id, kcal_bici: leerNumero(kcalMaquina) },
+      bici: { minutos, vatios_medios: vatiosSesion, guiada: libre ? null : bici.id, kcal_bici: leerNumero(kcalMaquina) },
       kcal,
       esfuerzo,
-      incompleta: !esPrueba && !esFtp && segundos < duracionBici(bici) - 30,
+      incompleta: !libre && !esPrueba && !esFtp && segundos < duracionBici(bici) - 30,
     }
     // La subida o bajada del ritmo cómodo solo vale si sigue a la vista: cambiar el esfuerzo la anula (v0.7.1)
     const referencia = refPrueba ?? (nuevaRef !== null && nuevaRef === sugerida ? nuevaRef : null)
@@ -368,7 +590,7 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
       cuandoEsteEnDisco(() => borrarBorradorSiEs(idSesion))
       onAviso(AVISO_SIN_DISCO, undefined, 6000)
     }
-    registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba, ftp: esFtp, ...(enDisco ? {} : { en_disco: false }) })
+    registrar('info', 'Bici guardada', { min: minutos, guiada: !libre, ...(libre ? { cronometro: true } : { prueba: esPrueba, ftp: esFtp }), ...(enDisco ? {} : { en_disco: false }) })
     setLogros(nuevos)
     setGuardada(true)
   }
@@ -394,7 +616,9 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
               ? 'Apunta los vatios que has mantenido de media en los 15 minutos a ritmo cómodo, sin contar los suaves.'
               : esFtp
                 ? 'Apunta los vatios medios de los 20 minutos al máximo, sin el calentamiento ni la vuelta a la calma.'
-                : 'Los vatios medios están propuestos con la sesión; cámbialos por los de la pantalla de la bici.'
+                : libre
+                  ? 'Apunta los vatios medios que marca la pantalla de la bici.'
+                  : 'Los vatios medios están propuestos con la sesión; cámbialos por los de la pantalla de la bici.'
           }
         >
           <div className="fila">
