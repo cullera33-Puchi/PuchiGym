@@ -184,3 +184,29 @@ export function ultimoPeso(pesadas: Pesada[]): Pesada | null {
   for (const p of pesadas) if (!ultima || p.fecha > ultima.fecha || (p.fecha === ultima.fecha && p.id > ultima.id)) ultima = p
   return ultima
 }
+
+export type NombreMedida = 'cintura' | 'cadera' | 'pecho'
+export const NOMBRES_MEDIDA: [NombreMedida, string][] = [
+  ['cintura', 'Cintura'],
+  ['cadera', 'Cadera'],
+  ['pecho', 'Pecho'],
+]
+
+export interface EvolucionMedida {
+  medida: NombreMedida
+  nombre: string
+  primera: { fecha: string; cm: number }
+  ultima: { fecha: string; cm: number }
+  veces: number
+}
+
+/** Cada medida con su primera y su última toma (v0.7.0); solo las que se han apuntado alguna vez */
+export function evolucionMedidas(pesadas: Pesada[]): EvolucionMedida[] {
+  const orden = [...pesadas].sort((a, b) => a.fecha.localeCompare(b.fecha))
+  const lista: EvolucionMedida[] = []
+  for (const [medida, nombre] of NOMBRES_MEDIDA) {
+    const tomas = orden.filter((p) => typeof p[medida] === 'number').map((p) => ({ fecha: p.fecha, cm: p[medida] as number }))
+    if (tomas.length) lista.push({ medida, nombre, primera: tomas[0], ultima: tomas[tomas.length - 1], veces: tomas.length })
+  }
+  return lista
+}

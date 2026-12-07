@@ -7,7 +7,8 @@
 import { sumarDias } from './fechas'
 import type { Nivel, Sesion } from './tipos'
 
-export type Intensidad = 'suave' | 'moderado' | 'fuerte'
+/** «maximo» solo en la prueba FTP (v0.7.0): lo más alto que se aguanta 20 minutos */
+export type Intensidad = 'suave' | 'moderado' | 'fuerte' | 'maximo'
 
 export interface Fase {
   segundos: number
@@ -22,14 +23,18 @@ export interface BiciGuiada {
   fases: Fase[]
   /** Prueba de ritmo: al terminar se apuntan los vatios del tramo a ritmo cómodo y pasan a ser la referencia */
   prueba?: boolean
+  /** Prueba FTP (v0.7.0): al terminar se apuntan los vatios de los 20 minutos y el FTP es el 95 % */
+  ftp?: boolean
 }
 
-export const FACTOR: Record<Intensidad, number> = { suave: 0.75, moderado: 1, fuerte: 1.35 }
+/** Sobre el ritmo cómodo. El máximo de 20 minutos, sin FTP, es una referencia para empezar (1,45 veces el ritmo cómodo) */
+export const FACTOR: Record<Intensidad, number> = { suave: 0.75, moderado: 1, fuerte: 1.35, maximo: 1.45 }
 
 export const TEXTO_INTENSIDAD: Record<Intensidad, { nombre: string; como: string }> = {
   suave: { nombre: 'Suave', como: 'Puedes hablar sin esfuerzo' },
   moderado: { nombre: 'Moderado', como: 'Hablas con frases cortas' },
   fuerte: { nombre: 'Fuerte', como: 'Solo te salen palabras sueltas' },
+  maximo: { nombre: 'Al máximo', como: 'Lo más alto que aguantes los 20 minutos, sin bajar al final' },
 }
 
 const min = (m: number) => m * 60
@@ -103,12 +108,69 @@ export const PRUEBA_BICI: BiciGuiada = {
   prueba: true,
 }
 
+/**
+ * Prueba FTP de 20 minutos (v0.7.0, opcional): calentamiento con dos arrancadas de 1 minuto, 20 minutos al máximo
+ * que se aguante de forma constante y vuelta a la calma. El FTP (potencia umbral) es el 95 % de los vatios medios
+ * de esos 20 minutos.
+ */
+export const PRUEBA_FTP: BiciGuiada = {
+  id: 'bici-ftp',
+  nombre: 'Prueba FTP, 35 minutos',
+  nivel: 'intermedio',
+  descripcion: '20 minutos al máximo que aguantes de forma constante, después de 10 de calentamiento. Con su media, la app calcula tu FTP y tus zonas de potencia.',
+  fases: [
+    { segundos: min(5), intensidad: 'suave' },
+    { segundos: min(1), intensidad: 'fuerte' },
+    { segundos: min(1), intensidad: 'suave' },
+    { segundos: min(1), intensidad: 'fuerte' },
+    { segundos: min(2), intensidad: 'suave' },
+    { segundos: min(20), intensidad: 'maximo' },
+    { segundos: min(5), intensidad: 'suave' },
+  ],
+  ftp: true,
+}
+
+/** El FTP es el 95 % de los vatios medios de los 20 minutos */
+export const PARTE_FTP = 0.95
+/** El ritmo cómodo que propone un FTP nuevo: el 65 %, en medio de la zona 2 (se puede hablar) */
+export const COMODO_FTP = 0.65
+
+export const ftpDe = (vatios20: number): number => Math.round(vatios20 * PARTE_FTP)
+
+/** Zonas de potencia sobre el FTP (las de Coggan), de la 1 a la 6 */
+export const ZONAS = [
+  { n: 1, nombre: 'Recuperación', como: 'Muy suave, para soltar piernas', desde: 0, hasta: 0.55 },
+  { n: 2, nombre: 'Resistencia', como: 'Puedes hablar. La base del fondo', desde: 0.56, hasta: 0.75 },
+  { n: 3, nombre: 'Tempo', como: 'Frases cortas', desde: 0.76, hasta: 0.9 },
+  { n: 4, nombre: 'Umbral', como: 'Lo que aguantas unos 20 a 60 minutos', desde: 0.91, hasta: 1.05 },
+  { n: 5, nombre: 'VO2 máx', como: 'Intervalos de 3 a 8 minutos', desde: 1.06, hasta: 1.2 },
+  { n: 6, nombre: 'Anaeróbica', como: 'Arrancadas de menos de 2 minutos', desde: 1.21, hasta: null },
+] as const
+
+/** Vatios de cada zona con un FTP */
+export function zonasFtp(ftp: number): { n: number; nombre: string; como: string; min: number; max: number | null }[] {
+  return ZONAS.map((z) => ({ n: z.n, nombre: z.nombre, como: z.como, min: Math.round(ftp * z.desde), max: z.hasta === null ? null : Math.round(ftp * z.hasta) }))
+}
+
+/** Zona de unos vatios con un FTP */
+export function zonaDe(vatios: number, ftp: number): (typeof ZONAS)[number] {
+  const r = vatios / ftp
+  return ZONAS.find((z) => z.hasta === null || r < z.hasta + 0.005) ?? ZONAS[ZONAS.length - 1]
+}
+
+/** Vatios medios de toda la prueba FTP: los de los 20 minutos y los demás tramos según la referencia */
+export function vatiosMediosFtp(vatios20: number, referencia: number): number {
+  const total = PRUEBA_FTP.fases.reduce((t, f) => t + (f.intensidad === 'maximo' ? vatios20 : vatiosObjetivo(f.intensidad, referencia)) * f.segundos, 0)
+  return Math.round(total / duracionBici(PRUEBA_FTP))
+}
+
 /** Días entre pruebas de ritmo y sesiones de bici que hacen falta antes de la siguiente */
 export const DIAS_PRUEBA_BICI = 28
 export const SESIONES_PRUEBA_BICI = 4
 
 export function biciGuiada(id: string): BiciGuiada | undefined {
   if (id === PRUEBA_BICI.id) return PRUEBA_BICI
+  if (id === PRUEBA_FTP.id) return PRUEBA_FTP
   return BICI.find((b) => b.id === id)
 }
 
@@ -138,7 +200,7 @@ export function siguienteBici(nivel: Nivel, sesiones: Sesion[], hoy?: string): B
   if (hoy && tocaPruebaBici(sesiones, hoy)) return PRUEBA_BICI
   const propias = BICI.filter((b) => b.nivel === nivel)
   const lista = propias.length ? propias : biciDeNivel(nivel)
-  const hechas = sesiones.filter((s) => s.tipo === 'bici' && !s.prueba && s.plantilla !== PRUEBA_BICI.id).length
+  const hechas = sesiones.filter((s) => s.tipo === 'bici' && !s.prueba && s.plantilla !== PRUEBA_BICI.id && s.plantilla !== PRUEBA_FTP.id).length
   return lista[hechas % lista.length]
 }
 
@@ -151,7 +213,9 @@ export function vatiosMediosPrueba(vatiosTramo: number, referenciaAnterior: numb
 /** Vatios redondeados a 5 para la referencia */
 export const redondearVatios = (v: number): number => Math.max(20, Math.min(600, Math.round(v / 5) * 5))
 
-export function vatiosObjetivo(intensidad: Intensidad, referencia: number): number {
+/** Vatios de una fase. Al máximo, con FTP, los de los 20 minutos de la última prueba (el FTP entre 0,95) */
+export function vatiosObjetivo(intensidad: Intensidad, referencia: number, ftp: number | null = null): number {
+  if (intensidad === 'maximo' && ftp) return Math.max(5, Math.round(ftp / PARTE_FTP / 5) * 5)
   return Math.max(5, Math.round((referencia * FACTOR[intensidad]) / 5) * 5)
 }
 

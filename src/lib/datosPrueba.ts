@@ -77,7 +77,11 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
     const fecha = sumarDias(inicio, d)
     if (fecha > hoy) break
     base -= 0.4 / 7
-    if ((d % 2 === 0 || azar() < 0.3) && !conPesada.has(fecha)) pesadas.push({ id: nuevoId(), fecha, kg: Math.round((base + (azar() - 0.5) * 1.4) * 10) / 10, cintura: null, prueba: true })
+    if ((d % 2 === 0 || azar() < 0.3) && !conPesada.has(fecha)) {
+      // Medidas cada dos semanas (v0.7.0), bajando poco a poco como el peso
+      const medidas = d % 14 === 0 ? { cintura: Math.round(base + 8 - d / 14), cadera: Math.round(base + 16 - d / 20), pecho: Math.round(base + 18 - d / 28) } : { cintura: null }
+      pesadas.push({ id: nuevoId(), fecha, kg: Math.round((base + (azar() - 0.5) * 1.4) * 10) / 10, ...medidas, prueba: true })
+    }
     const dia = d % 7
     if (fecha >= hoy) continue
     if ([0, 2, 4].includes(dia)) {

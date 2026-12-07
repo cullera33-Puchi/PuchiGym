@@ -76,8 +76,10 @@ export function conVarianteActual(variantes: Record<string, number>): (x: SerieH
 export function calcularProgresion(perfil: Pick<Perfil, 'progresion'> & Partial<Pick<Perfil, 'variantes'>>, sesiones: Sesion[], nueva: Sesion): { progresion: Record<string, Progresion>; cambios: CambioProgresion[] } {
   const progresion = { ...perfil.progresion }
   const cambios: CambioProgresion[] = []
+  // Las sesiones suaves (por el chequeo) y las de descarga no suben ni bajan (v0.7.0)
+  if (nueva.suave || nueva.descarga) return { progresion, cambios }
   const cuenta = conVarianteActual(perfil.variantes ?? {})
-  const reales = sesiones.filter((s) => !s.prueba && s.tipo === 'pesas' && !esPrueba(s.plantilla)).sort((a, b) => a.inicio.localeCompare(b.inicio))
+  const reales = sesiones.filter((s) => !s.prueba && !s.suave && !s.descarga && s.tipo === 'pesas' && !esPrueba(s.plantilla)).sort((a, b) => a.inicio.localeCompare(b.inicio))
   for (const [ej] of veredictosSesion(nueva, cuenta)) {
     const actual = progresion[ej] ?? { nivel: 0, desde: '' }
     const ultimos = reales

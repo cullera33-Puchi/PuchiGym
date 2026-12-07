@@ -9,6 +9,7 @@ import { VERSION_ESQUEMA, type BaseDatos, type Material, type Perfil } from '../
 import { APP_VERSION } from '../lib/version'
 import { limpiarMusica } from '../lib/musica'
 import { datosIniciales } from './operaciones'
+import { validarFotos, type Foto } from '../lib/fotos'
 
 export const FORMATO_ARCHIVO = 1
 
@@ -22,6 +23,8 @@ export interface ArchivoPuchiGym {
   version_app: string
   exportado: string
   datos: BaseDatos
+  /** Fotos de progreso (v0.7.0): solo si se eligió «Incluir las fotos» al exportar */
+  fotos?: Foto[]
 }
 
 export function crearArchivo(datos: BaseDatos, exportado = new Date().toISOString()): ArchivoPuchiGym {
@@ -50,7 +53,11 @@ export function validarArchivo(json: unknown): ArchivoPuchiGym {
   if (typeof a.esquema !== 'number' || a.esquema > VERSION_ESQUEMA) throw new ErrorArchivo('El archivo es de una versión más nueva de la app: actualízala antes de importarlo')
   if (!a.datos || typeof a.datos !== 'object') throw new ErrorArchivo('El archivo no tiene datos')
   const datos = migrar(a.datos)
-  return { app: 'PuchiGym', formato: a.formato ?? FORMATO_ARCHIVO, esquema: VERSION_ESQUEMA, version_app: a.version_app ?? '?', exportado: a.exportado ?? '', datos }
+  const archivo: ArchivoPuchiGym = { app: 'PuchiGym', formato: a.formato ?? FORMATO_ARCHIVO, esquema: VERSION_ESQUEMA, version_app: a.version_app ?? '?', exportado: a.exportado ?? '', datos }
+  if (a.fotos === undefined) return archivo
+  const fotos = validarFotos(a.fotos)
+  if (!fotos) throw new ErrorArchivo('Las fotos del archivo no se pueden leer')
+  return { ...archivo, fotos }
 }
 
 /** Adapta datos de cualquier esquema anterior al actual y rellena lo que falte */
@@ -78,6 +85,9 @@ export function migrar(d: Partial<BaseDatos>): BaseDatos {
       mezclar_mancuerna: resto.mezclar_mancuerna ?? false,
       minutos_semana: resto.minutos_semana ?? MINUTOS_SEMANA,
       musica: limpiarMusica(resto.musica),
+      // Esquema 4: semanas de descarga y FTP de la bici
+      descargas: Array.isArray(resto.descargas) ? resto.descargas.filter((l) => typeof l === 'string').sort() : [],
+      ftp: typeof resto.ftp === 'number' && resto.ftp > 0 ? resto.ftp : null,
       variantes: perfil.variantes ?? {},
       descansos: perfil.descansos ?? {},
       molestias: Array.isArray(perfil.molestias) ? perfil.molestias : [],

@@ -2,6 +2,7 @@ import { AlertTriangle, Check, Flag, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Contador, Encabezado, Grupo } from '../componentes/comunes'
 import { GraficoPeso } from '../componentes/graficos'
+import { GrupoFotos } from '../componentes/Fotos'
 import { HojaPeso } from '../componentes/HojaPeso'
 import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
@@ -9,8 +10,8 @@ import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, borrarPesada } from '../datos/operaciones'
 import { kcalBici } from '../lib/calorias'
 import { diaLargo, fechaCorta, lunesDe, sumarDias } from '../lib/fechas'
-import { formatearCambioKg, formatearDecimal, formatearKg, formatearNumero, leerNumero, plural } from '../lib/formato'
-import { avisosPeso, estadoObjetivo, kgDeKcal, mediaMovil, mediasSemanales, pendientePorKcalSemana, proyectar, tendencia, ultimoPeso, type Tendencia } from '../lib/peso'
+import { formatearCambioKg, formatearCm, formatearDecimal, formatearKg, formatearNumero, leerNumero, plural } from '../lib/formato'
+import { avisosPeso, estadoObjetivo, evolucionMedidas, kgDeKcal, mediaMovil, mediasSemanales, pendientePorKcalSemana, proyectar, tendencia, ultimoPeso, type Tendencia } from '../lib/peso'
 import { sesionesQueCaben } from '../lib/plan'
 import { HITO_KG, HITO_PCT, hitosPeso } from '../lib/hitos'
 import type { Perfil } from '../lib/tipos'
@@ -37,6 +38,7 @@ export function Peso() {
   const ultimo = ultimoPeso(db.pesadas)
   const media = serie.length ? serie[serie.length - 1].media : null
   const semanales = mediasSemanales(db.pesadas)
+  const medidas = useMemo(() => evolucionMedidas(db.pesadas), [db.pesadas])
   const desdeInicio = serie.length > 1 ? serie[serie.length - 1].media - serie[0].media : null
 
   const desde = rango === 'mes' ? sumarDias(hoy, -30) : rango === 'tres' ? sumarDias(hoy, -91) : '0000'
@@ -231,6 +233,27 @@ export function Peso() {
               })}
           </Grupo>
 
+          {medidas.length > 0 && (
+            <Grupo titulo="Medidas" pie="Se apuntan con el peso, cada dos semanas. Bajar de cintura con el mismo peso también es progreso.">
+              {medidas.map((m) => {
+                const cambio = Math.round((m.ultima.cm - m.primera.cm) * 10) / 10
+                return (
+                  <div key={m.medida} className="fila">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[17px]">{m.nombre}</span>
+                      <span className="block text-[13px] text-zinc-500">
+                        {m.veces > 1 ? `Desde el ${fechaCorta(m.primera.fecha)}: ${cambio === 0 ? 'igual' : `${formatearCm(Math.abs(cambio))} ${cambio < 0 ? 'menos' : 'más'}`}` : `El ${fechaCorta(m.ultima.fecha)}`}
+                      </span>
+                    </span>
+                    <span className="cifras text-[17px] font-semibold">{formatearCm(m.ultima.cm)}</span>
+                  </div>
+                )
+              })}
+            </Grupo>
+          )}
+
+          <GrupoFotos />
+
           <Grupo titulo="Pesadas">
             {[...db.pesadas]
               .sort((a, b) => b.fecha.localeCompare(a.fecha))
@@ -238,7 +261,7 @@ export function Peso() {
               .map((p) => (
                 <div key={p.id} className="fila">
                   <span className="flex-1 text-[15px]">{diaLargo(p.fecha)}</span>
-                  {p.cintura !== null && <span className="text-[13px] text-zinc-500">{formatearNumero(p.cintura)} cm</span>}
+                  {p.cintura !== null && <span className="text-[13px] text-zinc-500">{formatearCm(p.cintura)}</span>}
                   <span className="cifras w-20 text-right text-[17px] font-semibold">{formatearKg(p.kg)}</span>
                   <button aria-label={`Borrar la pesada del ${fechaCorta(p.fecha)}`} className="-mr-2 grid size-11 place-items-center text-zinc-400" onClick={() => void borrar(p.id, p.kg)}>
                     <Trash2 className="size-5" />
@@ -247,6 +270,12 @@ export function Peso() {
               ))}
           </Grupo>
         </>
+      )}
+
+      {!db.pesadas.length && (
+        <div className="mt-5">
+          <GrupoFotos />
+        </div>
       )}
 
       <HojaPeso abierta={apuntar} onCerrar={() => setApuntar(false)} />

@@ -63,6 +63,8 @@ export function PrimerUso() {
       mezclar_mancuerna: false,
       minutos_semana: MINUTOS_SEMANA,
       musica: { ...MUSICA_VACIA },
+      descargas: [],
+      ftp: null,
       sesiones_pesas: sesPesas,
       sesiones_bici: sesBici,
       dias_pesas: diasPesas,

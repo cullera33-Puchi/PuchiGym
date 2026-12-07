@@ -42,6 +42,8 @@ export interface PasoTrabajo {
   enLugarDe: string | null
   /** Variante bajada porque el ejercicio molesta */
   porMolestia: boolean
+  /** Más fácil que de costumbre porque hoy la sesión va en suave (v0.7.0): variante o peso un paso por debajo */
+  masFacil?: boolean
 }
 
 export interface PasoDescanso {
@@ -67,7 +69,11 @@ export { kgPara } from './pesas'
 /** Segundos para cambiar el peso de la mancuerna entre un ejercicio y otro (discos y rosca) */
 export const DESCANSO_CAMBIO_PESO = 45
 
-export type DatosPerfil = Pick<Perfil, 'pesas' | 'variantes'> & Partial<Pick<Perfil, 'descansos' | 'molestias' | 'progresion' | 'mancuerna' | 'kg_mancuerna'>>
+export type DatosPerfil = Pick<Perfil, 'pesas' | 'variantes'> &
+  Partial<Pick<Perfil, 'descansos' | 'molestias' | 'progresion' | 'mancuerna' | 'kg_mancuerna'>> & {
+    /** Sesión en suave por el chequeo (v0.7.0): variantes y peso de la mancuerna un paso por debajo, sin progresión */
+    suave?: boolean
+  }
 
 function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo, posicion: string, hoy: string): PasoTrabajo {
   let e = ejercicio(it.ejercicio)
@@ -90,9 +96,25 @@ function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo
     e = otro
     variante = varianteDe(e, perfil.variantes)
   }
-  // Progresión: solo en el trabajo del programa (no en calentamiento, estiramientos ni pruebas)
-  const nivel = b.tipo === 'tiempo' || b.tipo === 'prueba' || enLugarDe ? 0 : (perfil.progresion?.[e.id]?.nivel ?? 0)
+  // En suave (v0.7.0): un paso más fácil en el trabajo, salvo lo que ya se cambió por una molestia
+  const suave = !!perfil.suave && b.tipo !== 'tiempo' && b.tipo !== 'prueba'
+  let masFacil = false
+  if (suave && !arreglo && e.variantes && variante !== null && variante > 0) {
+    variante--
+    masFacil = true
+  }
+  // Progresión: solo en el trabajo del programa (no en calentamiento, estiramientos ni pruebas), y en suave no
+  const nivel = b.tipo === 'tiempo' || b.tipo === 'prueba' || enLugarDe || suave ? 0 : (perfil.progresion?.[e.id]?.nivel ?? 0)
   const objetivo = modo === 'maximo' || modo === 'cronometro' ? 0 : base + nivel * incrementoDe(e)
+  // En la prueba de nivel, la mancuerna va con el peso de la prueba, no con el que haya subido cada ejercicio
+  let kg = e.grupo === 'pesa' ? kgPara(it.carga ?? 'media', perfil.pesas) : e.grupo === 'mancuerna' ? kgMancuerna(e.id, it.carga, { mancuerna: perfil.mancuerna ?? [], kg_mancuerna: b.tipo === 'prueba' ? {} : perfil.kg_mancuerna }) : null
+  if (suave && kg !== null && e.grupo === 'mancuerna') {
+    const menos = [...(perfil.mancuerna ?? [])].reverse().find((k) => k < kg! - 1e-9)
+    if (menos !== undefined) {
+      kg = menos
+      masFacil = true
+    }
+  }
   return {
     tipo: 'trabajo',
     bloque: i,
@@ -103,14 +125,14 @@ function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo
     modo,
     objetivo,
     duracion: modo === 'emom' ? 60 : modo === 'segundos' ? objetivo : null,
-    // En la prueba de nivel, la mancuerna va con el peso de la prueba, no con el que haya subido cada ejercicio
-    kg: e.grupo === 'pesa' ? kgPara(it.carga ?? 'media', perfil.pesas) : e.grupo === 'mancuerna' ? kgMancuerna(e.id, it.carga, { mancuerna: perfil.mancuerna ?? [], kg_mancuerna: b.tipo === 'prueba' ? {} : perfil.kg_mancuerna }) : null,
+    kg,
     porLados: e.porLados,
     posicion,
     registrar: b.tipo !== 'tiempo',
     progresion: nivel,
     enLugarDe,
     porMolestia,
+    ...(masFacil ? { masFacil } : {}),
   }
 }
 

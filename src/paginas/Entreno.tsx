@@ -1,8 +1,8 @@
-import { ChevronDown, Dumbbell, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
+import { BatteryLow, ChevronDown, Dumbbell, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Contador } from '../componentes/comunes'
-import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
 import { BotonMusica } from '../componentes/Musica'
 import { FilasMarcas, nombreNivel, useSubirNivel } from '../componentes/Nivel'
@@ -11,6 +11,8 @@ import { intentar, useDatos } from '../datos/ProveedorDatos'
 import { elegirVariante, marcarMolestia, nuevoId, quitarMolestia, subirKgMancuerna, terminarSesion } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
 import { kcalPesas, PESO_POR_DEFECTO } from '../lib/calorias'
+import { CHEQUEO_INICIAL, consejoChequeo } from '../lib/chequeo'
+import { aligerar, enDescarga } from '../lib/descarga'
 import { ejercicio, nombreConVariante } from '../lib/ejercicios'
 import { borrarBorrador, guardarBorrador, leerBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
 import { diaLocal } from '../lib/fechas'
@@ -27,7 +29,7 @@ import { registrar } from '../lib/registro'
 import { kgMovidos } from '../lib/semana'
 import { decir, pantallaEncendida, pitar, prepararAudio, reanudarAudio } from '../lib/sonido'
 import { pesoSiguiente, sugerirPesa, textoKg } from '../lib/pesas'
-import type { Esfuerzo, Perfil, SerieHecha, Sesion, TiemposSesion } from '../lib/tipos'
+import type { Chequeo, Esfuerzo, Perfil, SerieHecha, Sesion, TiemposSesion } from '../lib/tipos'
 
 /** Segundos de «preparado» antes de un ejercicio por tiempo */
 const PREPARADO = 3
@@ -61,15 +63,26 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const hoy = useHoy()
   const navegar = useNavigate()
   const { avisar, confirmar } = useInterfaz()
-  // La sesión tal y como se hace: en calistenia, con su bloque de mancuerna si se ha pedido (v0.6.0)
-  const completa = useMemo(() => sesionPara(buscarPlantilla(plantillaId)!, perfil), [plantillaId, perfil])
+  // Chequeo antes de empezar y semana de descarga (v0.7.0): en las sesiones de fuerza, no en pruebas ni movilidad
+  const conChequeo = !esPrueba(plantillaId) && plantillaId !== PLANTILLA_MOVILIDAD
+  const [descarga] = useState(() => (borrador ? !!borrador.sesion.descarga : conChequeo && enDescarga(perfil, hoy)))
+  const [suave, setSuave] = useState(!!borrador?.sesion.suave)
+  const [chequeo, setChequeo] = useState<Chequeo>(borrador?.sesion.chequeo ?? CHEQUEO_INICIAL)
+  const consejo = consejoChequeo(chequeo)
+  const conSuave = (pf: Perfil, v = suave) => ({ ...pf, suave: v })
+  // La sesión tal y como se hace: en calistenia, con su bloque de mancuerna si se ha pedido (v0.6.0), y en
+  // semana de descarga, con menos series (v0.7.0)
+  const completa = useMemo(() => {
+    const p = sesionPara(buscarPlantilla(plantillaId)!, perfil)
+    return descarga ? aligerar(p) : p
+  }, [plantillaId, perfil, descarga])
   const minutosCompleta = useMemo(() => estimarMin(crearPasos(completa, perfil, hoy)), [completa, perfil, hoy])
   const puedeCorta = !esPrueba(completa.id) && minutosCompleta >= MINUTOS_PARA_CORTA
   const minutosCorta = useMemo(() => estimarMin(crearPasos(recortar(completa), perfil, hoy)), [completa, perfil, hoy])
   const [corta, setCorta] = useState(borrador ? borrador.corta : cortaInicial && puedeCorta)
   const plantilla: Plantilla = corta ? recortar(completa) : completa
   // Los pasos se fijan al empezar: cambiar una variante a mitad solo afecta a lo que queda
-  const [pasos, setPasos] = useState<Paso[]>(() => borrador?.pasos ?? crearPasos(plantilla, perfil, hoy))
+  const [pasos, setPasos] = useState<Paso[]>(() => borrador?.pasos ?? crearPasos(plantilla, conSuave(perfil), hoy))
   // Con borrador, se sigue en el paso en el que se quedó, en pausa: «Seguir» lo arranca (y da permiso al sonido)
   const terminadoAntes = !!borrador?.fin
   const [fase, setFase] = useState<Fase>(borrador ? (terminadoAntes ? 'fin' : 'marcha') : 'inicio')
@@ -327,7 +340,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
    * con los descansos ya ajustados en esta sesión
    */
   const rehacer = (nuevo: Perfil) => {
-    const rehechos = crearPasos(plantilla, { ...nuevo, descansos: sumarDescansos(nuevo.descansos, ajustes.current) }, hoy)
+    const rehechos = crearPasos(plantilla, { ...nuevo, suave, descansos: sumarDescansos(nuevo.descansos, ajustes.current) }, hoy)
     setPasos((ps) => {
       const r = [...ps.slice(0, indice), ...rehechos.slice(indice)]
       const antes = ps[indice]
@@ -377,7 +390,29 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
 
   const elegirCorta = (v: boolean) => {
     setCorta(v)
-    setPasos(crearPasos(v ? recortar(completa) : completa, perfil, hoy))
+    setPasos(crearPasos(v ? recortar(completa) : completa, conSuave(perfil), hoy))
+  }
+
+  /** En suave: variantes y peso un paso por debajo y sin progresión (v0.7.0) */
+  const elegirSuave = (v: boolean) => {
+    setSuave(v)
+    setPasos(crearPasos(plantilla, conSuave(perfil, v), hoy))
+  }
+
+  /** Al pasar de un chequeo bueno a uno flojo (o al revés), la sesión se pone en suave sola; se puede cambiar */
+  const cambiarChequeo = (c: Chequeo) => {
+    const flojo = (x: Chequeo) => consejoChequeo(x).consejo !== 'normal'
+    if (flojo(c) !== flojo(chequeo)) elegirSuave(flojo(c))
+    setChequeo(c)
+  }
+
+  const molestaAntes = async (ej: string) => {
+    const ok = await confirmar({
+      titulo: `¿Te molesta ${ejercicio(ej).nombre.toLowerCase()}?`,
+      texto: `Durante ${DIAS_MOLESTIA} días se cambia por una variante más fácil o por otro ejercicio que no cargue la zona.`,
+      aceptar: 'Me molesta',
+    })
+    if (ok) await meMolesta(ej)
   }
 
   const duracionTotal = Math.round(tiempos.current.fuerza + tiempos.current.circuito + tiempos.current.suave)
@@ -414,6 +449,9 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
       // v0.5.1: antes nunca salía «Terminada antes» (el índice ya estaba al final al llegar aquí)
       incompleta: terminadaAntes && series.length < seriesDe(pasos),
       ...(corta ? { corta: true } : {}),
+      ...(conChequeo ? { chequeo } : {}),
+      ...(suave ? { suave: true } : {}),
+      ...(descarga ? { descarga: true } : {}),
     }
   }
 
@@ -424,7 +462,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     const error = await intentar((d) => terminarSesion(d, s, ajustes.current), 'Sesión de fuerza guardada')
     if (error) return avisar(error)
     borrarBorrador()
-    registrar('info', 'Sesión guardada', { plantilla: plantilla.id, series: series.length, min: Math.round(duracionTotal / 60), corta, subidas: cambios.length, descansos: Object.keys(ajustes.current).length })
+    registrar('info', 'Sesión guardada', { plantilla: plantilla.id, series: series.length, min: Math.round(duracionTotal / 60), corta, suave, descarga, subidas: cambios.length, descansos: Object.keys(ajustes.current).length })
     setSubidas(cambios)
     setLogros(nuevos)
     setGuardada(s)
@@ -465,6 +503,39 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
               {corta && <p className="mt-1.5 px-1 text-[13px] text-zinc-500">La mitad de series y menos calentamiento. Cuenta como la sesión del programa.</p>}
             </div>
           )}
+          {descarga && (
+            <p className="mt-4 flex gap-2 rounded-2xl bg-white p-3 text-[15px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+              <BatteryLow className="mt-0.5 size-5 shrink-0 text-marca-600 dark:text-marca-500" />
+              <span>Semana de descarga: menos series y el mismo peso, para recuperar. Cuenta como sesión del programa, pero no para subir en los ejercicios.</span>
+            </p>
+          )}
+          {conChequeo && (
+            <section className="mt-5" aria-label="Cómo llegas hoy">
+              <h2 className="mb-1.5 px-1 text-[13px] font-medium text-zinc-500 uppercase">¿Cómo llegas hoy?</h2>
+              <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
+                <div className="space-y-2 px-4 py-3">
+                  <p className="text-[15px]">Has dormido</p>
+                  <Segmentado<Chequeo['sueno']> etiqueta="Sueño" valor={chequeo.sueno} onCambio={(v) => cambiarChequeo({ ...chequeo, sueno: v })} opciones={[['bien', 'Bien'], ['regular', 'Regular'], ['mal', 'Mal']]} />
+                </div>
+                <div className="space-y-2 px-4 py-3">
+                  <p className="text-[15px]">Energía</p>
+                  <Segmentado<Chequeo['energia']> etiqueta="Energía" valor={chequeo.energia} onCambio={(v) => cambiarChequeo({ ...chequeo, energia: v })} opciones={[['alta', 'Mucha'], ['normal', 'Normal'], ['baja', 'Poca']]} />
+                </div>
+                <div className="space-y-2 px-4 py-3">
+                  <p className="text-[15px]">¿Algo te molesta?</p>
+                  <Segmentado etiqueta="Molestias" valor={chequeo.molestias ? 'si' : 'no'} onCambio={(v) => cambiarChequeo({ ...chequeo, molestias: v === 'si' })} opciones={[['no', 'No'], ['si', 'Sí']]} />
+                </div>
+                <FilaInterruptor texto="Hoy, más suave" nota="Variantes y peso un paso por debajo, sin subir repeticiones" activo={suave} onCambio={elegirSuave} />
+              </div>
+              {consejo.texto && <p className="mt-1.5 px-4 text-[13px] text-zinc-500">{consejo.texto}</p>}
+              {chequeo.molestias && <p className="mt-1.5 px-4 text-[13px] text-zinc-500">Si es dolor, hoy mejor descansa. Si es una molestia, toca abajo el ejercicio que te molesta: durante {DIAS_MOLESTIA} días se cambia por algo más suave.</p>}
+              {consejo.consejo === 'movilidad' && (
+                <button className="boton-secundario mt-3 h-11 w-full rounded-xl text-[15px]" onClick={() => navegar(`/entreno/${PLANTILLA_MOVILIDAD}`, { replace: true })}>
+                  Hacer movilidad en su lugar
+                </button>
+              )}
+            </section>
+          )}
           {conMancuerna && (
             <p className="mt-4 flex gap-2 rounded-2xl bg-white p-3 text-[15px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
               <Dumbbell className="mt-0.5 size-5 shrink-0 text-marca-600 dark:text-marca-500" />
@@ -480,8 +551,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
                     const primero = trabajos.find((x) => x.bloque === i && x.ejercicio === ej)!
                     const e = ejercicio(ej)
                     const cuantas = trabajos.filter((x) => x.bloque === i && x.ejercicio === ej).length
-                    return (
-                      <div key={ej} className="fila">
+                    const contenido = (
+                      <>
                         <Figura id={ej} className="size-12 shrink-0" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-medium">{nombreConVariante(e, primero.variante)}</span>
@@ -491,7 +562,19 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
                           </span>
                           {primero.enLugarDe && <span className="block text-[13px] text-[#FF9500]">En lugar de {ejercicio(primero.enLugarDe).nombre.toLowerCase()}, que te molesta</span>}
                           {primero.porMolestia && <span className="block text-[13px] text-[#FF9500]">Variante más fácil: te molesta</span>}
+                          {primero.masFacil && <span className="block text-[13px] text-zinc-500">Un paso más fácil: hoy, en suave</span>}
                         </span>
+                      </>
+                    )
+                    // Con molestias en el chequeo, se toca el ejercicio que molesta (v0.7.0)
+                    return chequeo.molestias && conChequeo ? (
+                      <button key={ej} className="fila w-full text-left" onClick={() => void molestaAntes(ej)} aria-label={`Me molesta: ${e.nombre}`}>
+                        {contenido}
+                        <span className="shrink-0 text-[13px] text-marca-700 dark:text-marca-500">Me molesta</span>
+                      </button>
+                    ) : (
+                      <div key={ej} className="fila">
+                        {contenido}
                       </div>
                     )
                   })}
@@ -516,9 +599,10 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     const ejercicios = [...new Set(series.map((x) => x.ejercicio))]
     // Con mancuerna, primero más peso; con el peso máximo, la variante siguiente (v0.6.0)
     const ultimoKg = (ej: string) => series.findLast((x) => x.ejercicio === ej)?.kg ?? null
-    const pesos = guardada && db.perfil ? ejercicios.map((ej) => ({ ej, kg: pesoSiguiente(db.perfil!, ej, ultimoKg(ej)) })).filter((x): x is { ej: string; kg: number } => x.kg !== null) : []
-    const propuestas =
-      guardada && db.perfil
+    // En suave o en descarga no se propone subir (v0.7.0)
+    const sube = !!guardada && !!db.perfil && !suave && !descarga
+    const pesos = sube ? ejercicios.map((ej) => ({ ej, kg: pesoSiguiente(db.perfil!, ej, ultimoKg(ej)) })).filter((x): x is { ej: string; kg: number } => x.kg !== null) : []
+    const propuestas = sube
         ? ejercicios
             .filter((ej) => !pesos.some((x) => x.ej === ej))
             .map((ej) => ({ ej, v: varianteSiguiente(db.perfil!, ej) }))

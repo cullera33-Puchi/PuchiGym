@@ -1,4 +1,4 @@
-import { Bike, BookOpen, Check, Play, Timer } from 'lucide-react'
+import { Bike, BookOpen, Check, Lock, Play, Timer, TrendingUp } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Barra, BarraNavegacion, Chip, Contador, Encabezado, Fila, Grupo } from '../componentes/comunes'
@@ -8,13 +8,15 @@ import { IconoPesa } from '../componentes/iconos'
 import { HojaMancuerna, NOMBRE_MATERIAL, OPCIONES_MATERIAL, TEXTO_MATERIAL, useCambiarMaterial } from '../componentes/Material'
 import { FilasMarcas, nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, elegirVariante, empezarPrograma, guardarMancuerna, marcarMolestia, quitarMolestia, subirKgMancuerna } from '../datos/operaciones'
+import { actualizarPerfil, elegirVariante, empezarPrograma, FTP_MAX, FTP_MIN, guardarFtp, guardarMancuerna, marcarMolestia, quitarMolestia, subirKgMancuerna } from '../datos/operaciones'
 import { GraficoLinea } from '../componentes/graficos'
 import { evolucionEjercicio } from '../lib/evolucion'
 import { DIAS_MOLESTIA, molestiaActiva, MAX_PROGRESION, incrementoDe } from '../lib/progresion'
 import { Figura } from '../figuras/Figura'
-import { biciDeNivel, duracionBici, PRUEBA_BICI, siguienteBici, TEXTO_INTENSIDAD, vatiosObjetivo } from '../lib/bici'
-import { CATALOGO, ejercicio, existeEjercicio, NOMBRE_GRUPO, NOMBRE_NIVEL, nombreConVariante, type Grupo as GrupoEjercicio } from '../lib/ejercicios'
+import { biciDeNivel, duracionBici, PRUEBA_BICI, PRUEBA_FTP, siguienteBici, TEXTO_INTENSIDAD, vatiosObjetivo } from '../lib/bici'
+import { FilasZonas } from './Bici'
+import { CATALOGO, ejercicio, existeEjercicio, NOMBRE_GRUPO, NOMBRE_NIVEL, nombreConVariante, varianteDe, type Grupo as GrupoEjercicio } from '../lib/ejercicios'
+import { estadoRamas, RAMAS, textoPaso, type PasoRama } from '../lib/habilidades'
 import { diaLargo, fechaCorta } from '../lib/fechas'
 import { evaluarMarcas, ultimaPrueba } from '../lib/nivel'
 import { formatearNumero, formatearPesa, plural } from '../lib/formato'
@@ -87,6 +89,7 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
   const subir = useSubirNivel()
   const prueba = useMemo(() => ultimaPrueba(db.sesiones, material), [db.sesiones, material])
   const subida = evaluarMarcas(prueba?.series ?? [], material, perfil.nivel)
+  const pasosHechos = useMemo(() => estadoRamas(db.sesiones).reduce((n, r) => n + r.hechos, 0), [db.sesiones])
   return (
     <>
       <ElegirMaterial perfil={perfil} />
@@ -166,8 +169,86 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
       <Grupo>
         <Fila a="/entrenar/programas" icono={<IconoPesa className="size-6 text-marca-600" />} texto="Programas" detalle="Por nivel, para cuando acabes este" />
         <Fila a="/entrenar/ejercicios" icono={<BookOpen className="size-6 text-marca-600" strokeWidth={1.75} />} texto="Ejercicios" detalle={`${CATALOGO.length} ejercicios, con su técnica`} />
+        <Fila a="/entrenar/habilidades" icono={<TrendingUp className="size-6 text-marca-600" strokeWidth={1.75} />} texto="Habilidades sin barra" detalle={`${pasosHechos} de ${PASOS_TOTALES} pasos conseguidos`} />
       </Grupo>
     </>
+  )
+}
+
+const PASOS_TOTALES = RAMAS.reduce((n, r) => n + r.pasos.length, 0)
+
+function FilaPaso({ x, actual, onUsar }: { x: PasoRama; actual: number | null; onUsar: () => void }) {
+  const usar = x.estado === 'siguiente' && actual !== null && actual < x.paso.variante
+  return (
+    <div className="fila">
+      <span className={`grid size-[30px] shrink-0 place-items-center rounded-[8px] ${x.estado === 'hecho' ? 'bg-[#34C759] text-white' : x.estado === 'siguiente' ? 'bg-marca-600 text-white' : 'bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500'}`}>
+        {x.estado === 'hecho' ? <Check className="size-[18px]" strokeWidth={2.5} /> : x.estado === 'siguiente' ? <TrendingUp className="size-[18px]" strokeWidth={2} /> : <Lock className="size-4" strokeWidth={2} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[17px] ${x.estado === 'bloqueado' ? 'text-zinc-500' : ''}`}>{textoPaso(x.paso)}</span>
+        <span className="block text-[13px] text-zinc-500">{x.fecha ? diaLargo(x.fecha) : x.estado === 'siguiente' ? 'Tu siguiente paso' : 'Cuando consigas el anterior'}</span>
+        {usar && (
+          <button onClick={onUsar} className="mt-1 text-[15px] text-marca-600 active:opacity-60">
+            Practicarlo en tus sesiones
+          </button>
+        )}
+      </span>
+    </div>
+  )
+}
+
+/** Árbol de habilidades sin barra: cada rama, de más fácil a más difícil, con lo conseguido y el siguiente paso */
+export function Habilidades() {
+  const db = useDatos()
+  const { avisar } = useInterfaz()
+  const navegar = useNavigate()
+  const ramas = useMemo(() => estadoRamas(db.sesiones), [db.sesiones])
+  const [abiertas, setAbiertas] = useState<string[]>([])
+  const variantes = db.perfil?.variantes ?? {}
+  const usar = async (id: string, v: number) => {
+    const error = await intentar((d) => elegirVariante(d, id, v), 'Variante elegida')
+    avisar(error ?? `Desde la próxima sesión: ${nombreConVariante(ejercicio(id), v)}`)
+  }
+  return (
+    <div className="mx-auto max-w-lg">
+      <BarraNavegacion titulo="Habilidades" atras="Entrenar" inicio="/entrenar" />
+      <p className="mb-4 px-4 text-[15px] text-zinc-500">
+        Seis ramas de ejercicios con tu peso, sin barra y sin saltos. Cada paso se consigue con una serie que llegue a la marca, con esa variante o una más difícil.
+      </p>
+      {ramas.map(({ rama, pasos, hechos }) => {
+        // Plegada: el último conseguido, el siguiente y el que viene después
+        const abierta = abiertas.includes(rama.id)
+        const sig = pasos.findIndex((x) => x.estado === 'siguiente')
+        const centro = sig === -1 ? pasos.length - 1 : sig
+        const desde = Math.max(0, Math.min(centro - 1, pasos.length - 3))
+        const visibles = abierta ? pasos : pasos.slice(desde, desde + 3)
+        return (
+          <Grupo key={rama.id} titulo={`${rama.nombre}, ${hechos} de ${pasos.length}`} pie={rama.descripcion}>
+            {visibles.map((x) => {
+              const e = ejercicio(x.paso.ejercicio)
+              return (
+                <div key={x.paso.id} className="flex items-stretch">
+                  <div className="min-w-0 flex-1">
+                    <FilaPaso x={x} actual={varianteDe(e, variantes)} onUsar={() => usar(e.id, x.paso.variante)} />
+                  </div>
+                  <button onClick={() => navegar(`/entrenar/ejercicio/${e.id}`)} aria-label={`Técnica: ${e.nombre}`} className="grid w-14 shrink-0 place-items-center active:opacity-60">
+                    <Figura id={e.id} className="size-10 rounded-lg bg-zinc-100 dark:bg-zinc-800" />
+                  </button>
+                </div>
+              )
+            })}
+            {pasos.length > visibles.length || abierta ? (
+              <button
+                className="fila w-full justify-center text-[15px] text-marca-700 active:bg-zinc-100 dark:text-marca-500 dark:active:bg-zinc-800"
+                onClick={() => setAbiertas((l) => (abierta ? l.filter((r) => r !== rama.id) : [...l, rama.id]))}
+              >
+                {abierta ? 'Ver menos' : `Ver los ${pasos.length} pasos`}
+              </button>
+            ) : null}
+          </Grupo>
+        )
+      })}
+    </div>
   )
 }
 
@@ -221,6 +302,10 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
         .map((s) => ({ fecha: s.fecha, valor: s.bici!.vatios_medios, detalle: `${s.bici!.vatios_medios} W de media en ${s.bici!.minutos} min${s.plantilla === PRUEBA_BICI.id ? '. Prueba de ritmo' : ''}` })),
     [db.sesiones],
   )
+  const cambiarFtp = async (v: number | null) => {
+    const error = await intentar((d) => guardarFtp(d, v), v === null ? 'FTP quitado' : 'FTP cambiado')
+    if (error) avisar(error)
+  }
   const cambiarRef = async (v: number) => {
     const error = await intentar((d) => actualizarPerfil(d, { vatios_comodos: v }), 'Vatios de referencia')
     if (error) avisar(error)
@@ -254,7 +339,20 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
           <Fila key={b.id} a={`/bici/${b.id}`} icono={<Bike className="size-6 text-[#34C759]" strokeWidth={1.75} />} texto={b.nombre} detalle={`${Math.round(duracionBici(b) / 60)} min. ${NOMBRE_NIVEL[b.nivel]}`} />
         ))}
         <Fila a={`/bici/${PRUEBA_BICI.id}`} icono={<Bike className="size-6 text-[#FF9500]" strokeWidth={1.75} />} texto={PRUEBA_BICI.nombre} detalle="Ajusta tu ritmo cómodo con un dato medido" />
+        <Fila a={`/bici/${PRUEBA_FTP.id}`} icono={<Bike className="size-6 text-[#AF52DE]" strokeWidth={1.75} />} texto={PRUEBA_FTP.nombre} detalle="Opcional, cuando aguantes 30 minutos: tu FTP y tus zonas" />
       </Grupo>
+
+      {perfil.ftp ? (
+        <Grupo titulo="Tus zonas de potencia" pie="Salen de tu FTP, la potencia que aguantarías casi una hora. Repite la prueba cada 6 a 8 semanas o cámbialo aquí. En las sesiones guiadas, la bici te dice en qué zona vas.">
+          <div className="px-4 py-3">
+            <Contador valor={perfil.ftp} onCambio={(v) => void cambiarFtp(v)} min={FTP_MIN} max={FTP_MAX} paso={5} etiqueta="FTP" unidad="W" />
+          </div>
+          <FilasZonas ftp={perfil.ftp} />
+          <button className="fila w-full text-[17px] text-[#FF3B30]" onClick={() => void cambiarFtp(null)}>
+            Quitar el FTP
+          </button>
+        </Grupo>
+      ) : null}
 
       <Grupo titulo="Tu ritmo cómodo" pie="Los vatios a los que puedes pedalear un buen rato hablando sin esfuerzo. De ahí salen los vatios de cada ritmo. Súbelo 5 W cuando las sesiones te resulten fáciles.">
         <div className="px-4 py-3">

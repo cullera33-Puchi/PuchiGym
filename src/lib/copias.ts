@@ -12,6 +12,7 @@
 import { esperarGuardado, obtenerDatos, reemplazarDatos } from '../datos/almacen'
 import { crearArchivo, leerArchivo, resumenArchivo, serializar, validarArchivo, type ArchivoPuchiGym } from '../datos/archivo'
 import { compartirArchivo, type ResultadoCompartir } from './compartir'
+import { listarFotos, reemplazarFotos } from './fotos'
 import { hoyIso, sumarDias } from './fechas'
 import { registrar } from './registro'
 import type { BaseDatos } from './tipos'
@@ -218,7 +219,9 @@ export async function restaurar(archivo: ArchivoPuchiGym, tipo: 'antes de restau
   const valido = validarArchivo(archivo)
   await hacerCopia(tipo)
   await reemplazarDatos(valido.datos)
-  registrar('info', tipo === 'antes de importar' ? 'Archivo importado' : 'Copia restaurada', resumenArchivo(valido))
+  // Las fotos solo cambian si el archivo las trae (v0.7.0); las copias del iPhone no las llevan
+  if (valido.fotos) await reemplazarFotos(valido.fotos)
+  registrar('info', tipo === 'antes de importar' ? 'Archivo importado' : 'Copia restaurada', { ...resumenArchivo(valido), fotos: valido.fotos?.length ?? 0 })
 }
 
 // ---------------------------------------------------------------------------
@@ -229,9 +232,10 @@ export function nombreArchivoExportacion(fecha = hoyIso()): string {
   return `PuchiGym ${fecha}.json`
 }
 
-export async function exportarArchivo(archivo?: ArchivoPuchiGym): Promise<ResultadoCompartir> {
+export async function exportarArchivo(archivo?: ArchivoPuchiGym, conFotos = false): Promise<ResultadoCompartir> {
   await esperarGuardado()
-  const texto = archivo ? JSON.stringify(archivo, null, 1) : serializar(obtenerDatos())
+  const fotos = !archivo && conFotos ? await listarFotos() : []
+  const texto = archivo ? JSON.stringify(archivo, null, 1) : fotos.length ? JSON.stringify({ ...crearArchivo(obtenerDatos()), fotos }, null, 1) : serializar(obtenerDatos())
   const r = await compartirArchivo(new Blob([texto], { type: 'application/json' }), nombreArchivoExportacion(), 'Datos de PuchiGym')
   if (r !== 'cancelado' && !archivo) {
     try {
@@ -241,7 +245,7 @@ export async function exportarArchivo(archivo?: ArchivoPuchiGym): Promise<Result
     }
     avisarCambio()
   }
-  registrar('info', `Exportación: ${r}`, archivo ? resumenArchivo(archivo) : { sesiones: obtenerDatos().sesiones.length })
+  registrar('info', `Exportación: ${r}`, archivo ? resumenArchivo(archivo) : { sesiones: obtenerDatos().sesiones.length, fotos: fotos.length })
   return r
 }
 

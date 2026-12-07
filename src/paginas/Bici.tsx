@@ -6,8 +6,8 @@ import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfa
 import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
 import { BotonMusica } from '../componentes/Musica'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, guardarSesion, nuevoId } from '../datos/operaciones'
-import { biciGuiada, duracionBici, faseEn, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, type BiciGuiada, type Fase } from '../lib/bici'
+import { actualizarPerfil, guardarFtp, guardarSesion, nuevoId } from '../datos/operaciones'
+import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
 import { kcalBici } from '../lib/calorias'
 import { borrarBorrador, guardarBorrador, leerBorrador, type BorradorBici } from '../lib/enCurso'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
@@ -18,12 +18,12 @@ import { decir, pantallaEncendida, pitar, prepararAudio } from '../lib/sonido'
 import type { BaseDatos, Esfuerzo, Perfil, Sesion } from '../lib/tipos'
 import type { Logro } from '../lib/logros'
 
-const COLOR: Record<Fase['intensidad'], string> = { suave: '#34C759', moderado: '#FF9500', fuerte: '#FF3B30' }
+const COLOR: Record<Fase['intensidad'], string> = { suave: '#34C759', moderado: '#FF9500', fuerte: '#FF3B30', maximo: '#AF52DE' }
 
 /** Perfil de la sesión: una barra por fase, de alto según la intensidad */
 function PerfilFases({ fases, hasta }: { fases: Fase[]; hasta?: number }) {
   const total = fases.reduce((s, f) => s + f.segundos, 0)
-  const alto = { suave: 35, moderado: 65, fuerte: 100 }
+  const alto = { suave: 35, moderado: 65, fuerte: 100, maximo: 100 }
   return (
     <div className="relative flex h-16 items-end gap-px" aria-hidden>
       {fases.map((f, i) => (
@@ -113,7 +113,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
     }
     una(`fase${indice}`, () => {
       if (indice > 0) sonar('largo')
-      hablar(`${TEXTO_INTENSIDAD[actual.intensidad].nombre}. ${vatiosObjetivo(actual.intensidad, ref)} vatios`)
+      hablar(`${TEXTO_INTENSIDAD[actual.intensidad].nombre}. ${vatiosObjetivo(actual.intensidad, ref, perfil.ftp)} vatios`)
     })
     const s = Math.ceil(restante)
     if (siguiente && s <= 3 && s >= 1) una(`cuenta${indice}-${s}`, () => sonar('corto'))
@@ -171,8 +171,17 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
           <div className="tarjeta mt-5">
             <PerfilFases fases={bici.fases} />
           </div>
-          <Grupo titulo="Vatios de cada ritmo" pie={`Salen de tu ritmo cómodo, ${ref} W. Lo puedes cambiar en Entrenar, Bici.`} className="mt-5">
-            {(['suave', 'moderado', 'fuerte'] as const)
+          {bici.ftp && (
+            <p className="mt-5 rounded-2xl bg-white p-3 text-[15px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+              Prueba exigente: hazla descansado y cuando ya aguantes 30 minutos seguidos. Empieza los 20 minutos un poco por debajo de lo que creas y sube en los últimos 5 si te queda fuerza. Lo que cuenta es la media.
+            </p>
+          )}
+          <Grupo
+            titulo="Vatios de cada ritmo"
+            pie={bici.ftp && !perfil.ftp ? `Salen de tu ritmo cómodo, ${ref} W. Los del máximo son solo una referencia para empezar.` : `Salen de tu ritmo cómodo, ${ref} W. Lo puedes cambiar en Entrenar, Bici.`}
+            className="mt-5"
+          >
+            {(['suave', 'moderado', 'fuerte', 'maximo'] as const)
               .filter((i) => bici.fases.some((f) => f.intensidad === i))
               .map((i) => (
                 <div key={i} className="fila">
@@ -181,7 +190,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
                     <span className="block text-[17px]">{TEXTO_INTENSIDAD[i].nombre}</span>
                     <span className="block text-[13px] text-zinc-500">{TEXTO_INTENSIDAD[i].como}</span>
                   </span>
-                  <span className="cifras text-[17px] font-semibold">{vatiosObjetivo(i, ref)} W</span>
+                  <span className="cifras text-[17px] font-semibold">{vatiosObjetivo(i, ref, perfil.ftp)} W</span>
                 </div>
               ))}
           </Grupo>
@@ -197,7 +206,9 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
 
   if (fase === 'fin') return <FinBici base={base} bici={bici} perfil={perfil} segundos={hecho} inicioIso={inicioIso.current} onAviso={avisar} />
 
-  const vatios = vatiosObjetivo(actual.intensidad, ref)
+  const vatios = vatiosObjetivo(actual.intensidad, ref, perfil.ftp)
+  // Con FTP, la zona de potencia de cada fase (v0.7.0)
+  const zona = perfil.ftp ? zonaDe(vatios, perfil.ftp) : null
   return (
     <div className={base}>
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
@@ -218,9 +229,10 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
             <span className="ml-1 text-4xl font-semibold text-zinc-500">W</span>
           </p>
           <p className="text-[17px] text-zinc-500">{TEXTO_INTENSIDAD[actual.intensidad].como}</p>
+          {zona && <p className="text-[15px] text-zinc-500">Zona {zona.n}, {zona.nombre.toLowerCase()}</p>}
           <p className="cifras mt-6 text-6xl font-semibold">{formatearReloj(Math.ceil(restante))}</p>
           <p className="text-[15px] text-zinc-500">
-            {siguiente ? `Después: ${TEXTO_INTENSIDAD[siguiente.intensidad].nombre.toLowerCase()}, ${vatiosObjetivo(siguiente.intensidad, ref)} W` : 'Última fase'}
+            {siguiente ? `Después: ${TEXTO_INTENSIDAD[siguiente.intensidad].nombre.toLowerCase()}, ${vatiosObjetivo(siguiente.intensidad, ref, perfil.ftp)} W` : 'Última fase'}
           </p>
         </div>
         <div className="tarjeta mb-4">
@@ -240,8 +252,13 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
   const ref = perfil.vatios_comodos
   // Prueba de ritmo completa: se apuntan los vatios del tramo a ritmo cómodo y pasan a ser la referencia
   const esPrueba = !!bici.prueba && segundos >= duracionBici(bici) - 30
-  const [vatios, setVatios] = useState(() => (esPrueba ? ref : vatiosMediosObjetivo(bici.fases, ref, segundos) || ref))
+  // Prueba FTP completa (v0.7.0): se apuntan los vatios de los 20 minutos; el FTP es el 95 %
+  const esFtp = !!bici.ftp && segundos >= duracionBici(bici) - 30
+  const [vatios, setVatios] = useState(() => (esPrueba ? ref : esFtp ? vatiosObjetivo('maximo', ref, perfil.ftp) : vatiosMediosObjetivo(bici.fases, ref, segundos) || ref))
   const [usarPrueba, setUsarPrueba] = useState(true)
+  const ftp = esFtp ? ftpDe(vatios) : null
+  const comodoFtp = ftp ? redondearVatios(ftp * COMODO_FTP) : null
+  const [usarFtp, setUsarFtp] = useState(true)
   const [kcalMaquina, setKcalMaquina] = useState('')
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
   const db = useDatos()
@@ -251,10 +268,10 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
   // Un solo id por sesión y sin guardar dos veces a la vez: un doble toque no la duplica (v0.5.1)
   const [idSesion] = useState(nuevoId)
   const guardando = useRef(false)
-  const vatiosSesion = esPrueba ? vatiosMediosPrueba(vatios, ref) : vatios
+  const vatiosSesion = esPrueba ? vatiosMediosPrueba(vatios, ref) : esFtp ? vatiosMediosFtp(vatios, ref) : vatios
   const kcal = kcalBici(vatiosSesion, segundos)
   const minutos = Math.max(1, Math.round(segundos / 60))
-  const sugerida = esPrueba ? null : esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
+  const sugerida = esPrueba || esFtp ? null : esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
   const refPrueba = esPrueba && usarPrueba ? redondearVatios(vatios) : null
 
   const guardar = async () => {
@@ -287,13 +304,14 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
     const referencia = refPrueba ?? nuevaRef
     const cambio = (d: BaseDatos) => {
       const conSesion = guardarSesion(d, s)
+      if (ftp) return guardarFtp(conSesion, ftp, usarFtp ? comodoFtp : null)
       return referencia ? actualizarPerfil(conSesion, { vatios_comodos: referencia }) : conSesion
     }
     const nuevos = nuevosCon(db, cambio, hoyIso())
     const error = await intentar(cambio, 'Sesión de bici guardada')
     if (error) return onAviso(error)
     borrarBorrador()
-    registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba })
+    registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba, ftp: esFtp })
     setLogros(nuevos)
     setGuardada(true)
   }
@@ -314,10 +332,16 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
         </div>
         <Grupo
           titulo="Lo que marca la bici"
-          pie={esPrueba ? 'Apunta los vatios que has mantenido de media en los 15 minutos a ritmo cómodo, sin contar los suaves.' : 'Los vatios medios están propuestos con la sesión; cámbialos por los de la pantalla de la bici.'}
+          pie={
+            esPrueba
+              ? 'Apunta los vatios que has mantenido de media en los 15 minutos a ritmo cómodo, sin contar los suaves.'
+              : esFtp
+                ? 'Apunta los vatios medios de los 20 minutos al máximo, sin el calentamiento ni la vuelta a la calma.'
+                : 'Los vatios medios están propuestos con la sesión; cámbialos por los de la pantalla de la bici.'
+          }
         >
           <div className="fila">
-            <span className="flex-1 text-[17px]">{esPrueba ? 'Vatios de los 15 minutos' : 'Vatios medios'}</span>
+            <span className="flex-1 text-[17px]">{esPrueba ? 'Vatios de los 15 minutos' : esFtp ? 'Vatios de los 20 minutos' : 'Vatios medios'}</span>
           </div>
           <div className="px-4 pb-3">
             <Contador valor={vatios} onCambio={setVatios} min={10} max={600} paso={5} etiqueta="vatios medios" unidad="W" />
@@ -330,6 +354,16 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
             <input inputMode="numeric" value={kcalMaquina} onChange={(e) => setKcalMaquina(e.target.value)} placeholder="kcal" disabled={guardada} className="w-20 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Calorías que marca la bici" />
           </label>
         </Grupo>
+        {ftp && comodoFtp && (
+          <>
+            <Grupo titulo={`Tu FTP: ${ftp} W`} pie={`El 95 % de la media de los 20 minutos.${perfil.ftp ? ` Antes, ${perfil.ftp} W.` : ''} Con él, la bici te dice en qué zona vas.`}>
+              <FilasZonas ftp={ftp} />
+            </Grupo>
+            <Grupo pie={`Ahora es de ${ref} W. El 65 % del FTP queda en medio de la zona 2, en la que puedes hablar.`}>
+              <FilaInterruptor texto={`Usar ${comodoFtp} W como ritmo cómodo`} activo={usarFtp} onCambio={setUsarFtp} />
+            </Grupo>
+          </>
+        )}
         {esPrueba && (
           <Grupo pie={`Ahora es de ${ref} W. Las sesiones guiadas calculan sus vatios con este dato.`}>
             <FilaInterruptor texto={`Usar ${redondearVatios(vatios)} W como ritmo cómodo`} activo={usarPrueba} onCambio={setUsarPrueba} />
@@ -356,6 +390,24 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
         </button>
       </div>
     </div>
+  )
+}
+
+/** Las seis zonas de potencia con sus vatios (v0.7.0) */
+export function FilasZonas({ ftp }: { ftp: number }) {
+  return (
+    <>
+      {zonasFtp(ftp).map((z) => (
+        <div key={z.n} className="fila">
+          <span className="cifras w-8 shrink-0 text-[15px] font-semibold text-zinc-500">Z{z.n}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[17px]">{z.nombre}</span>
+            <span className="block text-[13px] text-zinc-500">{z.como}</span>
+          </span>
+          <span className="cifras shrink-0 text-[15px] font-semibold">{z.max === null ? `Más de ${z.min} W` : z.n === 1 ? `Hasta ${z.max} W` : `${z.min} a ${z.max} W`}</span>
+        </div>
+      ))}
+    </>
   )
 }
 

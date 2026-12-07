@@ -9,7 +9,7 @@ import { normalizarEnlace, TIPOS_MUSICA, type TipoMusica } from '../lib/musica'
 import { fijarDia, limpiarCambios, materialDe, sesionesQueCaben } from '../lib/plan'
 import { calcularProgresion, DIAS_MOLESTIA, sumarDescansos } from '../lib/progresion'
 import { programa, programaDeNivel } from '../lib/programas'
-import { sumarDias } from '../lib/fechas'
+import { lunesDe, sumarDias } from '../lib/fechas'
 import { VERSION_ESQUEMA, type BaseDatos, type Esfuerzo, type Material, type Pesada, type Perfil, type Sesion, type TipoDia } from '../lib/tipos'
 
 export class ErrorDatos extends Error {}
@@ -52,7 +52,12 @@ function comprobarPerfil(p: Perfil): void {
   if (!(p.vatios_comodos >= 20 && p.vatios_comodos <= 600)) throw new ErrorDatos('Los vatios de referencia van de 20 a 600')
   if (p.objetivo_kg !== null && !(p.objetivo_kg >= PESO_MIN && p.objetivo_kg <= PESO_MAX)) throw new ErrorDatos('Revisa el peso objetivo')
   if (p.objetivo_fecha !== null && !FECHA.test(p.objetivo_fecha)) throw new ErrorDatos('Revisa la fecha del objetivo')
+  if (p.descargas.some((l) => !FECHA.test(l))) throw new ErrorDatos('Revisa las semanas de descarga')
+  if (p.ftp !== null && !(p.ftp >= FTP_MIN && p.ftp <= FTP_MAX)) throw new ErrorDatos(`El FTP va de ${FTP_MIN} a ${FTP_MAX} W`)
 }
+
+export const FTP_MIN = 30
+export const FTP_MAX = 600
 
 export function guardarPerfil(db: BaseDatos, perfil: Perfil): BaseDatos {
   const ordenar = (l: number[]) => [...new Set(l)].sort((a, b) => a - b)
@@ -174,6 +179,29 @@ export function quitarMolestia(db: BaseDatos, ejercicioId: string): BaseDatos {
  * Guarda una sesión de fuerza terminada y aprende de ella: progresión de cada ejercicio y descansos
  * ajustados durante la sesión (segundos de más o de menos tras cada ejercicio).
  */
+/** Semana de descarga (v0.7.0): la de ese día, de lunes a domingo */
+export function empezarDescarga(db: BaseDatos, fecha: string): BaseDatos {
+  if (!FECHA.test(fecha)) throw new ErrorDatos('Fecha no válida')
+  if (!db.perfil) throw new ErrorDatos('Falta completar el primer uso')
+  const lunes = lunesDe(fecha)
+  return actualizarPerfil(db, { descargas: [...new Set([...db.perfil.descargas, lunes])].sort() })
+}
+
+export function quitarDescarga(db: BaseDatos, fecha: string): BaseDatos {
+  if (!db.perfil) throw new ErrorDatos('Falta completar el primer uso')
+  const lunes = lunesDe(fecha)
+  return actualizarPerfil(db, { descargas: db.perfil.descargas.filter((l) => l !== lunes) })
+}
+
+/**
+ * FTP de la bici (v0.7.0), de la prueba de 20 minutos o escrito a mano. Con `ritmo`, también el ritmo cómodo de
+ * las sesiones guiadas, redondeado a 5 W
+ */
+export function guardarFtp(db: BaseDatos, ftp: number | null, ritmo: number | null = null): BaseDatos {
+  const valor = ftp === null ? null : Math.round(ftp)
+  return actualizarPerfil(db, { ftp: valor, ...(ritmo !== null ? { vatios_comodos: Math.round(ritmo / 5) * 5 } : {}) })
+}
+
 export function terminarSesion(db: BaseDatos, s: Sesion, descansos: Record<string, number> = {}): BaseDatos {
   // Ya guardada (doble toque o reintento tras un fallo al escribir): solo se sustituye, sin volver a sumar
   // la progresión ni los descansos (v0.5.1)
@@ -206,8 +234,19 @@ export function apuntarPeso(db: BaseDatos, p: Omit<Pesada, 'id'> & { id?: string
   if (!FECHA.test(p.fecha)) throw new ErrorDatos('Fecha no válida')
   if (!(p.kg >= PESO_MIN && p.kg <= PESO_MAX)) throw new ErrorDatos(`El peso va de ${PESO_MIN} a ${PESO_MAX} kg`)
   if (p.cintura !== null && !(p.cintura >= 40 && p.cintura <= 250)) throw new ErrorDatos('La cintura va de 40 a 250 cm')
+  // Cadera y pecho (esquema 4): opcionales
+  if (p.cadera != null && !(p.cadera >= 50 && p.cadera <= 250)) throw new ErrorDatos('La cadera va de 50 a 250 cm')
+  if (p.pecho != null && !(p.pecho >= 50 && p.pecho <= 250)) throw new ErrorDatos('El pecho va de 50 a 250 cm')
   const resto = db.pesadas.filter((x) => x.fecha !== p.fecha && x.id !== p.id)
-  const nueva: Pesada = { id: p.id ?? nuevoId(), fecha: p.fecha, kg: Math.round(p.kg * 10) / 10, cintura: p.cintura, ...(p.prueba ? { prueba: true } : {}) }
+  const nueva: Pesada = {
+    id: p.id ?? nuevoId(),
+    fecha: p.fecha,
+    kg: Math.round(p.kg * 10) / 10,
+    cintura: p.cintura,
+    ...(p.cadera != null ? { cadera: p.cadera } : {}),
+    ...(p.pecho != null ? { pecho: p.pecho } : {}),
+    ...(p.prueba ? { prueba: true } : {}),
+  }
   return { ...db, pesadas: [...resto, nueva].sort((a, b) => a.fecha.localeCompare(b.fecha)) }
 }
 

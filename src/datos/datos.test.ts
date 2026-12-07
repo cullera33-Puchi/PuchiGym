@@ -142,11 +142,20 @@ describe('archivo', () => {
   })
 
   it('un archivo del esquema 1 se lee con pesa y sin nada aprendido', () => {
-    const { material: _ma, mancuerna: _mn, kg_mancuerna: _k, mezclar_mancuerna: _mz, minutos_semana: _min, descansos: _d, molestias: _m, progresion: _p, ...v1 } = perfilPrueba({ variantes: { flexiones: 2 } })
+    const { material: _ma, mancuerna: _mn, kg_mancuerna: _k, mezclar_mancuerna: _mz, minutos_semana: _min, descargas: _dc, ftp: _f, descansos: _d, molestias: _m, progresion: _p, ...v1 } = perfilPrueba({ variantes: { flexiones: 2 } })
     const d = migrar({ esquema: 1, perfil: v1 as never, sesiones: [], pesadas: [], cambios_plan: [] })
-    expect(d.esquema).toBe(3)
-    expect(d.perfil).toMatchObject({ material: 'pesa', mancuerna: [], kg_mancuerna: {}, mezclar_mancuerna: false, minutos_semana: 150, descansos: {}, molestias: [], progresion: {}, variantes: { flexiones: 2 }, programa_id: 'primeras-4-semanas' })
+    expect(d.esquema).toBe(4)
+    expect(d.perfil).toMatchObject({ material: 'pesa', mancuerna: [], kg_mancuerna: {}, mezclar_mancuerna: false, minutos_semana: 150, descargas: [], ftp: null, descansos: {}, molestias: [], progresion: {}, variantes: { flexiones: 2 }, programa_id: 'primeras-4-semanas' })
     expect(d.perfil).not.toHaveProperty('con_pesa')
+  })
+
+  it('un archivo del esquema 3 se lee sin descargas ni FTP, y una pesada antigua sin cadera ni pecho', () => {
+    const { descargas: _dc, ftp: _f, ...v3 } = perfilPrueba()
+    const pesada = { id: 'p', fecha: '2026-12-01', kg: 85, cintura: 92 }
+    const d = migrar({ esquema: 3, perfil: v3 as never, sesiones: [], pesadas: [pesada], cambios_plan: [] })
+    expect(d.perfil).toMatchObject({ descargas: [], ftp: null })
+    expect(d.pesadas).toEqual([pesada])
+    expect(migrar({ perfil: perfilPrueba({ descargas: ['2026-12-07', 7 as never, '2026-11-02'], ftp: -3 }) }).perfil).toMatchObject({ descargas: ['2026-11-02', '2026-12-07'], ftp: null })
   })
 
   it('un archivo del esquema 2 sin pesa pasa a material «cuerpo» y conserva su programa', () => {

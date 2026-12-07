@@ -6,7 +6,7 @@ import { ProveedorInterfaz } from './componentes/Interfaz'
 import { ProveedorDatos, useDatos } from './datos/ProveedorDatos'
 import { ApartadoAjustes, Ajustes } from './paginas/Ajustes'
 import { BiciApuntar, BiciGuiadaPagina } from './paginas/Bici'
-import { EjercicioDetalle, Ejercicios, Entrenar, ProgramaDetalle, Programas } from './paginas/Entrenar'
+import { EjercicioDetalle, Ejercicios, Entrenar, Habilidades, ProgramaDetalle, Programas } from './paginas/Entrenar'
 import { Entreno } from './paginas/Entreno'
 import { Hoy } from './paginas/Hoy'
 import { Peso } from './paginas/Peso'
@@ -28,6 +28,7 @@ function Rutas() {
         <Route path="entrenar/programa/:id" element={<ProgramaDetalle />} />
         <Route path="entrenar/ejercicios" element={<Ejercicios />} />
         <Route path="entrenar/ejercicio/:id" element={<EjercicioDetalle />} />
+        <Route path="entrenar/habilidades" element={<Habilidades />} />
         <Route path="bici-apuntar" element={<BiciApuntar />} />
         <Route path="peso" element={<Peso />} />
         <Route path="progreso" element={<Progreso />} />

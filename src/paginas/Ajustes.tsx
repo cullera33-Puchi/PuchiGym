@@ -8,14 +8,16 @@ import { HojaMancuerna, OPCIONES_MATERIAL, textoMancuerna, useCambiarMaterial } 
 import { abrirMusica } from '../componentes/Musica'
 import { describirEnlace, listaPara, normalizarEnlace, NOMBRE_TIPO_MUSICA, TIPOS_MUSICA, type TipoMusica } from '../lib/musica'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { useFotos } from '../componentes/Fotos'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, borrarDatosPrueba, empezarDeCero, guardarMancuerna, guardarMusica, hayDatosPrueba } from '../datos/operaciones'
+import { actualizarPerfil, borrarDatosPrueba, empezarDeCero, empezarDescarga, guardarMancuerna, guardarMusica, hayDatosPrueba, quitarDescarga } from '../datos/operaciones'
+import { enDescarga } from '../lib/descarga'
 import { resumenArchivo } from '../datos/archivo'
 import { compartirTexto, copiarTexto } from '../lib/compartir'
 import { diaLocal, exportarArchivo, hacerCopia, leerArchivoDeUsuario, leerCopia, listarCopias, restaurar, suscribirCopias, ultimaExportacion, type MetaCopia } from '../lib/copias'
 import { crearDatosPrueba } from '../lib/datosPrueba'
-import { diaLargo, hora, INICIALES } from '../lib/fechas'
+import { diaLargo, hora, hoyIso, INICIALES } from '../lib/fechas'
 import { plural } from '../lib/formato'
 import { NOMBRE_NIVEL } from '../lib/ejercicios'
 import { diasDobles, nombreFuerza, progresoPrograma, sesionesQueCaben } from '../lib/plan'
@@ -220,6 +222,11 @@ function Dias({ valor, onCambio, otros, etiqueta }: { valor: DiaSemana[]; onCamb
 }
 
 function Semana({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
+  const { avisar } = useInterfaz()
+  const cambiarDescarga = async (v: boolean) => {
+    const error = await intentar((d) => (v ? empezarDescarga(d, hoyIso()) : quitarDescarga(d, hoyIso())), v ? 'Semana de descarga empezada' : 'Semana de descarga quitada')
+    if (error) avisar(error)
+  }
   const total = perfil.sesiones_pesas + perfil.sesiones_bici
   const dobles = diasDobles(perfil)
   const caben = sesionesQueCaben(perfil)
@@ -243,6 +250,12 @@ function Semana({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
         <Contador valor={perfil.sesiones_bici} onCambio={(v) => void cambiar({ sesiones_bici: v }, 'Sesiones de bici')} min={0} max={Math.min(7, caben - perfil.sesiones_pesas)} etiqueta="sesiones de bici por semana" />
       </div>
       <Dias etiqueta="Días de bici" valor={perfil.dias_bici} otros={perfil.dias_pesas} onCambio={(d) => void cambiar({ dias_bici: d }, 'Días de bici')} />
+      <FilaInterruptor
+        texto="Semana de descarga"
+        nota="Esta semana, menos series y el mismo peso. La app la propone cada 4 a 6 semanas"
+        activo={enDescarga(perfil, hoyIso())}
+        onCambio={(v) => void cambiarDescarga(v)}
+      />
       <div className="px-4 pt-3 pb-3">
         <p className="mb-2 text-[15px]">Minutos de actividad a la semana</p>
         <Contador valor={perfil.minutos_semana} onCambio={(v) => void cambiar({ minutos_semana: v }, 'Minutos a la semana')} min={30} max={600} paso={10} etiqueta="minutos a la semana" unidad="min" />
@@ -408,10 +421,12 @@ function Datos() {
   const copias = useCopias()
   const entrada = useRef<HTMLInputElement>(null)
   const exportada = ultimaExportacion()
+  const fotos = useFotos()
+  const [conFotos, setConFotos] = useState(false)
 
   const exportar = async () => {
     try {
-      const r = await exportarArchivo()
+      const r = await exportarArchivo(undefined, conFotos)
       if (r === 'descargado') avisar('Archivo descargado')
     } catch (e) {
       registrar('error', `Exportación fallida: ${(e as Error).message}`)
@@ -426,7 +441,7 @@ function Datos() {
       const r = resumenArchivo(archivo)
       const ok = await confirmar({
         titulo: 'Importar archivo',
-        texto: `Sustituye todo lo de este iPhone por ${plural(r.sesiones, 'sesión', 'sesiones')} y ${plural(r.pesadas, 'pesada', 'pesadas')} del archivo. Antes se guarda una copia de lo actual.`,
+        texto: `Sustituye todo lo de este iPhone por ${plural(r.sesiones, 'sesión', 'sesiones')} y ${plural(r.pesadas, 'pesada', 'pesadas')} del archivo. Antes se guarda una copia de lo actual.${archivo.fotos ? ` Trae ${plural(archivo.fotos.length, 'foto', 'fotos')}, que sustituyen las de este iPhone (las fotos no van en la copia).` : ''}`,
         aceptar: 'Importar',
         peligro: true,
       })
@@ -465,7 +480,12 @@ function Datos() {
         titulo="Tus datos"
         pie={`Todo se guarda solo en este iPhone. Exporta el archivo de vez en cuando a Archivos o iCloud Drive: es tu copia fuera del móvil y sirve para pasar los datos a otro iPhone.${exportada ? ` Última exportación: ${diaLargo(diaLocal(exportada))}.` : ''}`}
       >
-        <Fila texto="Exportar archivo" detalle={`${plural(db.sesiones.length, 'sesión', 'sesiones')} y ${plural(db.pesadas.length, 'pesada', 'pesadas')}`} onClick={() => void exportar()} />
+        <Fila
+          texto="Exportar archivo"
+          detalle={`${plural(db.sesiones.length, 'sesión', 'sesiones')} y ${plural(db.pesadas.length, 'pesada', 'pesadas')}${conFotos && fotos?.length ? `, con ${plural(fotos.length, 'foto', 'fotos')}` : ''}`}
+          onClick={() => void exportar()}
+        />
+        {!!fotos?.length && <FilaInterruptor texto="Incluir las fotos" nota={`${plural(fotos.length, 'foto de progreso', 'fotos de progreso')}. El archivo pesa más; sin ellas, las fotos se quedan solo en este iPhone.`} activo={conFotos} onCambio={setConFotos} />}
         <Fila texto="Importar archivo" detalle="Sustituye todo lo de este iPhone" onClick={() => entrada.current?.click()} />
         <input ref={entrada} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void importar(e.target.files?.[0])} />
       </Grupo>
@@ -505,7 +525,7 @@ function Pruebas() {
     avisar('Datos de prueba borrados', { texto: 'Deshacer', fn: () => void deshacer() })
   }
   const deCero = async () => {
-    const ok = await confirmar({ titulo: 'Empezar de cero', texto: 'Borra todas las sesiones, pesadas y cambios del plan. Se conservan tu perfil y tus ajustes. Antes se guarda una copia.', aceptar: 'Borrar todo', peligro: true })
+    const ok = await confirmar({ titulo: 'Empezar de cero', texto: 'Borra todas las sesiones, pesadas y cambios del plan. Se conservan tu perfil, tus ajustes y las fotos. Antes se guarda una copia.', aceptar: 'Borrar todo', peligro: true })
     if (!ok) return
     await hacerCopia('antes de borrar')
     const { error, deshacer } = await intentarDeshacible(empezarDeCero, 'Empezar de cero')

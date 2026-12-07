@@ -1,4 +1,4 @@
-import { Bike, Check, CloudUpload, Moon, Play, Scale, Settings, Timer, TrendingUp } from 'lucide-react'
+import { BatteryLow, Bike, Check, CloudUpload, Moon, Play, Scale, Settings, Timer, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Barra, Dato, Encabezado } from '../componentes/comunes'
@@ -8,10 +8,11 @@ import { nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { Hoja, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { fijarDiaPlan, hayDatosPrueba, terminarSesion } from '../datos/operaciones'
+import { empezarDescarga, fijarDiaPlan, hayDatosPrueba, quitarDescarga, terminarSesion } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
 import { siguienteBici, duracionBici, vatiosMediosObjetivo } from '../lib/bici'
 import { avisoExportarPospuesto, exportarArchivo, posponerAvisoExportar, suscribirCopias, tocaAvisoExportar, ultimaExportacion } from '../lib/copias'
+import { aplazarDescarga, descargaAplazada, enDescarga, estadoDescarga } from '../lib/descarga'
 import { ejercicio } from '../lib/ejercicios'
 import { borrarBorrador, leerBorrador, sesionDeBorrador, seriesDe } from '../lib/enCurso'
 import { fechaLarga, INICIALES, NOMBRES_DIA, sumarDias } from '../lib/fechas'
@@ -72,6 +73,7 @@ export function Hoy() {
       <AvisoEnCurso />
       <AvisoExportar db={db} hoy={hoy} />
       <AvisoSubida db={db} perfil={perfil} />
+      <AvisoDescarga db={db} perfil={perfil} hoy={hoy} />
 
       {/* Lo que toca hoy */}
       <section className="tarjeta mb-4 space-y-4">
@@ -535,6 +537,57 @@ function AvisoSubida({ db, perfil }: { db: BaseDatos; perfil: Perfil }) {
           onClick={() => {
             descartarSubida(prueba.id)
             setDescartada(prueba.id)
+          }}
+        >
+          Ahora no
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * Semana de descarga (v0.7.0): la propone cada 4 a 6 semanas seguidas de fuerza, o antes con sesiones duras; durante
+ * la semana, lo recuerda con la opción de quitarla
+ */
+function AvisoDescarga({ db, perfil, hoy }: { db: BaseDatos; perfil: Perfil; hoy: string }) {
+  const { avisar } = useInterfaz()
+  const [aplazada, setAplazada] = useState(() => descargaAplazada(hoy))
+  const estado = useMemo(() => estadoDescarga(db, hoy), [db, hoy])
+  const cambiar = async (op: (d: BaseDatos) => BaseDatos, texto: string) => {
+    const { error, deshacer } = await intentarDeshacible(op, texto)
+    if (error) return avisar(error)
+    registrar('info', texto)
+    avisar(texto, { texto: 'Deshacer', fn: () => void deshacer() })
+  }
+  if (enDescarga(perfil, hoy)) {
+    return (
+      <section className="tarjeta mb-4 space-y-2">
+        <p className="flex items-center gap-2 text-[15px] font-semibold">
+          <BatteryLow className="size-5 shrink-0 text-marca-600 dark:text-marca-500" /> Semana de descarga
+        </p>
+        <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Hasta el domingo, las sesiones de fuerza llevan menos series y el mismo peso. La bici no cambia.</p>
+        <button className="boton-texto min-h-11" onClick={() => void cambiar((d) => quitarDescarga(d, hoy), 'Semana de descarga quitada')}>
+          Quitar la descarga
+        </button>
+      </section>
+    )
+  }
+  if (!estado.toca || aplazada) return null
+  return (
+    <section className="tarjeta mb-4 space-y-3">
+      <Etiqueta icono={<BatteryLow className="size-4" />}>Descarga</Etiqueta>
+      <h2 className="text-[22px] font-bold">Toca una semana más suave</h2>
+      <p className="text-[15px] text-zinc-600 dark:text-zinc-400">{estado.motivo} Una semana con menos series y el mismo peso ayuda a recuperar y a seguir progresando. Las sesiones cuentan para el programa.</p>
+      <div className="flex gap-2">
+        <button className="boton-primario h-11 flex-1 rounded-xl text-[15px] font-semibold" onClick={() => void cambiar((d) => empezarDescarga(d, hoy), 'Semana de descarga empezada')}>
+          Empezar esta semana
+        </button>
+        <button
+          className="boton-secundario h-11 flex-1 rounded-xl text-[15px]"
+          onClick={() => {
+            aplazarDescarga(hoy)
+            setAplazada(true)
           }}
         >
           Ahora no

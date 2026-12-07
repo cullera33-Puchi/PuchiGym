@@ -5,10 +5,10 @@
  */
 import { biciGuiada } from './bici'
 import { ejercicio, existeEjercicio, nombreConVariante, NOMBRE_NIVEL } from './ejercicios'
-import { lunesDe, MESES, sumarDias, ultimoDeMes } from './fechas'
-import { formatearDecimal, formatearKg, formatearNumero, formatearPesa } from './formato'
+import { fechaCorta, lunesDe, MESES, sumarDias, ultimoDeMes } from './fechas'
+import { formatearCm, formatearDecimal, formatearKg, formatearNumero, formatearPesa } from './formato'
 import { evaluarMarcas, textoHecho, ultimaPrueba } from './nivel'
-import { mediaMovil, tendencia } from './peso'
+import { evolucionMedidas, mediaMovil, tendencia } from './peso'
 import { textoMancuerna } from './pesas'
 import { materialDe, nombreFuerza } from './plan'
 import { esPrueba, programa } from './programas'
@@ -185,7 +185,7 @@ export function textoAnalisis(db: BaseDatos, hoy: string, conPeso: boolean): str
     cuerpo: p.mezclar_mancuerna && p.mancuerna.length ? `calistenia sin barra, con un bloque de mancuerna regulable (${textoMancuerna(p.mancuerna)}) en cada sesión` : 'calistenia sin barra, sin pesa',
   }[materialDe(p)]
   lineas.push(`Entreno en casa sin saltos ni impacto: ${material}, y bici estática.`)
-  lineas.push(`Nivel: ${NOMBRE_NIVEL[p.nivel].toLowerCase()}. Programa: ${programa(p.programa_id)?.nombre ?? p.programa_id}. Objetivo semanal: ${p.sesiones_pesas} de ${nf} y ${p.sesiones_bici} de bici. Ritmo cómodo en la bici: ${p.vatios_comodos} W.`)
+  lineas.push(`Nivel: ${NOMBRE_NIVEL[p.nivel].toLowerCase()}. Programa: ${programa(p.programa_id)?.nombre ?? p.programa_id}. Objetivo semanal: ${p.sesiones_pesas} de ${nf} y ${p.sesiones_bici} de bici. Ritmo cómodo en la bici: ${p.vatios_comodos} W${p.ftp ? `; FTP de ${p.ftp} W` : ''}.`)
   if (conPeso && p.objetivo_kg) lineas.push(`Peso objetivo: ${formatearKg(p.objetivo_kg)}.`)
   lineas.push('', `Últimas ${SEMANAS_ANALISIS} semanas, de la más antigua a la más reciente:`)
   for (let l = desde; l <= hoy; l = sumarDias(l, 7)) {
@@ -212,6 +212,16 @@ export function textoAnalisis(db: BaseDatos, hoy: string, conPeso: boolean): str
     const n = (v: string) => esfuerzos.filter((s) => s.esfuerzo === v).length
     lineas.push(`Cómo fueron las sesiones de ${nf}: ${n('facil')} fáciles, ${n('bien')} bien y ${n('duro')} duras.`)
   }
+  // Chequeo antes de empezar y descarga (v0.7.0)
+  const conChequeo = sesiones.filter((s) => s.chequeo)
+  if (conChequeo.length) {
+    const flojas = conChequeo.filter((s) => s.chequeo!.sueno === 'mal' || s.chequeo!.energia === 'baja').length
+    const molestias = conChequeo.filter((s) => s.chequeo!.molestias).length
+    const suaves = sesiones.filter((s) => s.suave).length
+    lineas.push(`Antes de empezar: ${flojas} de ${conChequeo.length} sesiones llegando con mal sueño o poca energía, ${molestias} con molestias y ${suaves} hechas en suave.`)
+  }
+  const descargas = p.descargas.filter((l) => l >= desde && l <= hoy)
+  if (descargas.length) lineas.push(`Semanas de descarga (menos series, mismo peso): ${descargas.map((l) => `la del ${fechaCorta(l)}`).join(', ')}.`)
   const pruebas = comparativaPruebas(db.sesiones)
   if (pruebas.length) lineas.push(`Pruebas de nivel, primera y última: ${pruebas.map((x) => `${ejercicio(x.ejercicio).nombre.toLowerCase()} ${textoValor(x.primera, x.segundos)} a ${textoValor(x.ultima, x.segundos)}`).join('; ')}.`)
   const ultima = ultimaPrueba(db.sesiones, materialDe(p))
@@ -224,6 +234,8 @@ export function textoAnalisis(db: BaseDatos, hoy: string, conPeso: boolean): str
   if (conPeso) {
     const t = tendencia(db.pesadas, hoy)
     if (t) lineas.push('', `Peso: tendencia de ${formatearDecimal(Math.round(t.kgSemana * 100) / 100)} kg por semana en las últimas 4 semanas (${formatearKg(t.actual)} ahora).`)
+    const medidas = evolucionMedidas(db.pesadas).filter((m) => m.veces > 1)
+    if (medidas.length) lineas.push(`Medidas, primera y última: ${medidas.map((m) => `${m.nombre.toLowerCase()} de ${formatearCm(m.primera.cm)} a ${formatearCm(m.ultima.cm)}`).join('; ')}.`)
   }
   lineas.push(
     '',

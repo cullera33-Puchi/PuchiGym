@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.7.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Antes de cada sesión, «¿Cómo llegas hoy?»: si has dormido mal o vas sin energía, la app te propone hacerla más suave o movilidad.",
+      "Semana de descarga: cada 4 a 6 semanas, o antes si las sesiones se hacen duras, una semana con menos series para recuperar.",
+      "Prueba FTP opcional en la bici: con 20 minutos al máximo, la app calcula tu FTP y tus zonas de potencia.",
+      "Habilidades sin barra en Entrenar: seis ramas de calistenia paso a paso, de flexiones en la pared a flexiones con pausa.",
+      "Medidas de cintura, cadera y pecho y fotos de progreso, que se guardan solo en tu iPhone."
+    ]
+  },
+  {
     "version": "0.6.0",
     "fecha": "2026-12-07",
     "cambios": [

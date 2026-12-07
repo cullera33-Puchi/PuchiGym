@@ -2,6 +2,7 @@
 
 const entero = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' })
 const unDecimal = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: 'always' })
+const hastaUno = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' })
 const hastaDos = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })
 
 /** Kilos de una pesa o mancuerna, sin unidad y con los decimales que tengan: 16 → «16», 12.5 → «12,5» (v0.6.0) */
@@ -17,6 +18,11 @@ export function formatearNumero(n: number): string {
 /** 0.74 → «0,7» */
 export function formatearDecimal(n: number): string {
   return unDecimal.format(n)
+}
+
+/** Centímetros de una medida, con un decimal solo si lo tiene: 84 → «84 cm», 84.5 → «84,5 cm» (v0.7.0) */
+export function formatearCm(cm: number): string {
+  return `${hastaUno.format(cm)} cm`
 }
 
 /** 82.35 → «82,4 kg» */

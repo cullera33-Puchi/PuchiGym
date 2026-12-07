@@ -5,7 +5,7 @@
 
 import type { Musica } from './musica'
 
-export const VERSION_ESQUEMA = 3
+export const VERSION_ESQUEMA = 4
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
 
@@ -47,6 +47,10 @@ export interface Perfil {
   minutos_semana: number
   /** Lista de Spotify de cada tipo de sesión, como enlace (esquema 3). Sin la suya, se usa la primera que haya */
   musica: Musica
+  /** Semanas de descarga (esquema 4): el lunes de cada una, de la más antigua a la más reciente */
+  descargas: string[]
+  /** Potencia umbral en la bici (FTP, esquema 4), de la prueba de 20 minutos; null si no se ha hecho */
+  ftp: number | null
   /** Sesiones por semana */
   sesiones_pesas: number
   sesiones_bici: number
@@ -107,6 +111,13 @@ export interface DatosBici {
 
 export type Esfuerzo = 'facil' | 'bien' | 'duro'
 
+/** Cómo se llega a una sesión de fuerza (esquema 4): se pregunta antes de empezar */
+export interface Chequeo {
+  sueno: 'bien' | 'regular' | 'mal'
+  energia: 'alta' | 'normal' | 'baja'
+  molestias: boolean
+}
+
 export interface Sesion {
   id: string
   /** Día local (AAAA-MM-DD) */
@@ -127,6 +138,12 @@ export interface Sesion {
   incompleta: boolean
   /** Versión corta de la sesión (unos 15 minutos) */
   corta?: boolean
+  /** Cómo se llegaba (esquema 4) */
+  chequeo?: Chequeo
+  /** Hecha más suave por el chequeo: variantes un paso más fáciles y sin la progresión (esquema 4). No cuenta para subir */
+  suave?: boolean
+  /** Hecha en una semana de descarga: menos series (esquema 4). No cuenta para subir */
+  descarga?: boolean
   /** Datos de prueba (se borran de una vez) */
   prueba?: boolean
 }
@@ -136,6 +153,9 @@ export interface Pesada {
   fecha: string
   kg: number
   cintura: number | null
+  /** Cadera y pecho en cm (esquema 4), opcionales como la cintura */
+  cadera?: number | null
+  pecho?: number | null
   prueba?: boolean
 }
 

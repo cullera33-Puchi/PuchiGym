@@ -12,6 +12,8 @@ export function perfilPrueba(cambios: Partial<Perfil> = {}): Perfil {
     mezclar_mancuerna: false,
     minutos_semana: 150,
     musica: { fuerza: null, bici: null, movilidad: null },
+    descargas: [],
+    ftp: null,
     sesiones_pesas: 3,
     sesiones_bici: 2,
     dias_pesas: [0, 2, 4],
