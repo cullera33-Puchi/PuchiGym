@@ -8,7 +8,7 @@ import { kcalBici, kcalPesas } from './calorias'
 import { lunesDe, sumarDias } from './fechas'
 import { materialDe } from './plan'
 import { crearPasos, segundosPaso, tipoTiempo } from './pasos'
-import { PRUEBAS, programa, programaDeNivel, type Plantilla } from './programas'
+import { PRUEBAS, programa, programaDeNivel, sesionPara, type Plantilla } from './programas'
 import type { BaseDatos, Pesada, Perfil, SerieHecha, Sesion, TiemposSesion } from './tipos'
 
 /** Generador pseudoaleatorio con semilla: los datos de prueba salen siempre iguales */
@@ -22,7 +22,7 @@ function aleatorio(semilla: number) {
 
 function sesionPesas(p: Plantilla, perfil: Perfil, fecha: string, programaId: string | null, peso: number, azar: () => number): Sesion {
   // Con la fecha de la sesión: una molestia ya pasada no cambia los ejercicios (sin fecha, todas seguían activas)
-  const pasos = crearPasos(p, perfil, fecha)
+  const pasos = crearPasos(sesionPara(p, perfil), perfil, fecha)
   const tiempos: TiemposSesion = { fuerza: 0, circuito: 0, suave: 0 }
   const series: SerieHecha[] = []
   for (const paso of pasos) {

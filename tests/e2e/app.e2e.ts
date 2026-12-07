@@ -13,13 +13,14 @@ const errores = (p: Page) => {
 // Un lunes por la mañana: con los días por defecto, hoy toca pesa
 const LUNES = new Date('2026-12-07T10:00:00')
 
-async function primerUso(p: Page, sinPesa = false) {
+async function primerUso(p: Page, material: 'pesa' | 'cuerpo' | 'mancuerna' = 'pesa') {
   await p.clock.install({ time: LUNES })
   await p.goto('/')
   await expect(p.getByRole('heading', { name: 'Entrena en casa con PuchiGym' })).toBeVisible()
   await p.getByRole('button', { name: 'Empezar', exact: true }).tap()
   await expect(p.getByRole('heading', { name: 'Tu nivel y tu material' })).toBeVisible()
-  await p.getByRole('button', { name: sinPesa ? 'Aún no tengo pesa' : '16 kg' }).tap()
+  if (material === 'pesa') await p.getByRole('button', { name: '16 kg' }).tap()
+  else await p.getByRole('radio', { name: material === 'cuerpo' ? 'Sin pesa' : 'Mancuerna' }).tap()
   await p.getByRole('button', { name: 'Seguir' }).tap()
   await expect(p.getByRole('heading', { name: 'Tu semana' })).toBeVisible()
   await p.getByRole('button', { name: 'Seguir' }).tap()
@@ -82,6 +83,9 @@ test('entreno guiado: empezar, apuntar, terminar y guardar', async ({ page }) =>
   await page.getByRole('button', { name: 'Bien', exact: true }).tap()
   await page.getByRole('button', { name: 'Guardar', exact: true }).tap()
   await expect(page.getByRole('heading', { name: 'Guardada' })).toBeVisible()
+  // La primera sesión es un logro
+  await expect(page.getByText('Logro conseguido')).toBeVisible()
+  await expect(page.getByText('Primera sesión', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Listo' }).tap()
   await expect(page.getByLabel('lunes: hecho, pesa')).toBeVisible()
   expect(e).toEqual([])
@@ -168,7 +172,7 @@ test('bici apuntada, peso, progreso y ajustes con datos de prueba', async ({ pag
 
 test('sin pesa: calistenia, sesión corta, «me molesta», resumen del mes, Claude y paso a la pesa', async ({ page }) => {
   const e = errores(page)
-  await primerUso(page, true)
+  await primerUso(page, 'cuerpo')
   await expect(page.getByLabel('lunes: fuerza', { exact: true })).toBeVisible()
   await expect(page.getByText(/Primera sesión: prueba/)).toBeVisible()
   // La prueba de nivel sin pesa
@@ -203,14 +207,14 @@ test('sin pesa: calistenia, sesión corta, «me molesta», resumen del mes, Clau
   await expect(page.getByRole('button', { name: 'Compartir imagen' })).toBeEnabled()
   await page.getByRole('button', { name: /^Analizar con Claude/ }).tap()
   const hoja = page.getByRole('dialog')
-  await expect(hoja.getByText(/calistenia, sin pesa/)).toBeVisible()
+  await expect(hoja.getByText(/calistenia sin barra, sin pesa/)).toBeVisible()
   await expect(hoja.getByRole('button', { name: 'Abrir Claude' })).toBeVisible()
   await page.waitForTimeout(500)
   await hoja.getByRole('button', { name: 'Listo' }).tap()
   // Ya tengo la pesa: se cambia en Entrenar
   await page.getByRole('link', { name: 'Entrenar' }).tap()
   await expect(page.getByRole('radio', { name: 'Sin pesa' })).toBeChecked()
-  await page.getByRole('radio', { name: 'Con pesa rusa' }).tap()
+  await page.getByRole('radio', { name: 'Pesa rusa' }).tap()
   // La de 16 kg viene propuesta
   await expect(page.getByRole('dialog').getByRole('heading', { name: '¿Qué pesa tienes?' })).toBeVisible()
   await page.waitForTimeout(500)
@@ -219,11 +223,48 @@ test('sin pesa: calistenia, sesión corta, «me molesta», resumen del mes, Clau
   await page.waitForTimeout(500)
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cambiar' }).tap()
   await expect(page.getByText('Programa: Primeras 4 semanas')).toBeVisible()
-  await expect(page.getByRole('radio', { name: 'Con pesa rusa' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Pesa rusa' })).toBeChecked()
   // Y en Ajustes se ve como «Nivel y material»
   await page.goto('/ajustes/perfil')
   await expect(page.getByRole('heading', { name: 'Nivel y material' })).toBeVisible()
-  await expect(page.getByRole('switch', { name: /Tengo pesa rusa/ })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Pesa rusa' })).toBeChecked()
+  expect(e).toEqual([])
+})
+
+test('mancuerna, música de Spotify, movilidad en el descanso y logros', async ({ page }) => {
+  const e = errores(page)
+  await primerUso(page, 'mancuerna')
+  await expect(page.getByText(/Primera sesión: prueba/)).toBeVisible()
+  // El peso de un ejercicio se elige en su ficha
+  await page.goto('/entrenar/ejercicio/mancuerna-goblet')
+  await expect(page.getByRole('heading', { name: 'Peso de la mancuerna' })).toBeVisible()
+  await page.getByRole('button', { name: '12,5 kg' }).tap()
+  await expect(page.getByText(/12,5 kg$/)).toBeVisible()
+  // Música: una lista sirve para todo
+  await page.goto('/ajustes/musica')
+  const campo = page.getByLabel('Enlace de Spotify para fuerza')
+  await campo.fill('Escucha esto https://open.spotify.com/intl-es/playlist/37i9dQZF1DX76Wlfdnj7AP?si=abc123')
+  await campo.press('Enter')
+  await expect(campo).toHaveValue('https://open.spotify.com/playlist/37i9dQZF1DX76Wlfdnj7AP')
+  await expect(page.getByText('Ahora usa la de fuerza.')).toHaveCount(2)
+  const bici = page.getByLabel('Enlace de Spotify para bici')
+  await bici.fill('https://www.google.com')
+  await bici.press('Enter')
+  await expect(page.getByText(/Ese enlace no es de Spotify/)).toBeVisible()
+  // Hoy no toca: descanso con movilidad, que ofrece la música
+  await page.getByRole('link', { name: 'Hoy' }).tap()
+  await page.getByRole('button', { name: 'Hoy no puedo' }).tap()
+  await expect(page.getByText('Hoy descansas', { exact: true })).toBeVisible()
+  await expect(page.getByText('Minutos de actividad')).toBeVisible()
+  await page.getByRole('button', { name: 'Movilidad, 10 minutos' }).tap()
+  await expect(page.getByRole('heading', { name: 'Movilidad', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Poner música' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cerrar' }).tap()
+  // Logros: todos por conseguir
+  await page.goto('/progreso/logros')
+  await expect(page.getByRole('heading', { name: 'Logros', exact: true })).toBeVisible()
+  await expect(page.getByText('Primera sesión', { exact: true })).toBeVisible()
+  await expect(page.getByText('Haz tu primera sesión')).toBeVisible()
   expect(e).toEqual([])
 })
 

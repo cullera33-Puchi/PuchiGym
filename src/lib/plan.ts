@@ -61,7 +61,17 @@ export function sesionesQueCaben(p: Pick<Perfil, 'dias_pesas' | 'dias_bici'>): n
   return 7 + diasDobles(p)
 }
 
-export function planSemana(perfil: DatosPlan, sesiones: Sesion[], cambios: CambioPlan[], hoy: string): PlanSemana {
+/** Sesión suelta de movilidad, la que se propone los días de descanso */
+export const PLANTILLA_MOVILIDAD = 'movilidad'
+
+/**
+ * La sesión cuenta en el plan de la semana. La movilidad no (v0.6.0): es para los días de descanso y no ocupa el
+ * hueco de una sesión de fuerza
+ */
+export const cuentaEnPlan = (s: Pick<Sesion, 'tipo' | 'plantilla'>): boolean => !(s.tipo === 'pesas' && s.plantilla === PLANTILLA_MOVILIDAD)
+
+export function planSemana(perfil: DatosPlan, todas: Sesion[], cambios: CambioPlan[], hoy: string): PlanSemana {
+  const sesiones = todas.filter(cuentaEnPlan)
   const lunes = lunesDe(hoy)
   const fechas = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i))
   const domingo = fechas[6]
@@ -181,13 +191,13 @@ export interface Progreso {
   terminado: boolean
 }
 
-/** Material con el que entrena: pesa rusa o solo el cuerpo */
-export const materialDe = (perfil: Pick<Perfil, 'con_pesa'>): Material => (perfil.con_pesa ? 'pesa' : 'cuerpo')
+/** Material con el que entrena: pesa rusa, mancuerna o solo el cuerpo */
+export const materialDe = (perfil: Pick<Perfil, 'material'>): Material => perfil.material
 
-/** Cómo se llama el entreno de fuerza en pantalla: «pesa» con pesa rusa y «fuerza» sin ella */
-export const nombreFuerza = (perfil: Pick<Perfil, 'con_pesa'> | null | undefined): 'pesa' | 'fuerza' => (perfil && !perfil.con_pesa ? 'fuerza' : 'pesa')
+/** Cómo se llama el entreno de fuerza en pantalla: «pesa» con pesa rusa y «fuerza» con mancuerna o sin pesa */
+export const nombreFuerza = (perfil: Pick<Perfil, 'material'> | null | undefined): 'pesa' | 'fuerza' => (perfil && perfil.material !== 'pesa' ? 'fuerza' : 'pesa')
 
-export function progresoPrograma(perfil: Pick<Perfil, 'programa_id' | 'programa_desde' | 'nivel' | 'con_pesa'>, sesiones: Sesion[]): Progreso {
+export function progresoPrograma(perfil: Pick<Perfil, 'programa_id' | 'programa_desde' | 'nivel' | 'material'>, sesiones: Sesion[]): Progreso {
   const p = programa(perfil.programa_id) ?? programaDeNivel(perfil.nivel, materialDe(perfil))
   const hechas = sesiones.filter((s) => s.tipo === 'pesas' && !s.prueba && s.programa_id === p.id && s.inicio >= perfil.programa_desde).length
   const total = p.sesiones.length

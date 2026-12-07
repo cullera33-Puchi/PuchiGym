@@ -2,17 +2,21 @@ import { HeartPulse, Volume2 } from 'lucide-react'
 import { useState } from 'react'
 import { Chip, Contador } from '../componentes/comunes'
 import { IconoPesa } from '../componentes/iconos'
-import { useInterfaz } from '../componentes/Interfaz'
+import { Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { EditorMancuerna, OPCIONES_MATERIAL } from '../componentes/Material'
 import { intentar } from '../datos/ProveedorDatos'
 import { apuntarPeso, guardarPerfil } from '../datos/operaciones'
+import { MINUTOS_SEMANA } from '../datos/archivo'
 import { Figura } from '../figuras/Figura'
 import { ejercicio, NOMBRE_NIVEL } from '../lib/ejercicios'
 import { hoyIso, INICIALES, NOMBRES_DIA } from '../lib/fechas'
 import { leerNumero } from '../lib/formato'
+import { MANCUERNA_POR_DEFECTO, pesosMancuerna } from '../lib/pesas'
+import { MUSICA_VACIA } from '../lib/musica'
 import { registrar } from '../lib/registro'
 import { programaDeNivel } from '../lib/programas'
 import { diasDobles } from '../lib/plan'
-import type { DiaSemana, Nivel, Perfil } from '../lib/tipos'
+import type { DiaSemana, Material, Nivel, Perfil } from '../lib/tipos'
 
 const PESAS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
 const NIVELES: { n: Nivel; texto: string }[] = [
@@ -27,7 +31,8 @@ export function PrimerUso() {
   const [paso, setPaso] = useState(0)
   const [nivel, setNivel] = useState<Nivel>('principiante')
   const [pesas, setPesas] = useState<number[]>([])
-  const [sinPesa, setSinPesa] = useState(false)
+  const [material, setMaterial] = useState<Material>('pesa')
+  const [mancuerna, setMancuerna] = useState<number[]>(() => pesosMancuerna(MANCUERNA_POR_DEFECTO.min, MANCUERNA_POR_DEFECTO.max, MANCUERNA_POR_DEFECTO.paso))
   const [flexiones, setFlexiones] = useState(ejercicio('flexiones').inicial ?? 2)
   const [sesPesas, setSesPesas] = useState(3)
   const [sesBici, setSesBici] = useState(2)
@@ -44,20 +49,25 @@ export function PrimerUso() {
 
   const dobles = sesPesas > 0 && sesBici > 0 ? diasDobles({ dias_pesas: diasPesas, dias_bici: diasBici }) : 0
   const caben = sesPesas + sesBici <= 7 + dobles
-  const puedeSeguir = [true, pesas.length > 0 || sinPesa, sesPesas + sesBici > 0, kg !== null && kg >= 30 && kg <= 300 && (objetivo.trim() === '' || (kgObjetivo !== null && kgObjetivo >= 30 && kgObjetivo <= 300)), true][paso]
+  const puedeSeguir = [true, material === 'pesa' ? pesas.length > 0 : material === 'mancuerna' ? mancuerna.length > 0 : true, sesPesas + sesBici > 0, kg !== null && kg >= 30 && kg <= 300 && (objetivo.trim() === '' || (kgObjetivo !== null && kgObjetivo >= 30 && kgObjetivo <= 300)), true][paso]
 
   const terminar = async () => {
     setGuardando(true)
     const ahora = new Date().toISOString()
     const perfil: Perfil = {
       nivel,
-      con_pesa: !sinPesa,
-      pesas: sinPesa ? [] : pesas,
+      material,
+      pesas: material === 'pesa' ? pesas : [],
+      mancuerna: material === 'mancuerna' ? mancuerna : [],
+      kg_mancuerna: {},
+      mezclar_mancuerna: false,
+      minutos_semana: MINUTOS_SEMANA,
+      musica: { ...MUSICA_VACIA },
       sesiones_pesas: sesPesas,
       sesiones_bici: sesBici,
       dias_pesas: diasPesas,
       dias_bici: diasBici,
-      programa_id: programaDeNivel(nivel, sinPesa ? 'cuerpo' : 'pesa').id,
+      programa_id: programaDeNivel(nivel, material).id,
       programa_desde: ahora,
       vatios_comodos: vatios,
       objetivo_kg: kgObjetivo,
@@ -73,7 +83,7 @@ export function PrimerUso() {
     const error = await intentar((db) => apuntarPeso(guardarPerfil(db, perfil), { fecha: hoyIso(), kg: kg ?? 0, cintura: null }))
     setGuardando(false)
     if (error) return avisar(error)
-    registrar('info', 'Primer uso completado', { nivel, pesas: sinPesa ? 0 : pesas.length, sesPesas, sesBici })
+    registrar('info', 'Primer uso completado', { nivel, material, pesas: material === 'pesa' ? pesas.length : 0, sesPesas, sesBici })
   }
 
   return (
@@ -91,7 +101,7 @@ export function PrimerUso() {
             </div>
             <h1 className="text-[34px] leading-tight font-bold tracking-tight">Entrena en casa con PuchiGym</h1>
             <ul className="space-y-3 text-[17px] text-zinc-700 dark:text-zinc-300">
-              <li>Rutinas con tu pesa rusa y ejercicios sin pesa, sin saltos ni ruido.</li>
+              <li>Rutinas con pesa rusa, mancuerna o solo con tu peso, sin saltos ni ruido.</li>
               <li>Sesiones de bici estática por vatios.</li>
               <li>Tu semana, las calorías y la evolución del peso.</li>
             </ul>
@@ -121,32 +131,28 @@ export function PrimerUso() {
                 </button>
               ))}
             </div>
-            <div>
-              <p className="mb-2 text-[17px] font-semibold">¿Qué pesas rusas tienes?</p>
-              <div className="flex flex-wrap gap-2">
-                <Chip
-                  activo={sinPesa}
-                  onClick={() => {
-                    setSinPesa((v) => !v)
-                    setPesas([])
-                  }}
-                >
-                  Aún no tengo pesa
-                </Chip>
-                {PESAS.map((k) => (
-                  <Chip
-                    key={k}
-                    activo={pesas.includes(k)}
-                    onClick={() => {
-                      setSinPesa(false)
-                      setPesas((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k].sort((a, b) => a - b)))
-                    }}
-                  >
-                    {k} kg
-                  </Chip>
-                ))}
-              </div>
-              {sinPesa && <p className="mt-2 text-[13px] text-zinc-500">Empiezas con calistenia: ejercicios con tu peso, sin saltos. Cuando tengas la pesa, la añades en Ajustes o en Entrenar.</p>}
+            <div className="space-y-3">
+              <p className="text-[17px] font-semibold">¿Con qué vas a entrenar la fuerza?</p>
+              <Segmentado<Material> etiqueta="Material" valor={material} onCambio={setMaterial} opciones={OPCIONES_MATERIAL} />
+              {material === 'pesa' && (
+                <>
+                  <p className="text-[15px] text-zinc-500">¿Qué pesas rusas tienes?</p>
+                  <div className="flex flex-wrap gap-2">
+                    {PESAS.map((k) => (
+                      <Chip key={k} activo={pesas.includes(k)} onClick={() => setPesas((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k].sort((a, b) => a - b)))}>
+                        {k} kg
+                      </Chip>
+                    ))}
+                  </div>
+                </>
+              )}
+              {material === 'mancuerna' && (
+                <>
+                  <p className="text-[15px] text-zinc-500">Mancuerna regulable: lo más ligero y lo más pesado que puedes montar y de cuánto en cuánto cambia. Cuando tengas la pesa rusa, la cambias en Ajustes o en Entrenar.</p>
+                  <EditorMancuerna pesos={mancuerna} onCambio={setMancuerna} />
+                </>
+              )}
+              {material === 'cuerpo' && <p className="text-[13px] text-zinc-500">Empiezas con calistenia: ejercicios con tu peso, sin saltos. Cuando tengas la pesa, la añades en Ajustes o en Entrenar.</p>}
             </div>
             <div>
               <p className="mb-1 text-[17px] font-semibold">¿Qué flexiones te salen bien, al menos 6 seguidas?</p>
@@ -169,16 +175,16 @@ export function PrimerUso() {
           <div className="space-y-6">
             <h1 className="text-[28px] leading-tight font-bold tracking-tight">Tu semana</h1>
             <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Elige cuántas sesiones quieres y qué días te vienen mejor. Si un día no puedes, la app recoloca el resto de la semana.</p>
-            <BloqueSemana titulo={sinPesa ? 'Fuerza sin pesa' : 'Pesa y ejercicios sin pesa'} nota="De 20 a 25 minutos" valor={sesPesas} onValor={setSesPesas} max={5} dias={diasPesas} onDia={(d) => setDiasPesas((l) => alternarDia(l, d))} />
+            <BloqueSemana titulo={{ pesa: 'Pesa y ejercicios sin pesa', mancuerna: 'Mancuerna y ejercicios sin pesa', cuerpo: 'Fuerza sin pesa' }[material]} nota="De 20 a 25 minutos" valor={sesPesas} onValor={setSesPesas} max={5} dias={diasPesas} onDia={(d) => setDiasPesas((l) => alternarDia(l, d))} />
             <BloqueSemana titulo="Bici estática" nota="De 20 a 30 minutos" valor={sesBici} onValor={setSesBici} max={4} dias={diasBici} onDia={(d) => setDiasBici((l) => alternarDia(l, d))} />
             {dobles > 0 && sesPesas > 0 && sesBici > 0 && (
               <p className="text-[13px] text-zinc-500">
-                {dobles === 1 ? 'Un día' : `${dobles} días`} de {sinPesa ? 'fuerza' : 'pesa'} y bici, marcado en los dos: primero {sinPesa ? 'la fuerza' : 'la pesa'} y después la bici.
+                {dobles === 1 ? 'Un día' : `${dobles} días`} de {material === 'pesa' ? 'pesa' : 'fuerza'} y bici, marcado en los dos: primero {material === 'pesa' ? 'la pesa' : 'la fuerza'} y después la bici.
               </p>
             )}
             {!caben && (
               <p className="text-[13px] text-[#FF3B30]">
-                Con {sesPesas + sesBici} sesiones no caben en la semana. Marca algún día en los dos para hacer {sinPesa ? 'fuerza' : 'pesa'} y bici ese día, o baja alguna sesión.
+                Con {sesPesas + sesBici} sesiones no caben en la semana. Marca algún día en los dos para hacer {material === 'pesa' ? 'pesa' : 'fuerza'} y bici ese día, o baja alguna sesión.
               </p>
             )}
           </div>
@@ -216,9 +222,14 @@ export function PrimerUso() {
             <h1 className="text-[28px] leading-tight font-bold tracking-tight">Antes de empezar</h1>
             <ul className="space-y-3 text-[17px] text-zinc-700 dark:text-zinc-300">
               <li>Usa una esterilla gruesa, de 1 cm o más.</li>
-              {sinPesa ? (
-                <li>Para los fondos y la sentadilla búlgara, ten a mano una silla estable, apoyada contra la pared.</li>
-              ) : (
+              {material === 'cuerpo' && <li>Para los fondos y la sentadilla búlgara, ten a mano una silla estable, apoyada contra la pared.</li>}
+              {material === 'mancuerna' && (
+                <>
+                  <li>Cada vez que cambies el peso, comprueba que los discos quedan bien apretados. La app te avisa del peso antes de cada ejercicio.</li>
+                  <li>Deja la mancuerna siempre apoyada en la esterilla. No la sueltes nunca.</li>
+                </>
+              )}
+              {material === 'pesa' && (
                 <>
                   <li>Deja la pesa siempre apoyada en la esterilla. No la sueltes nunca.</li>
                   <li>Para el swing, despeja unos 2 metros alrededor y mira que no haya nada frágil cerca.</li>

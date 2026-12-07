@@ -4,7 +4,7 @@
  * «Ahora no», que se recuerda en el propio iPhone.
  */
 import { ejercicio, VARIANTE_NORMAL } from './ejercicios'
-import { formatearNumero } from './formato'
+import { formatearNumero, formatearPesa } from './formato'
 import { pruebaValida } from './plan'
 import { PRUEBAS } from './programas'
 import type { Material, Nivel, SerieHecha, Sesion } from './tipos'
@@ -38,6 +38,21 @@ export const MARCAS: Record<Material, Record<'intermedio' | 'avanzado', Marca[]>
     avanzado: [
       { ejercicio: 'flexiones', valor: 20, variante: FLEXIONES_COMPLETAS, texto: '20 flexiones completas' },
       { ejercicio: 'sentadilla', valor: 40, variante: SENTADILLA_LIBRE, texto: '40 sentadillas libres' },
+      { ejercicio: 'plancha', valor: 90, variante: PLANCHA_COMPLETA, texto: 'Plancha completa de 90 segundos' },
+    ],
+  },
+  // Mancuerna (v0.6.0): con el peso máximo de una de 10 a 15 kg
+  mancuerna: {
+    intermedio: [
+      { ejercicio: 'flexiones', valor: 10, variante: FLEXIONES_COMPLETAS, texto: '10 flexiones completas' },
+      { ejercicio: 'mancuerna-goblet', valor: 15, variante: NORMAL, kg: 12.5, texto: '15 sentadillas goblet con 12,5 kg o más' },
+      { ejercicio: 'mancuerna-rumano', valor: 15, variante: NORMAL, kg: 15, texto: '15 pesos muertos rumanos con 15 kg o más' },
+      { ejercicio: 'plancha', valor: 45, variante: PLANCHA_COMPLETA, texto: 'Plancha completa de 45 segundos' },
+    ],
+    avanzado: [
+      { ejercicio: 'flexiones', valor: 20, variante: FLEXIONES_COMPLETAS, texto: '20 flexiones completas' },
+      { ejercicio: 'mancuerna-goblet', valor: 25, variante: NORMAL, kg: 15, texto: '25 sentadillas goblet con 15 kg o más' },
+      { ejercicio: 'mancuerna-rumano', valor: 30, variante: NORMAL, kg: 15, texto: '30 pesos muertos rumanos con 15 kg o más' },
       { ejercicio: 'plancha', valor: 90, variante: PLANCHA_COMPLETA, texto: 'Plancha completa de 90 segundos' },
     ],
   },
@@ -105,7 +120,7 @@ export function textoHecho(e: EstadoMarca): string {
   if (!s) return 'Sin hacer'
   const ej = ejercicio(s.ejercicio)
   const valor = s.reps === null ? `${formatearNumero(s.segundos ?? 0)} s` : formatearNumero(s.reps)
-  if (s.kg) return `${valor} con ${formatearNumero(s.kg)} kg`
+  if (s.kg) return `${valor} con ${formatearPesa(s.kg)} kg`
   const v = s.variante !== null ? ej.variantes?.[s.variante] : undefined
   return v && v !== VARIANTE_NORMAL ? `${valor}, ${v.charAt(0).toLowerCase()}${v.slice(1)}` : valor
 }

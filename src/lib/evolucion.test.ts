@@ -71,9 +71,9 @@ describe('resumen del mes', () => {
   })
 
   it('el texto para Claude lleva el plan y los ejercicios; el peso, solo si se quiere', () => {
-    const conPeso = basePrueba({ ...db, perfil: perfilPrueba({ con_pesa: false, programa_id: 'calistenia-inicio', objetivo_kg: 80 }) })
+    const conPeso = basePrueba({ ...db, perfil: perfilPrueba({ material: 'cuerpo', programa_id: 'calistenia-inicio', objetivo_kg: 80 }) })
     const t = textoAnalisis(conPeso, '2026-12-07', true)
-    expect(t).toContain('calistenia, sin pesa')
+    expect(t).toContain('calistenia sin barra, sin pesa')
     expect(t).toContain('Peso objetivo: 80')
     expect(t).toContain('Flexiones')
     expect(textoAnalisis(conPeso, '2026-12-07', false)).not.toMatch(/[Pp]eso/)
@@ -89,7 +89,7 @@ describe('sin pesa', () => {
     expect(sueltasDe('cuerpo').some(usaPesa)).toBe(false)
     expect(sueltasDe('cuerpo').length).toBeGreaterThan(0)
     expect(PROGRAMAS.filter((p) => p.material === 'cuerpo')).toHaveLength(3)
-    const perfil = perfilPrueba({ con_pesa: false, pesas: [], programa_id: 'calistenia-inicio' })
+    const perfil = perfilPrueba({ material: 'cuerpo', pesas: [], programa_id: 'calistenia-inicio' })
     const s = siguientePesas(perfil, [])
     expect(s.tipo === 'prueba' && s.plantilla.id).toBe('prueba-cuerpo')
     const hecha = sesionPrueba('2026-12-07', 'pesas', { plantilla: 'prueba-cuerpo' })

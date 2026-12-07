@@ -9,8 +9,22 @@ import { registrar } from './registro'
 
 let contexto: AudioContext | null = null
 
+/**
+ * Que los pitidos suenen por encima de la música de otra app (Spotify) en lugar de pararla (v0.6.0): sesión de
+ * audio «ambiente», que además respeta el modo silencio. Safari 17 o posterior; en otros navegadores no hace nada
+ */
+export function mezclarConOtraMusica(): void {
+  try {
+    const sesion = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+    if (sesion && sesion.type !== 'ambient') sesion.type = 'ambient'
+  } catch {
+    // sin Audio Session API
+  }
+}
+
 /** Prepara el audio dentro de un toque del usuario (requisito de iOS) */
 export function prepararAudio(): void {
+  mezclarConOtraMusica()
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctx) return

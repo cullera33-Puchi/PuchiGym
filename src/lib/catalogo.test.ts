@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { FIGURAS } from '../figuras/poses'
 import { BICI } from './bici'
 import { EJERCICIOS, ejercicio, existeEjercicio } from './ejercicios'
-import { PROGRAMAS, PRUEBA, PRUEBA_CUERPO, SUELTAS, usaPesa } from './programas'
+import { materialDePlantilla, MEZCLAS_MANCUERNA, PROGRAMAS, PRUEBA, PRUEBA_CUERPO, PRUEBA_MANCUERNA, SUELTAS, usaPesa } from './programas'
 
 describe('catálogo', () => {
-  const plantillas = [...PROGRAMAS.flatMap((p) => p.sesiones), ...SUELTAS, PRUEBA, PRUEBA_CUERPO]
+  const plantillas = [...PROGRAMAS.flatMap((p) => p.sesiones), ...SUELTAS, PRUEBA, PRUEBA_CUERPO, PRUEBA_MANCUERNA, { id: 'mezclas', titulo: '', subtitulo: '', bloques: MEZCLAS_MANCUERNA }]
 
   it('identificadores únicos', () => {
     const ids = plantillas.map((p) => p.id)
@@ -39,6 +39,29 @@ describe('catálogo', () => {
     for (const p of PROGRAMAS.filter((x) => x.material === 'cuerpo')) for (const s of p.sesiones) expect(usaPesa(s), s.id).toBe(false)
     expect(usaPesa(PRUEBA_CUERPO)).toBe(false)
     for (const p of PROGRAMAS.filter((x) => x.material === 'pesa')) expect(p.sesiones.some(usaPesa), p.id).toBe(true)
+  })
+
+  it('los programas con mancuerna la usan, sin pesa rusa, y su prueba también', () => {
+    const mancuerna = PROGRAMAS.filter((x) => x.material === 'mancuerna')
+    expect(mancuerna.map((p) => p.nivel)).toEqual(['principiante', 'intermedio', 'avanzado'])
+    for (const p of mancuerna) for (const s of p.sesiones) expect(materialDePlantilla(s), s.id).toBe('mancuerna')
+    expect(materialDePlantilla(PRUEBA_MANCUERNA)).toBe('mancuerna')
+  })
+
+  it('con una sola mancuerna, cada bloque que alterna ejercicios lleva como mucho uno con ella', () => {
+    // En un circuito, un EMOM o unas series alternas, dos ejercicios con mancuerna obligarían a cambiar los discos a cada serie
+    for (const p of plantillas)
+      for (const b of p.bloques) {
+        const alterna = b.tipo === 'circuito' || b.tipo === 'emom' || (b.tipo === 'series' && b.alternar)
+        const conMancuerna = new Set(b.items.filter((it) => ejercicio(it.ejercicio).grupo === 'mancuerna').map((it) => it.ejercicio))
+        if (alterna) expect(conMancuerna.size, `${p.id}: ${b.titulo}`).toBeLessThanOrEqual(1)
+      }
+  })
+
+  it('con mancuerna, nada balístico ni por encima de la cabeza girando', () => {
+    // Los discos de una mancuerna regulable pueden aflojarse: sin swing, halo ni levantada turca
+    const ids = EJERCICIOS.filter((e) => e.grupo === 'mancuerna').map((e) => e.id).join(' ')
+    for (const palabra of ['swing', 'halo', 'turca', 'snatch', 'arrancada']) expect(ids.includes(palabra), palabra).toBe(false)
   })
 
   it('nada de saltos ni golpes', () => {

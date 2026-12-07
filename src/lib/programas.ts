@@ -13,9 +13,12 @@
  * espera. El plan de la semana (plan.ts) recoloca los días.
  */
 import { ejercicio } from './ejercicios'
-import type { Material, Nivel } from './tipos'
+import type { Material, Nivel, Perfil } from './tipos'
 
-/** Qué pesa usar cuando hay varias: con una sola, siempre la misma */
+/**
+ * Qué pesa usar cuando hay varias: con una sola, siempre la misma. Con la mancuerna regulable, el peso ligero,
+ * el del medio o el máximo que admite, hasta que el ejercicio sube el suyo
+ */
 export type Carga = 'ligera' | 'media' | 'pesada'
 
 export interface Item {
@@ -45,7 +48,7 @@ export interface Programa {
   id: string
   nombre: string
   nivel: Nivel
-  /** Con pesa rusa o solo con el cuerpo */
+  /** Con pesa rusa, con mancuerna o solo con el cuerpo */
   material: Material
   descripcion: string
   semanas: number
@@ -710,7 +713,328 @@ const CALISTENIA_ALTO: Programa = {
   sesiones: [KV1, KV2, KV3, masDuro(KV1, 'cal-v1b', 1, 5), masDuro(KV2, 'cal-v2b', 1, 5), masDuro(KV3, 'cal-v3b', 1, 0), masDuro(KV1, 'cal-v1c', 2, 10), masDuro(KV2, 'cal-v2c', 2, 10), masDuro(KV3, 'cal-v3c', 2, 0), masDuro(KV1, 'cal-v1d', 3, 15), masDuro(KV2, 'cal-v2d', 3, 15), masDuro(KV3, 'cal-v3d', 3, 0)],
 }
 
-export const PROGRAMAS: Programa[] = [INICIACION, FUERZA_FONDO, UNA_PESA, CALISTENIA_INICIO, CALISTENIA_FUERZA, CALISTENIA_ALTO]
+// ---------------------------------------------------------------------------- Mancuerna regulable (v0.6.0)
+// Una sola mancuerna: cada bloque tiene como mucho un ejercicio con ella, para no cambiar el peso entre series.
+// El peso solo cambia entre bloques, en el descanso de en medio (DESCANSO_CAMBIO_PESO en pasos.ts)
+
+const M_A1 = sesion('man-a', 'Día A', 'Cadera y empuje', [
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto rumano y flexiones, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-rumano', series: 3, reps: 8, carga: 'pesada' },
+      { ejercicio: 'flexiones', series: 3, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Puente con mancuerna y plancha, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'mancuerna-puente', series: 3, reps: 12, carga: 'pesada' },
+      { ejercicio: 'plancha', series: 3, segundos: 20 },
+    ],
+  },
+])
+
+const M_B1 = sesion('man-b', 'Día B', 'Piernas y espalda', [
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla goblet y dead bug, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-goblet', series: 3, reps: 8, carga: 'media' },
+      { ejercicio: 'dead-bug', series: 3, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Remo y zancada, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-remo', series: 3, reps: 8, carga: 'media' },
+      { ejercicio: 'zancada', series: 3, reps: 6 },
+    ],
+  },
+])
+
+const M_C1 = sesion('man-c', 'Día C', 'Circuito', [
+  {
+    tipo: 'circuito',
+    titulo: 'Circuito',
+    vueltas: 4,
+    descanso: 15,
+    descanso_vuelta: 60,
+    items: [
+      { ejercicio: 'mancuerna-rumano', reps: 10, carga: 'pesada' },
+      { ejercicio: 'flexiones', reps: 5 },
+      { ejercicio: 'sentadilla', reps: 10 },
+      { ejercicio: 'bird-dog', reps: 6 },
+    ],
+  },
+])
+
+const M_A3 = sesion('man-a3', 'Día A', 'Cadera y empuje, con press', [
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto rumano y flexiones, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-rumano', series: 4, reps: 10, carga: 'pesada' },
+      { ejercicio: 'flexiones', series: 4, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Press en suelo y plancha, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-press-suelo', series: 3, reps: 8, carga: 'ligera' },
+      { ejercicio: 'plancha', series: 3, segundos: 25 },
+    ],
+  },
+])
+
+const M_B3 = sesion('man-b3', 'Día B', 'Piernas, espalda y pullover', [
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla goblet y bird dog, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-goblet', series: 3, reps: 10, carga: 'media' },
+      { ejercicio: 'bird-dog', series: 3, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Remo y zancada, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-remo', series: 3, reps: 10, carga: 'media' },
+      { ejercicio: 'zancada', series: 3, reps: 8 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Pullover y dead bug, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'mancuerna-pullover', series: 2, reps: 10, carga: 'ligera' },
+      { ejercicio: 'dead-bug', series: 2, reps: 6 },
+    ],
+  },
+])
+
+const M_C3 = sesion('man-c3', 'Día C', 'Circuito y paseo', [
+  {
+    tipo: 'circuito',
+    titulo: 'Circuito',
+    vueltas: 4,
+    descanso: 15,
+    descanso_vuelta: 60,
+    items: [
+      { ejercicio: 'mancuerna-goblet', reps: 8, carga: 'media' },
+      { ejercicio: 'flexiones', reps: 6 },
+      { ejercicio: 'puente', reps: 12 },
+      { ejercicio: 'escalador', reps: 8 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Paseo con la mancuerna',
+    descanso: 30,
+    items: [{ ejercicio: 'mancuerna-paseo', series: 2, segundos: 40, carga: 'pesada' }],
+  },
+])
+
+const MANCUERNA_INICIO: Programa = {
+  id: 'mancuerna-inicio',
+  nombre: 'Mancuerna: primeras 4 semanas',
+  nivel: 'principiante',
+  material: 'mancuerna',
+  descripcion: 'Técnica de los básicos con una mancuerna regulable, alternando con ejercicios sin pesa. En la semana 3 entran el press en suelo, el pullover y el paseo.',
+  semanas: 4,
+  sesionesSemana: 3,
+  sesiones: [M_A1, M_B1, M_C1, masDuro(M_A1, 'man-a2', 2, 5), masDuro(M_B1, 'man-b2', 2, 0), masDuro(M_C1, 'man-c2', 1, 0), M_A3, M_B3, M_C3, masDuro(M_A3, 'man-a4', 2, 5), masDuro(M_B3, 'man-b4', 2, 0), masDuro(M_C3, 'man-c4', 2, 5)],
+}
+
+const M_I1 = sesion('mi-1', 'Día 1', 'Piernas y empuje', [
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla goblet y flexiones, alternando',
+    alternar: true,
+    descanso: 60,
+    items: [
+      { ejercicio: 'mancuerna-goblet', series: 4, reps: 10, carga: 'pesada' },
+      { ejercicio: 'flexiones', series: 4, reps: 8 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto a una pierna y plancha, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-una-pierna', series: 3, reps: 8, carga: 'media' },
+      { ejercicio: 'plancha', series: 3, segundos: 30 },
+    ],
+  },
+])
+
+const M_I2 = sesion('mi-2', 'Día 2', 'Press y tirón', [
+  {
+    tipo: 'series',
+    titulo: 'Press de pie y sentadilla, alternando',
+    alternar: true,
+    descanso: 60,
+    items: [
+      { ejercicio: 'mancuerna-press-pie', series: 4, reps: 6, carga: 'ligera' },
+      { ejercicio: 'sentadilla', series: 4, reps: 12 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Remo y dead bug, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-remo', series: 4, reps: 10, carga: 'pesada' },
+      { ejercicio: 'dead-bug', series: 4, reps: 8 },
+    ],
+  },
+])
+
+const M_I3 = sesion('mi-3', 'Día 3', 'Cada minuto', [
+  {
+    tipo: 'emom',
+    titulo: 'Al empezar cada minuto, 12 minutos',
+    minutos: 12,
+    items: [
+      { ejercicio: 'mancuerna-rumano', reps: 10, carga: 'pesada' },
+      { ejercicio: 'flexiones', reps: 6 },
+      { ejercicio: 'sentadilla', reps: 12 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla búlgara y plancha lateral, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-bulgara', series: 3, reps: 8, carga: 'ligera' },
+      { ejercicio: 'plancha-lateral', series: 3, segundos: 20 },
+    ],
+  },
+])
+
+const MANCUERNA_FUERZA: Programa = {
+  id: 'mancuerna-fuerza',
+  nombre: 'Mancuerna: fuerza y fondo',
+  nivel: 'intermedio',
+  material: 'mancuerna',
+  descripcion: 'Más series, press de pie, sentadilla búlgara y una sesión de cada minuto. Para cuando los básicos con mancuerna ya salen con buena técnica.',
+  semanas: 4,
+  sesionesSemana: 3,
+  sesiones: [M_I1, M_I2, M_I3, masDuro(M_I1, 'mi-1b', 1, 5), masDuro(M_I2, 'mi-2b', 1, 0), masDuro(M_I3, 'mi-3b', 1, 5), masDuro(M_I1, 'mi-1c', 2, 10), masDuro(M_I2, 'mi-2c', 2, 0), masDuro(M_I3, 'mi-3c', 2, 10), masDuro(M_I1, 'mi-1d', 3, 15), masDuro(M_I2, 'mi-2d', 3, 0), masDuro(M_I3, 'mi-3d', 3, 15)],
+}
+
+const M_V1 = sesion('mv-1', 'Día 1', 'Una pierna y empuje', [
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla búlgara y flexiones, alternando',
+    alternar: true,
+    descanso: 60,
+    items: [
+      { ejercicio: 'mancuerna-bulgara', series: 4, reps: 10, carga: 'media' },
+      { ejercicio: 'flexiones', series: 4, reps: 12 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Press de pie y barca, alternando',
+    alternar: true,
+    descanso: 60,
+    items: [
+      { ejercicio: 'mancuerna-press-pie', series: 4, reps: 8, carga: 'media' },
+      { ejercicio: 'barca', series: 4, segundos: 20 },
+    ],
+  },
+])
+
+const M_V2 = sesion('mv-2', 'Día 2', 'Cadera y tirón', [
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto a una pierna y flexiones en pica, alternando',
+    alternar: true,
+    descanso: 60,
+    items: [
+      { ejercicio: 'mancuerna-una-pierna', series: 4, reps: 10, carga: 'pesada' },
+      { ejercicio: 'pica', series: 4, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Remo y superman, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-remo', series: 4, reps: 12, carga: 'pesada' },
+      { ejercicio: 'superman', series: 4, reps: 10 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Pullover',
+    descanso: 45,
+    items: [{ ejercicio: 'mancuerna-pullover', series: 3, reps: 12, carga: 'media' }],
+  },
+])
+
+const M_V3 = sesion('mv-3', 'Día 3', 'Circuito largo', [
+  {
+    tipo: 'circuito',
+    titulo: 'Circuito',
+    vueltas: 5,
+    descanso: 10,
+    descanso_vuelta: 60,
+    items: [
+      { ejercicio: 'mancuerna-goblet', reps: 12, carga: 'pesada' },
+      { ejercicio: 'flexiones', reps: 10 },
+      { ejercicio: 'zancada', reps: 10 },
+      { ejercicio: 'oso', segundos: 30 },
+      { ejercicio: 'escalador', reps: 10 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Paseo con la mancuerna',
+    descanso: 30,
+    items: [{ ejercicio: 'mancuerna-paseo', series: 3, segundos: 45, carga: 'pesada' }],
+  },
+])
+
+const MANCUERNA_ALTO: Programa = {
+  id: 'mancuerna-alto',
+  nombre: 'Mancuerna: nivel alto',
+  nivel: 'avanzado',
+  material: 'mancuerna',
+  descripcion: 'Una pierna, press de pie y circuitos largos con la mancuerna al máximo. Si se te queda corta, la app te propone la pesa rusa.',
+  semanas: 4,
+  sesionesSemana: 3,
+  sesiones: [M_V1, M_V2, M_V3, masDuro(M_V1, 'mv-1b', 1, 5), masDuro(M_V2, 'mv-2b', 1, 0), masDuro(M_V3, 'mv-3b', 1, 5), masDuro(M_V1, 'mv-1c', 2, 5), masDuro(M_V2, 'mv-2c', 2, 0), masDuro(M_V3, 'mv-3c', 2, 5), masDuro(M_V1, 'mv-1d', 3, 10), masDuro(M_V2, 'mv-2d', 3, 0), masDuro(M_V3, 'mv-3d', 3, 10)],
+}
+
+export const PROGRAMAS: Programa[] = [INICIACION, FUERZA_FONDO, UNA_PESA, MANCUERNA_INICIO, MANCUERNA_FUERZA, MANCUERNA_ALTO, CALISTENIA_INICIO, CALISTENIA_FUERZA, CALISTENIA_ALTO]
 
 // ---------------------------------------------------------------------------- Sesiones sueltas
 
@@ -753,9 +1077,26 @@ export const PRUEBA_CUERPO: Plantilla = {
   ],
 }
 
-export const PRUEBAS: Record<Material, Plantilla> = { pesa: PRUEBA, cuerpo: PRUEBA_CUERPO }
+/** Prueba de nivel con mancuerna (v0.6.0): la goblet y el peso muerto rumano con el peso máximo */
+export const PRUEBA_MANCUERNA: Plantilla = {
+  id: 'prueba-mancuerna',
+  titulo: 'Prueba de nivel',
+  subtitulo: 'Lo máximo que te sale con buena técnica, con la mancuerna',
+  bloques: [
+    CALENTAMIENTO,
+    {
+      tipo: 'prueba',
+      titulo: 'Prueba',
+      descanso: 90,
+      items: [{ ejercicio: 'flexiones' }, { ejercicio: 'mancuerna-goblet', carga: 'pesada' }, { ejercicio: 'mancuerna-rumano', carga: 'pesada' }, { ejercicio: 'plancha' }],
+    },
+    ESTIRAMIENTOS,
+  ],
+}
 
-export const esPrueba = (plantillaId: string): boolean => plantillaId === PRUEBA.id || plantillaId === PRUEBA_CUERPO.id
+export const PRUEBAS: Record<Material, Plantilla> = { pesa: PRUEBA, mancuerna: PRUEBA_MANCUERNA, cuerpo: PRUEBA_CUERPO }
+
+export const esPrueba = (plantillaId: string): boolean => Object.values(PRUEBAS).some((p) => p.id === plantillaId)
 
 export const SUELTAS: Plantilla[] = [
   {
@@ -793,6 +1134,23 @@ export const SUELTAS: Plantilla[] = [
     ],
   },
   {
+    id: 'expres-mancuerna',
+    titulo: 'Exprés con mancuerna',
+    subtitulo: '12 minutos para los días sin tiempo',
+    bloques: [
+      CALENTAMIENTO_CORTO,
+      {
+        tipo: 'emom',
+        titulo: 'Al empezar cada minuto, 10 minutos',
+        minutos: 10,
+        items: [
+          { ejercicio: 'mancuerna-goblet', reps: 8, carga: 'media' },
+          { ejercicio: 'flexiones', reps: 5 },
+        ],
+      },
+    ],
+  },
+  {
     id: 'sin-pesa-15',
     titulo: 'Sin pesa',
     subtitulo: 'Solo con el propio cuerpo, sin saltos',
@@ -819,17 +1177,23 @@ export const SUELTAS: Plantilla[] = [
   {
     id: 'movilidad',
     titulo: 'Movilidad',
-    subtitulo: 'Para soltar el cuerpo o como calentamiento largo',
+    subtitulo: '10 minutos para soltar el cuerpo, ideal en los días de descanso',
     bloques: [
       {
         tipo: 'tiempo',
-        titulo: 'Movilidad',
+        titulo: 'Movilidad, dos vueltas',
         items: [
           { ejercicio: 'gato-camello', segundos: 60 },
-          { ejercicio: 'bisagra', segundos: 45 },
           { ejercicio: 'circulos-brazos', segundos: 45 },
+          { ejercicio: 'bisagra', segundos: 45 },
           { ejercicio: 'estiramiento-isquios', segundos: 60 },
           { ejercicio: 'estiramiento-cuadriceps', segundos: 60 },
+          { ejercicio: 'postura-nino', segundos: 60 },
+          { ejercicio: 'gato-camello', segundos: 45 },
+          { ejercicio: 'circulos-brazos', segundos: 30 },
+          { ejercicio: 'bisagra', segundos: 45 },
+          { ejercicio: 'estiramiento-isquios', segundos: 45 },
+          { ejercicio: 'estiramiento-cuadriceps', segundos: 45 },
           { ejercicio: 'postura-nino', segundos: 60 },
         ],
       },
@@ -839,7 +1203,7 @@ export const SUELTAS: Plantilla[] = [
 
 const TODAS = new Map<string, Plantilla>()
 for (const p of PROGRAMAS) for (const s of p.sesiones) TODAS.set(s.id, s)
-for (const s of [...SUELTAS, PRUEBA, PRUEBA_CUERPO]) TODAS.set(s.id, s)
+for (const s of [...SUELTAS, ...Object.values(PRUEBAS)]) TODAS.set(s.id, s)
 
 export function plantilla(id: string): Plantilla | undefined {
   return TODAS.get(id)
@@ -855,14 +1219,72 @@ export function programaDeNivel(nivel: Nivel, material: Material = 'pesa'): Prog
   return delMaterial.find((p) => p.nivel === nivel) ?? (nivel === 'avanzado' ? delMaterial[delMaterial.length - 1] : delMaterial[0])
 }
 
-/** La sesión necesita pesa rusa (algún ejercicio con pesa fuera del calentamiento) */
-export function usaPesa(p: Plantilla): boolean {
-  return p.bloques.some((b) => b.items.some((it) => ejercicio(it.ejercicio).grupo === 'pesa'))
+/** Material que necesita una sesión: pesa rusa, mancuerna o nada (algún ejercicio con ella) */
+export function materialDePlantilla(p: Plantilla): Material {
+  const grupos = new Set(p.bloques.flatMap((b) => b.items.map((it) => ejercicio(it.ejercicio).grupo)))
+  return grupos.has('pesa') ? 'pesa' : grupos.has('mancuerna') ? 'mancuerna' : 'cuerpo'
 }
 
-/** Sesiones sueltas que se pueden hacer con el material que hay */
+/** La sesión necesita pesa rusa (algún ejercicio con pesa fuera del calentamiento) */
+export function usaPesa(p: Plantilla): boolean {
+  return materialDePlantilla(p) === 'pesa'
+}
+
+/** Sesiones sueltas que se pueden hacer con el material que hay: las suyas y las sin pesa */
 export function sueltasDe(material: Material): Plantilla[] {
-  return material === 'pesa' ? SUELTAS : SUELTAS.filter((s) => !usaPesa(s))
+  return SUELTAS.filter((s) => {
+    const m = materialDePlantilla(s)
+    return m === 'cuerpo' || m === material
+  })
+}
+
+// ---------------------------------------------------------------------------- Calistenia con mancuerna (v0.6.0)
+
+/**
+ * Bloques con mancuerna que se añaden a las sesiones de calistenia si el usuario lo pide: uno cada vez, por turnos.
+ * Tirón y cadera, lo que menos trabaja la calistenia sin barra, y piernas y empuje con carga
+ */
+export const MEZCLAS_MANCUERNA: Bloque[] = [
+  {
+    tipo: 'series',
+    titulo: 'Con mancuerna: remo y peso muerto rumano',
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-remo', series: 3, reps: 10, carga: 'media' },
+      { ejercicio: 'mancuerna-rumano', series: 3, reps: 10, carga: 'pesada' },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Con mancuerna: sentadilla goblet y press en suelo',
+    descanso: 45,
+    items: [
+      { ejercicio: 'mancuerna-goblet', series: 3, reps: 10, carga: 'media' },
+      { ejercicio: 'mancuerna-press-suelo', series: 3, reps: 8, carga: 'ligera' },
+    ],
+  },
+]
+
+type DatosMezcla = Pick<Perfil, 'material' | 'mancuerna' | 'mezclar_mancuerna'>
+
+/** Se añade la mancuerna a esa sesión: calistenia de un programa, con mancuerna y la mezcla activada */
+export function llevaMezcla(p: Plantilla, perfil: DatosMezcla | null | undefined): boolean {
+  if (!perfil || perfil.material !== 'cuerpo' || !perfil.mezclar_mancuerna || !perfil.mancuerna.length) return false
+  return PROGRAMAS.some((x) => x.material === 'cuerpo' && x.sesiones.some((s) => s.id === p.id))
+}
+
+/**
+ * La sesión tal y como se hace: en calistenia con la mezcla activada, con su bloque de mancuerna antes de los
+ * estiramientos (por turnos según su posición en el programa). El resto, tal cual
+ */
+export function sesionPara(p: Plantilla, perfil: DatosMezcla | null | undefined): Plantilla {
+  if (!llevaMezcla(p, perfil)) return p
+  const prog = PROGRAMAS.find((x) => x.material === 'cuerpo' && x.sesiones.some((s) => s.id === p.id))!
+  const bloque = MEZCLAS_MANCUERNA[prog.sesiones.findIndex((s) => s.id === p.id) % MEZCLAS_MANCUERNA.length]
+  const ultimo = p.bloques.at(-1)
+  const conEstiramientos = ultimo?.tipo === 'tiempo' && p.bloques.length > 1
+  const bloques = conEstiramientos ? [...p.bloques.slice(0, -1), bloque, ultimo] : [...p.bloques, bloque]
+  return { ...p, bloques }
 }
 
 /** Minutos a partir de los que una sesión ofrece su versión corta */

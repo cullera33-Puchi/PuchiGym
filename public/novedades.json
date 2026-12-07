@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.6.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Entrena con tu mancuerna regulable hasta que tengas la pesa rusa: programa propio o un bloque con mancuerna en cada sesión de calistenia. Cada ejercicio lleva su peso y la app te dice cuándo subirlo.",
+      "Pon tus listas de Spotify en Ajustes, Música: al empezar, «Poner música» abre la lista y los pitidos suenan por encima.",
+      "Objetivo de minutos a la semana (150 por defecto) y movilidad de 10 minutos en los días de descanso.",
+      "Hitos del peso cada 2 kg y cada 5 %, con la fecha prevista del siguiente.",
+      "Logros en Progreso, que se celebran al terminar una sesión o al apuntar el peso."
+    ]
+  },
+  {
     "version": "0.5.1",
     "fecha": "2026-12-07",
     "cambios": [

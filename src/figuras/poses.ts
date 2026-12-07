@@ -3,7 +3,7 @@
  * Si «b» falta, la figura es estática (ejercicios de aguantar, como la plancha).
  * Convención de ángulos y medidas en dibujo.ts. Para revisarlas todas: npm run figuras.
  */
-import type { Pose } from './dibujo.ts'
+import type { FormaPesa, Pose } from './dibujo.ts'
 
 export interface Figura {
   a: Pose
@@ -594,4 +594,48 @@ export const FIGURAS: Record<string, Figura> = {
       esterilla: true,
     },
   },
+}
+
+// ---------------------------------------------------------------- Mancuerna regulable (v0.6.0)
+
+/** La misma figura con una mancuerna en lugar de la pesa rusa */
+function conMancuerna(f: Figura, forma: FormaPesa, cambios: Partial<Pose> = {}): Figura {
+  const cambiar = (p: Pose): Pose => ({ ...p, ...cambios, ...(p.pesa ? { pesa: { ...p.pesa, forma } } : {}) })
+  return { ...f, a: cambiar(f.a), ...(f.b ? { b: cambiar(f.b) } : {}) }
+}
+
+/** Mancuerna vertical sujeta con las dos manos bajo el disco de arriba, pegada al pecho */
+const AL_PECHO: Partial<Pose> = { brazoC: [15, 164], brazoL: [15, 164], pesa: { mano: 'ambas', angulo: 0, forma: 'vertical' } }
+
+FIGURAS['mancuerna-goblet'] = conMancuerna(FIGURAS['sentadilla-goblet'], 'vertical')
+FIGURAS['mancuerna-zancada'] = conMancuerna(FIGURAS['zancada-goblet'], 'vertical')
+FIGURAS['mancuerna-remo'] = conMancuerna(FIGURAS.remo, 'disco')
+FIGURAS['mancuerna-puente'] = conMancuerna(FIGURAS['puente-pesa'], 'disco')
+FIGURAS['mancuerna-una-pierna'] = conMancuerna(FIGURAS['peso-muerto-una-pierna'], 'disco')
+FIGURAS['mancuerna-press-suelo'] = conMancuerna(FIGURAS['press-suelo'], 'disco')
+FIGURAS['mancuerna-paseo'] = conMancuerna(FIGURAS['paseo-maleta'], 'disco')
+FIGURAS['mancuerna-press-pie'] = conMancuerna(FIGURAS['press-pie'], 'disco')
+FIGURAS['mancuerna-bulgara'] = conMancuerna(FIGURAS['sentadilla-bulgara'], 'vertical', AL_PECHO)
+
+FIGURAS['mancuerna-rumano'] = {
+  // De pie con la mancuerna delante de los muslos; abajo, cadera atrás, espalda recta y la mancuerna junto a las espinillas
+  a: { ...DE_PIE, brazoC: [6, 6], brazoL: [4, 4], pesa: { mano: 'ambas', angulo: 0, forma: 'disco' } },
+  b: {
+    cadera: [70, 118],
+    tronco: 105,
+    cabeza: 98,
+    brazoC: [-14, -14],
+    brazoL: [-16, -16],
+    piernaC: [45, -8],
+    piernaL: [44, -13],
+    pesa: { mano: 'ambas', angulo: 0, forma: 'disco' },
+  },
+  miniatura: 'b',
+}
+
+FIGURAS['mancuerna-pullover'] = {
+  // Tumbado con la mancuerna en vertical sobre el pecho; abajo, brazos casi estirados por detrás de la cabeza
+  a: { ...BOCA_ARRIBA, cadera: [130, 180], brazoC: [178, 178], brazoL: [176, 176], pesa: { mano: 'ambas', angulo: 0, forma: 'vertical' } },
+  // 264 y no -96: la animación pasa por encima de la cabeza y no por el suelo
+  b: { ...BOCA_ARRIBA, cadera: [130, 180], brazoC: [264, 260], brazoL: [262, 258], pesa: { mano: 'ambas', angulo: 80, forma: 'vertical' } },
 }

@@ -5,7 +5,7 @@
  */
 import type { Nivel } from './tipos'
 
-export type Grupo = 'pesa' | 'cuerpo' | 'movilidad'
+export type Grupo = 'pesa' | 'mancuerna' | 'cuerpo' | 'movilidad'
 export type Zona = 'piernas' | 'cadera' | 'empuje' | 'tiron' | 'abdomen' | 'completo' | 'movilidad'
 
 export interface Ejercicio {
@@ -21,7 +21,7 @@ export interface Ejercicio {
   musculos: string
   tecnica: string[]
   errores: string[]
-  /** Escalera de variantes, de más fácil a más difícil (ejercicios sin pesa) */
+  /** Escalera de variantes, de más fácil a más difícil */
   variantes?: string[]
   /** Variante con la que se empieza si no se ha elegido otra */
   inicial?: number
@@ -267,6 +267,206 @@ export const EJERCICIOS: Ejercicio[] = [
     errores: ['Doblar el brazo de la pesa.', 'Ir deprisa: cada paso es lento y controlado.'],
     facil: 'Solo hasta sentado, sin peso.',
     dificil: 'Hasta ponerte de pie y volver.',
+  },
+  // ---------------------------------------------------------------- Con mancuerna regulable (v0.6.0)
+  // Una sola mancuerna. Sin swing, halo ni levantamiento turco: los discos se pueden aflojar al balancearla o girarla
+  {
+    id: 'mancuerna-goblet',
+    nombre: 'Sentadilla goblet con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'piernas',
+    nivel: 'principiante',
+    porLados: false,
+    medida: 'reps',
+    musculos: 'Piernas y glúteo',
+    tecnica: [
+      'Sujeta la mancuerna en vertical contra el pecho, con las dos manos bajo el disco de arriba y los codos hacia abajo.',
+      'Baja como si te sentaras, con el pecho alto y las rodillas en la dirección de los pies.',
+      'Baja hasta donde mantengas la espalda recta y sube empujando con todo el pie.',
+    ],
+    errores: ['Levantar los talones.', 'Separar la mancuerna del pecho.'],
+    variantes: ['Hasta sentarte en una silla', 'Normal', 'Con pausa de 2 segundos abajo', 'Lenta, 3 segundos al bajar'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-rumano',
+    nombre: 'Peso muerto rumano con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'cadera',
+    nivel: 'principiante',
+    porLados: false,
+    medida: 'reps',
+    musculos: 'Glúteo, parte de atrás del muslo y espalda',
+    tecnica: [
+      'De pie, con la mancuerna en horizontal delante de los muslos, sujeta con las dos manos por la barra.',
+      'Lleva la cadera hacia atrás con la espalda recta y las rodillas un poco dobladas; la mancuerna baja pegada a las piernas.',
+      'Baja hasta media espinilla, o hasta donde la espalda siga recta, y sube apretando el glúteo.',
+    ],
+    errores: ['Redondear la espalda.', 'Doblar mucho las rodillas, como en una sentadilla.', 'Dejar la mancuerna en el suelo de golpe al terminar.'],
+    variantes: ['Hasta las rodillas', 'Normal', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-zancada',
+    nombre: 'Zancada atrás con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'piernas',
+    nivel: 'principiante',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Piernas y glúteo',
+    tecnica: [
+      'Mancuerna en vertical pegada al pecho, como en la sentadilla goblet.',
+      'Da un paso atrás y baja hasta que la rodilla de atrás casi toque el suelo, sin golpearlo.',
+      'Vuelve empujando con la pierna de delante.',
+    ],
+    errores: ['Dejar que la rodilla de delante se vaya hacia dentro.', 'Inclinar el tronco hacia delante.'],
+    variantes: ['Con la mancuerna en una mano y la otra en la pared', 'Normal', 'Con pausa abajo'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-puente',
+    nombre: 'Puente de glúteo con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'cadera',
+    nivel: 'principiante',
+    porLados: false,
+    medida: 'reps',
+    musculos: 'Glúteo y parte de atrás del muslo',
+    tecnica: [
+      'Tumbado boca arriba, rodillas dobladas y la mancuerna en horizontal sobre la cadera, sujeta con las dos manos.',
+      'Sube la cadera apretando el glúteo hasta formar una línea de hombros a rodillas.',
+      'Baja despacio sin soltar la mancuerna.',
+    ],
+    errores: ['Arquear la zona lumbar arriba.', 'Empujar con las puntas en lugar de con los talones.'],
+    variantes: ['Sin mancuerna', 'Normal', 'Con pausa de 2 segundos arriba'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-remo',
+    nombre: 'Remo con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'tiron',
+    nivel: 'principiante',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Espalda y bíceps',
+    tecnica: [
+      'Un pie adelantado, la mano libre apoyada en la rodilla y la espalda recta e inclinada.',
+      'Tira de la mancuerna llevando el codo hacia atrás, hasta la cadera.',
+      'Baja despacio hasta estirar el brazo.',
+    ],
+    errores: ['Girar el tronco para subir la mancuerna.', 'Encoger el hombro hacia la oreja.'],
+    variantes: ['Con la mano libre en una silla', 'Normal', 'Con pausa de 1 segundo arriba', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-press-suelo',
+    nombre: 'Press en suelo con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'empuje',
+    nivel: 'principiante',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Pecho, tríceps y hombro',
+    tecnica: [
+      'Tumbado boca arriba con las rodillas dobladas, la mancuerna en una mano a la altura del pecho y el codo en el suelo.',
+      'Empuja hacia el techo hasta estirar el brazo, con la muñeca recta.',
+      'Baja despacio hasta apoyar el codo en el suelo.',
+    ],
+    errores: ['Doblar la muñeca hacia atrás.', 'Dejar caer el codo de golpe.'],
+    variantes: ['Normal', 'Con pausa de 2 segundos con el codo en el suelo', 'Lento, 3 segundos al bajar'],
+    inicial: 0,
+  },
+  {
+    id: 'mancuerna-pullover',
+    nombre: 'Pullover en el suelo',
+    grupo: 'mancuerna',
+    zona: 'tiron',
+    nivel: 'principiante',
+    porLados: false,
+    medida: 'reps',
+    musculos: 'Espalda, pecho y abdomen',
+    tecnica: [
+      'Tumbado boca arriba con las rodillas dobladas y la mancuerna en vertical sobre el pecho, con las dos manos bajo el disco de arriba.',
+      'Con los codos un poco doblados, llévala por detrás de la cabeza hasta casi rozar el suelo.',
+      'Vuelve sobre el pecho apretando el abdomen, sin despegar la zona lumbar.',
+    ],
+    errores: ['Arquear la zona lumbar al bajar los brazos.', 'Doblar y estirar los codos: se mueven los hombros.'],
+    variantes: ['Recorrido corto, hasta la altura de la cabeza', 'Normal', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-paseo',
+    nombre: 'Paseo con la mancuerna en una mano',
+    grupo: 'mancuerna',
+    zona: 'abdomen',
+    nivel: 'principiante',
+    porLados: true,
+    medida: 'segundos',
+    musculos: 'Abdomen, agarre y hombros',
+    tecnica: [
+      'Coge la mancuerna con una mano, como una maleta, con el brazo estirado.',
+      'Camina despacio con el tronco recto, sin inclinarte hacia la mancuerna.',
+      'Cambia de mano a mitad de tiempo.',
+    ],
+    errores: ['Inclinarte hacia el lado de la mancuerna.', 'Dejar que el hombro baje.'],
+    variantes: ['Quieto, sin caminar', 'Normal'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-una-pierna',
+    nombre: 'Peso muerto a una pierna con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'cadera',
+    nivel: 'intermedio',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Glúteo, parte de atrás del muslo y equilibrio',
+    tecnica: [
+      'De pie sobre una pierna con la rodilla un poco doblada y la mancuerna en la mano contraria.',
+      'Inclina el tronco y lleva la otra pierna hacia atrás, en línea con la espalda.',
+      'Vuelve arriba apretando el glúteo de la pierna de apoyo.',
+    ],
+    errores: ['Abrir la cadera hacia un lado.', 'Redondear la espalda.'],
+    variantes: ['Con la punta del pie de atrás en el suelo', 'Normal', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-press-pie',
+    nombre: 'Press de pie con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'empuje',
+    nivel: 'intermedio',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Hombros, tríceps y abdomen',
+    tecnica: [
+      'Mancuerna a la altura del hombro, con la palma mirando hacia dentro y el codo delante del cuerpo.',
+      'Aprieta glúteo y abdomen y empuja hacia arriba hasta estirar el brazo.',
+      'Baja despacio al hombro. Mira antes la altura del techo y que los discos estén bien apretados.',
+    ],
+    errores: ['Arquear la espalda para subir.', 'Abrir el codo hacia fuera al empezar.'],
+    variantes: ['Sentado en una silla', 'Normal', 'Con pausa arriba', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
+  },
+  {
+    id: 'mancuerna-bulgara',
+    nombre: 'Sentadilla búlgara con mancuerna',
+    grupo: 'mancuerna',
+    zona: 'piernas',
+    nivel: 'intermedio',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Piernas y glúteo',
+    tecnica: [
+      'El empeine del pie de atrás sobre una silla o el sofá y la mancuerna en vertical pegada al pecho.',
+      'Baja recto hasta que la rodilla de atrás casi toque el suelo.',
+      'Sube empujando con el talón de la pierna de delante.',
+    ],
+    errores: ['Echar el peso sobre la pierna de atrás.', 'Dejar que la rodilla de delante se vaya hacia dentro.'],
+    variantes: ['Con la mancuerna en una mano y la otra en la pared', 'Normal', 'Con pausa abajo'],
+    inicial: 1,
   },
   // ---------------------------------------------------------------- Con el propio cuerpo
   {
@@ -727,7 +927,8 @@ export const NOMBRE_NIVEL: Record<Nivel, string> = {
 }
 
 export const NOMBRE_GRUPO: Record<Grupo, string> = {
-  pesa: 'Con pesa',
+  pesa: 'Con pesa rusa',
+  mancuerna: 'Con mancuerna',
   cuerpo: 'Sin pesa',
   movilidad: 'Movilidad y estiramientos',
 }

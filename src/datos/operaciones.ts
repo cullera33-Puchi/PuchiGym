@@ -4,11 +4,13 @@
  */
 import { ejercicio, existeEjercicio, varianteDe } from '../lib/ejercicios'
 import { NIVEL_SIGUIENTE } from '../lib/nivel'
+import { pesoCercano, MANCUERNA_MAX } from '../lib/pesas'
+import { normalizarEnlace, TIPOS_MUSICA, type TipoMusica } from '../lib/musica'
 import { fijarDia, limpiarCambios, materialDe, sesionesQueCaben } from '../lib/plan'
 import { calcularProgresion, DIAS_MOLESTIA, sumarDescansos } from '../lib/progresion'
 import { programa, programaDeNivel } from '../lib/programas'
 import { sumarDias } from '../lib/fechas'
-import { VERSION_ESQUEMA, type BaseDatos, type Esfuerzo, type Pesada, type Perfil, type Sesion, type TipoDia } from '../lib/tipos'
+import { VERSION_ESQUEMA, type BaseDatos, type Esfuerzo, type Material, type Pesada, type Perfil, type Sesion, type TipoDia } from '../lib/tipos'
 
 export class ErrorDatos extends Error {}
 
@@ -28,9 +30,16 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 export const PESO_MIN = 30
 export const PESO_MAX = 300
 
+/** Cómo se dice cada material en los avisos */
+const CON_MATERIAL: Record<Material, string> = { pesa: 'con pesa rusa', mancuerna: 'con mancuerna', cuerpo: 'sin pesa' }
+
 function comprobarPerfil(p: Perfil): void {
-  if (p.con_pesa && !p.pesas.length) throw new ErrorDatos('Indica al menos una pesa')
+  if (p.material === 'pesa' && !p.pesas.length) throw new ErrorDatos('Indica al menos una pesa')
+  if ((p.material === 'mancuerna' || p.mezclar_mancuerna) && !p.mancuerna.length) throw new ErrorDatos('Indica los pesos de tu mancuerna')
   if (p.pesas.some((k) => !(k > 0 && k <= 64))) throw new ErrorDatos('Revisa los kilos de las pesas')
+  if (p.mancuerna.some((k) => !(k > 0 && k <= MANCUERNA_MAX))) throw new ErrorDatos('Revisa los kilos de la mancuerna')
+  if (!(p.minutos_semana >= 30 && p.minutos_semana <= 1000)) throw new ErrorDatos('Los minutos a la semana van de 30 a 1.000')
+  if (TIPOS_MUSICA.some((t) => p.musica[t] !== null && normalizarEnlace(p.musica[t]!) !== p.musica[t])) throw new ErrorDatos('Revisa los enlaces de música')
   if (p.sesiones_pesas < 0 || p.sesiones_pesas > 6 || p.sesiones_bici < 0 || p.sesiones_bici > 7) throw new ErrorDatos('Revisa las sesiones por semana')
   if (p.sesiones_pesas + p.sesiones_bici > sesionesQueCaben(p)) {
     const faltan = p.sesiones_pesas + p.sesiones_bici - 7
@@ -38,7 +47,7 @@ function comprobarPerfil(p: Perfil): void {
   }
   const prog = programa(p.programa_id)
   if (!prog) throw new ErrorDatos('Programa desconocido')
-  if (prog.material !== materialDe(p)) throw new ErrorDatos(p.con_pesa ? 'Ese programa es sin pesa' : 'Ese programa necesita pesa rusa')
+  if (prog.material !== materialDe(p)) throw new ErrorDatos(`Ese programa es ${CON_MATERIAL[prog.material]}`)
   if (p.molestias.some((m) => !existeEjercicio(m.ejercicio) || !FECHA.test(m.hasta))) throw new ErrorDatos('Revisa los ejercicios que molestan')
   if (!(p.vatios_comodos >= 20 && p.vatios_comodos <= 600)) throw new ErrorDatos('Los vatios de referencia van de 20 a 600')
   if (p.objetivo_kg !== null && !(p.objetivo_kg >= PESO_MIN && p.objetivo_kg <= PESO_MAX)) throw new ErrorDatos('Revisa el peso objetivo')
@@ -46,7 +55,8 @@ function comprobarPerfil(p: Perfil): void {
 }
 
 export function guardarPerfil(db: BaseDatos, perfil: Perfil): BaseDatos {
-  const p = { ...perfil, pesas: [...new Set(perfil.pesas)].sort((a, b) => a - b) }
+  const ordenar = (l: number[]) => [...new Set(l)].sort((a, b) => a - b)
+  const p = { ...perfil, pesas: ordenar(perfil.pesas), mancuerna: ordenar(perfil.mancuerna) }
   comprobarPerfil(p)
   return { ...db, perfil: p }
 }
@@ -64,22 +74,63 @@ export function empezarPrograma(db: BaseDatos, programaId: string, ahora = new D
   const prog = programa(programaId)
   if (!prog) throw new ErrorDatos('Programa desconocido')
   if (prog.material === 'pesa' && !db.perfil?.pesas.length) throw new ErrorDatos('Añade tu pesa en Ajustes antes de empezar un programa con pesa')
-  return actualizarPerfil(db, { programa_id: programaId, programa_desde: ahora, con_pesa: prog.material === 'pesa' })
+  if (prog.material === 'mancuerna' && !db.perfil?.mancuerna.length) throw new ErrorDatos('Añade tu mancuerna en Ajustes antes de empezar un programa con mancuerna')
+  return actualizarPerfil(db, { programa_id: programaId, programa_desde: ahora, material: prog.material })
 }
 
 /**
- * Entrenar con pesa o sin ella: pasa al programa de su nivel con ese material, desde el principio.
- * Con pesa hace falta indicar al menos una (las que ya había se conservan).
+ * Entrenar con pesa rusa, con mancuerna o sin pesa: pasa al programa de su nivel con ese material, desde el
+ * principio. Con pesa o mancuerna hace falta indicar sus kilos (los que ya había se conservan).
  */
-export function cambiarMaterial(db: BaseDatos, conPesa: boolean, ahora = new Date().toISOString(), pesas?: number[]): BaseDatos {
+export function cambiarMaterial(db: BaseDatos, material: Material, ahora = new Date().toISOString(), kilos: { pesas?: number[]; mancuerna?: number[] } = {}): BaseDatos {
   const p = db.perfil
   if (!p) throw new ErrorDatos('Falta completar el primer uso')
-  const nuevas = pesas ?? p.pesas
-  if (p.con_pesa === conPesa && (!pesas || nuevas.join() === p.pesas.join())) return db
-  if (conPesa && !nuevas.length) throw new ErrorDatos('Indica qué pesa tienes')
-  const cambiaMaterial = p.con_pesa !== conPesa
-  const prog = programaDeNivel(p.nivel, conPesa ? 'pesa' : 'cuerpo')
-  return guardarPerfil(db, { ...p, con_pesa: conPesa, pesas: nuevas, ...(cambiaMaterial ? { programa_id: prog.id, programa_desde: ahora } : {}) })
+  const pesas = kilos.pesas ?? p.pesas
+  const mancuerna = kilos.mancuerna ?? p.mancuerna
+  if (p.material === material && pesas.join() === p.pesas.join() && mancuerna.join() === p.mancuerna.join()) return db
+  if (material === 'pesa' && !pesas.length) throw new ErrorDatos('Indica qué pesa tienes')
+  if (material === 'mancuerna' && !mancuerna.length) throw new ErrorDatos('Indica los pesos de tu mancuerna')
+  const prog = programaDeNivel(p.nivel, material)
+  const cambia = p.material !== material ? { programa_id: prog.id, programa_desde: ahora } : {}
+  return guardarPerfil(db, { ...p, material, pesas, mancuerna, kg_mancuerna: ajustarKgMancuerna(p.kg_mancuerna, mancuerna), ...cambia })
+}
+
+/** Los kilos subidos por ejercicio, llevados al peso más cercano de la mancuerna (sin mancuerna, ninguno) */
+function ajustarKgMancuerna(kg: Record<string, number>, mancuerna: number[]): Record<string, number> {
+  if (!mancuerna.length) return {}
+  return Object.fromEntries(Object.entries(kg).map(([ej, k]) => [ej, pesoCercano(k, mancuerna)]))
+}
+
+/**
+ * Lista de Spotify para un tipo de sesión: se guarda el enlace limpio. Vacío la quita. Solo se aceptan enlaces
+ * de Spotify (lo que da «Compartir, Copiar enlace»)
+ */
+export function guardarMusica(db: BaseDatos, tipo: TipoMusica, texto: string): BaseDatos {
+  const p = db.perfil
+  if (!p) throw new ErrorDatos('Falta completar el primer uso')
+  const enlace = texto.trim() ? normalizarEnlace(texto) : null
+  if (texto.trim() && !enlace) throw new ErrorDatos('Ese enlace no es de Spotify. En Spotify, abre la lista y toca Compartir, Copiar enlace')
+  return guardarPerfil(db, { ...p, musica: { ...p.musica, [tipo]: enlace } })
+}
+
+/** Pesos que admite la mancuerna regulable (también sin entrenar con ella, para la mezcla con calistenia) */
+export function guardarMancuerna(db: BaseDatos, pesos: number[]): BaseDatos {
+  const p = db.perfil
+  if (!p) throw new ErrorDatos('Falta completar el primer uso')
+  if (!pesos.length && (p.material === 'mancuerna' || p.mezclar_mancuerna)) throw new ErrorDatos('Indica los pesos de tu mancuerna')
+  return guardarPerfil(db, { ...p, mancuerna: pesos, kg_mancuerna: ajustarKgMancuerna(p.kg_mancuerna, [...pesos].sort((a, b) => a - b)) })
+}
+
+/**
+ * Sube el peso de la mancuerna en un ejercicio: desde ahora usa esos kilos y su progresión vuelve a empezar
+ * (las repeticiones del programa con el peso nuevo)
+ */
+export function subirKgMancuerna(db: BaseDatos, ejercicioId: string, kg: number, ahora = new Date().toISOString()): BaseDatos {
+  const p = db.perfil
+  if (!p) throw new ErrorDatos('Falta completar el primer uso')
+  if (!existeEjercicio(ejercicioId) || ejercicio(ejercicioId).grupo !== 'mancuerna') throw new ErrorDatos('Ese ejercicio no es con mancuerna')
+  if (!p.mancuerna.includes(kg)) throw new ErrorDatos('Tu mancuerna no admite ese peso')
+  return guardarPerfil(db, { ...p, kg_mancuerna: { ...p.kg_mancuerna, [ejercicioId]: kg }, progresion: { ...p.progresion, [ejercicioId]: { nivel: 0, desde: ahora } } })
 }
 
 /**

@@ -3,8 +3,9 @@
  * y cada descanso, en orden. Funciones puras, con sus pruebas.
  */
 import { ejercicio, varianteDe } from './ejercicios'
+import { kgMancuerna, kgPara } from './pesas'
 import { arregloMolestia, DESCANSO_MIN, incrementoDe } from './progresion'
-import type { Bloque, Carga, Item, Plantilla } from './programas'
+import type { Bloque, Item, Plantilla } from './programas'
 import type { Perfil, TiemposSesion } from './tipos'
 
 /**
@@ -52,6 +53,8 @@ export interface PasoDescanso {
   cambio: boolean
   /** Ejercicio que se acaba de hacer: el descanso se ajusta a su medida */
   tras: string | null
+  /** Kilos a los que poner la mancuerna para lo siguiente (v0.6.0): solo cuando cambia */
+  kg?: number
 }
 
 export type Paso = PasoTrabajo | PasoDescanso
@@ -59,16 +62,12 @@ export type Paso = PasoTrabajo | PasoDescanso
 /** Descanso entre un bloque y el siguiente */
 export const DESCANSO_ENTRE_BLOQUES = 30
 
-/** Kilos para una carga: con una sola pesa, siempre esa; con varias, la ligera, la del medio o la pesada */
-export function kgPara(carga: Carga | undefined, pesas: number[]): number | null {
-  if (!carga || !pesas.length) return null
-  const orden = [...pesas].sort((a, b) => a - b)
-  if (carga === 'ligera') return orden[0]
-  if (carga === 'pesada') return orden[orden.length - 1]
-  return orden[Math.floor((orden.length - 1) / 2)]
-}
+export { kgPara } from './pesas'
 
-export type DatosPerfil = Pick<Perfil, 'pesas' | 'variantes'> & Partial<Pick<Perfil, 'descansos' | 'molestias' | 'progresion'>>
+/** Segundos para cambiar el peso de la mancuerna entre un ejercicio y otro (discos y rosca) */
+export const DESCANSO_CAMBIO_PESO = 45
+
+export type DatosPerfil = Pick<Perfil, 'pesas' | 'variantes'> & Partial<Pick<Perfil, 'descansos' | 'molestias' | 'progresion' | 'mancuerna' | 'kg_mancuerna'>>
 
 function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo, posicion: string, hoy: string): PasoTrabajo {
   let e = ejercicio(it.ejercicio)
@@ -104,7 +103,8 @@ function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo
     modo,
     objetivo,
     duracion: modo === 'emom' ? 60 : modo === 'segundos' ? objetivo : null,
-    kg: e.grupo === 'pesa' ? kgPara(it.carga ?? 'media', perfil.pesas) : null,
+    // En la prueba de nivel, la mancuerna va con el peso de la prueba, no con el que haya subido cada ejercicio
+    kg: e.grupo === 'pesa' ? kgPara(it.carga ?? 'media', perfil.pesas) : e.grupo === 'mancuerna' ? kgMancuerna(e.id, it.carga, { mancuerna: perfil.mancuerna ?? [], kg_mancuerna: b.tipo === 'prueba' ? {} : perfil.kg_mancuerna }) : null,
     porLados: e.porLados,
     posicion,
     registrar: b.tipo !== 'tiempo',
@@ -180,7 +180,27 @@ export function crearPasos(p: Plantilla, perfil: DatosPerfil, hoy = ''): Paso[] 
     // Un bloque vacío no deja su descanso de entrada colgando
     if (pasos.length === desde && pasos.at(-1)?.tipo === 'descanso') pasos.pop()
   })
-  return pasos
+  return conCambiosDePeso(pasos)
+}
+
+/**
+ * Mancuerna regulable (v0.6.0): antes del primer ejercicio con ella y de cada cambio de peso, el descanso dice a
+ * qué peso ponerla y dura al menos DESCANSO_CAMBIO_PESO segundos si hay que cambiarla. Sin descanso delante, se añade.
+ */
+function conCambiosDePeso(pasos: Paso[]): Paso[] {
+  const r: Paso[] = []
+  let actual: number | null = null
+  for (const p of pasos) {
+    if (p.tipo === 'trabajo' && p.kg !== null && ejercicio(p.ejercicio).grupo === 'mancuerna' && p.kg !== actual) {
+      const cambio = actual !== null
+      const anterior = r.at(-1)
+      if (anterior?.tipo === 'descanso') r[r.length - 1] = { ...anterior, kg: p.kg, segundos: cambio ? Math.max(anterior.segundos, DESCANSO_CAMBIO_PESO) : anterior.segundos }
+      else r.push({ tipo: 'descanso', bloque: p.bloque, bloqueTipo: p.bloqueTipo, segundos: cambio ? DESCANSO_CAMBIO_PESO : 15, cambio: true, tras: null, kg: p.kg })
+      actual = p.kg
+    }
+    r.push(p)
+  }
+  return r
 }
 
 /** Segundos aproximados de un paso: 3 s por repetición (el doble si es por lados) y un margen para colocarse */

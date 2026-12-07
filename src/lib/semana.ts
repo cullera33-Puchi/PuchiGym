@@ -6,6 +6,7 @@ import { ejercicio, existeEjercicio } from './ejercicios'
 import { lunesDe, sumarDias } from './fechas'
 import { formatearKg, formatearNumero, plural } from './formato'
 import { mediasSemanales } from './peso'
+import { cuentaEnPlan } from './plan'
 import type { BaseDatos, Sesion } from './tipos'
 
 export interface ResumenSemana {
@@ -17,6 +18,8 @@ export interface ResumenSemana {
   objetivoBici: number
   cumplida: boolean
   minutos: number
+  /** Minutos de actividad a la semana que se quieren hacer (v0.6.0) */
+  objetivoMinutos: number
   minutosBici: number
   kcal: number
   /** Kilos movidos con la pesa (kilos por repeticiones, por los dos lados si es por lados) */
@@ -38,7 +41,8 @@ export function kgMovidos(s: Sesion): number {
 export function resumenSemana(db: BaseDatos, lunes: string): ResumenSemana {
   const domingo = sumarDias(lunes, 6)
   const sesiones = db.sesiones.filter((s) => s.fecha >= lunes && s.fecha <= domingo).sort((a, b) => a.inicio.localeCompare(b.inicio))
-  const pesas = sesiones.filter((s) => s.tipo === 'pesas').length
+  // La movilidad suma minutos, pero no es una sesión de fuerza del plan (v0.6.0)
+  const pesas = sesiones.filter((s) => s.tipo === 'pesas' && cuentaEnPlan(s)).length
   const bici = sesiones.filter((s) => s.tipo === 'bici').length
   const objetivoPesas = db.perfil?.sesiones_pesas ?? 0
   const objetivoBici = db.perfil?.sesiones_bici ?? 0
@@ -55,6 +59,7 @@ export function resumenSemana(db: BaseDatos, lunes: string): ResumenSemana {
     objetivoBici,
     cumplida: pesas + bici > 0 && pesas >= objetivoPesas && bici >= objetivoBici,
     minutos: Math.round(sesiones.reduce((t, s) => t + s.duracion_s, 0) / 60),
+    objetivoMinutos: db.perfil?.minutos_semana ?? 150,
     minutosBici: Math.round(sesiones.filter((s) => s.tipo === 'bici').reduce((t, s) => t + s.duracion_s, 0) / 60),
     kcal: sesiones.reduce((t, s) => t + s.kcal, 0),
     kgMovidos: Math.round(sesiones.reduce((t, s) => t + kgMovidos(s), 0)),

@@ -5,8 +5,13 @@ import { VERSION_ESQUEMA } from './tipos'
 export function perfilPrueba(cambios: Partial<Perfil> = {}): Perfil {
   return {
     nivel: 'principiante',
-    con_pesa: true,
+    material: 'pesa',
     pesas: [16],
+    mancuerna: [],
+    kg_mancuerna: {},
+    mezclar_mancuerna: false,
+    minutos_semana: 150,
+    musica: { fuerza: null, bici: null, movilidad: null },
     sesiones_pesas: 3,
     sesiones_bici: 2,
     dias_pesas: [0, 2, 4],
@@ -33,7 +38,7 @@ const SERIE_PRUEBA = { ejercicio: 'flexiones', variante: null, kg: null, reps: 5
 
 export function sesionPrueba(fecha: string, tipo: 'pesas' | 'bici', cambios: Partial<Sesion> = {}): Sesion {
   n++
-  const esPruebaNivel = cambios.plantilla === 'prueba' || cambios.plantilla === 'prueba-cuerpo'
+  const esPruebaNivel = cambios.plantilla === 'prueba' || cambios.plantilla === 'prueba-cuerpo' || cambios.plantilla === 'prueba-mancuerna'
   return {
     id: `s${n}`,
     fecha,

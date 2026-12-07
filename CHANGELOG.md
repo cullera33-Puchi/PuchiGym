@@ -1,5 +1,21 @@
 # Cambios
 
+## 0.6.0 (07/12/2026)
+
+Mejoras 2, 3, 4 y 6 de la hoja de ruta, mancuerna regulable y música de Spotify (opción A), pedidas por el usuario. Esquema 3.
+
+- Material (`Perfil.material`: `cuerpo`, `mancuerna` o `pesa`, en lugar de `con_pesa`). Se elige con un control segmentado en el primer uso, en Entrenar y en Ajustes, Nivel y material (`OPCIONES_MATERIAL`, `useCambiarMaterial` en `src/componentes/Material.tsx`). `migrar()` pasa `con_pesa` a `material`.
+- Mancuerna regulable (`Perfil.mancuerna`, `kg_mancuerna`): lo más ligero, lo más pesado y el escalón (`pesosMancuerna`, `PASOS_MANCUERNA`, por defecto de 10 a 15 kg de 2,5 en 2,5). Once ejercicios con su figura (goblet, rumano, zancada atrás, puente, remo, press en suelo, pullover, paseo, peso muerto a una pierna, press de pie y búlgara), tres programas (`mancuerna-inicio`, `mancuerna-fuerza` y `mancuerna-alto`) y prueba de nivel (`PRUEBA_MANCUERNA`, marcas en `MARCAS.mancuerna`, hasta 15 kg). Sin swing, halo, turca ni arrancada con mancuerna (el test del catálogo lo comprueba), y como mucho un ejercicio con mancuerna por bloque alterno, circuito o cada minuto (una sola mancuerna).
+- Peso por ejercicio (`kgMancuerna`, `subirKgMancuerna`): la carga del programa marca el de partida; en el tope de la progresión, «Subir a X kg» al terminar la sesión, después las variantes con el peso máximo y, al final, la propuesta de pesa rusa (`sugerirPesa`). Descanso de 45 s antes de cada cambio de peso, con «Pon la mancuerna a X kilos» en pantalla y por voz (`conCambiosDePeso`, `DESCANSO_CAMBIO_PESO`). La prueba de nivel usa siempre el peso de la prueba.
+- Mezcla con calistenia (`Perfil.mezclar_mancuerna`, `sesionPara`, `MEZCLAS_MANCUERNA`): con material sin pesa, un bloque con mancuerna antes de los estiramientos en cada sesión del programa.
+- Música (opción A, `src/lib/musica.ts`, `src/componentes/Musica.tsx`, `Perfil.musica`): un enlace de Spotify por tipo de sesión (fuerza, bici y movilidad) en Ajustes, Música; un tipo sin lista usa la primera que haya. `normalizarEnlace` admite listas, álbumes, artistas y podcasts, también dentro de un texto y los enlaces cortos, y quita el código de seguimiento; rechaza canciones sueltas. «Poner música» al empezar abre la app de Spotify (`spotify:tipo:id`) y, si no, el enlace web. `navigator.audioSession.type = 'ambient'` para que los pitidos se mezclen con la música (`mezclarConOtraMusica`). El registro anota solo el tipo, nunca el enlace.
+- Minutos a la semana (2, `Perfil.minutos_semana`, 150 por defecto, de 30 a 600 en Ajustes, Tu semana): barra en Hoy junto a la de sesiones (`BarraObjetivo`, `objetivoMinutos` en `resumenSemana`).
+- Hitos del peso (3, `src/lib/hitos.ts`): cada 2 kg y cada 5 % desde la media de la primera semana, hasta el objetivo (o el 70 % del peso de partida). Se miden con la media de 7 días; un hito de kilos pegado a uno de porcentaje se quita. Grupo Hitos en Peso con los conseguidos y el siguiente con su fecha prevista; aviso en Hoy durante 7 días y al apuntar el peso (`novedadPeso`).
+- Movilidad en el descanso (4): sesión `movilidad` de 10 minutos (doce posturas, dos vueltas) con botón en Hoy los días de descanso. No cuenta como sesión de fuerza del plan (`cuentaEnPlan`, `PLANTILLA_MOVILIDAD`) pero suma minutos.
+- Logros (6, `src/lib/logros.ts`): se calculan con lo guardado, sin guardar nada aparte. Primera sesión, 10 a 200 sesiones, primera semana cumplida, minutos de la semana, rachas de 4, 12 y 26 semanas, primer programa terminado, marcas de intermedio y de avanzado, media hora y 10 sesiones de bici, primeros hitos del peso y peso objetivo. Resumen en Progreso y pantalla `/progreso/logros`; los nuevos se enseñan al terminar una sesión de fuerza o de bici (`TarjetaLogrosNuevos`, `nuevosCon`) y al apuntar el peso.
+- `formatearPesa` para los kilos con decimales (12,5).
+- Pruebas: 247 unitarias (nuevas: `src/lib/mancuerna.test.ts`, `src/lib/musica.test.ts` y `src/lib/logros.test.ts`) y 8 recorridos de navegador (nuevo: mancuerna, música, movilidad en el descanso y logros; el entreno guiado comprueba el primer logro).
+
 ## 0.5.1 (07/12/2026)
 
 Revisión del código y de la estabilidad pedida por el usuario: tres revisiones independientes y sus hallazgos, todos corregidos con su prueba. Sin cambio de esquema.

@@ -5,9 +5,10 @@ import { Barra, BarraNavegacion, Chip, Contador, Encabezado, Fila, Grupo } from 
 import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { IconoPesa } from '../componentes/iconos'
+import { HojaMancuerna, NOMBRE_MATERIAL, OPCIONES_MATERIAL, TEXTO_MATERIAL, useCambiarMaterial } from '../componentes/Material'
 import { FilasMarcas, nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, cambiarMaterial, elegirVariante, empezarPrograma, marcarMolestia, quitarMolestia } from '../datos/operaciones'
+import { actualizarPerfil, elegirVariante, empezarPrograma, guardarMancuerna, marcarMolestia, quitarMolestia, subirKgMancuerna } from '../datos/operaciones'
 import { GraficoLinea } from '../componentes/graficos'
 import { evolucionEjercicio } from '../lib/evolucion'
 import { DIAS_MOLESTIA, molestiaActiva, MAX_PROGRESION, incrementoDe } from '../lib/progresion'
@@ -16,14 +17,23 @@ import { biciDeNivel, duracionBici, PRUEBA_BICI, siguienteBici, TEXTO_INTENSIDAD
 import { CATALOGO, ejercicio, existeEjercicio, NOMBRE_GRUPO, NOMBRE_NIVEL, nombreConVariante, type Grupo as GrupoEjercicio } from '../lib/ejercicios'
 import { diaLargo, fechaCorta } from '../lib/fechas'
 import { evaluarMarcas, ultimaPrueba } from '../lib/nivel'
-import { formatearNumero, plural } from '../lib/formato'
+import { formatearNumero, formatearPesa, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
 import { materialDe, progresoPrograma } from '../lib/plan'
 import { PESAS_POSIBLES } from '../lib/pesas'
-import { ejerciciosDe, MINUTOS_PARA_CORTA, PROGRAMAS, programa as buscarPrograma, programaDeNivel, PRUEBAS, sueltasDe, type Plantilla } from '../lib/programas'
+import { ejerciciosDe, MINUTOS_PARA_CORTA, PROGRAMAS, programa as buscarPrograma, PRUEBAS, sesionPara, sueltasDe, type Plantilla } from '../lib/programas'
 import type { Material, Perfil } from '../lib/tipos'
 
 const CLAVE_VISTA = 'puchigym-entrenar-vista'
+
+/** Títulos de los programas de cada material */
+const TITULO_PROGRAMAS: Record<Material, string> = { pesa: 'Con pesa rusa', mancuerna: 'Con mancuerna', cuerpo: 'Sin pesa, calistenia' }
+
+/** Nombre de la vista de fuerza según el material */
+const NOMBRE_VISTA: Record<Material, string> = { pesa: 'Pesa y cuerpo', mancuerna: 'Mancuerna y cuerpo', cuerpo: 'Fuerza' }
+
+/** El perfil añade la mancuerna a la calistenia (en las sesiones de su programa) */
+const llevaMezclaPerfil = (perfil: Perfil) => perfil.material === 'cuerpo' && perfil.mezclar_mancuerna && perfil.mancuerna.length > 0
 
 export function Entrenar() {
   const db = useDatos()
@@ -44,7 +54,7 @@ export function Entrenar() {
           valor={vista}
           onCambio={cambiarVista}
           opciones={[
-            ['pesas', perfil.con_pesa ? 'Pesa y cuerpo' : 'Fuerza'],
+            ['pesas', NOMBRE_VISTA[perfil.material]],
             ['bici', 'Bici'],
           ]}
         />
@@ -70,7 +80,8 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
   const db = useDatos()
   const hoy = useHoy()
   const progreso = progresoPrograma(perfil, db.sesiones)
-  const sig = progreso.siguiente
+  // La siguiente tal y como se hace: en calistenia, con su bloque de mancuerna si se ha pedido (v0.6.0)
+  const sig = progreso.siguiente ? sesionPara(progreso.siguiente, perfil) : null
   const material = materialDe(perfil)
   const minutosSig = sig ? estimarMinutos(crearPasos(sig, perfil, hoy)) : 0
   const subir = useSubirNivel()
@@ -160,40 +171,23 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
   )
 }
 
-/** Con pesa rusa o sin ella: cambia el programa al de tu nivel con ese material */
+/** Pesa rusa, mancuerna o sin pesa: cambia el programa al de tu nivel con ese material */
 function ElegirMaterial({ perfil }: { perfil: Perfil }) {
-  const { avisar, confirmar } = useInterfaz()
-  const [hojaPesa, setHojaPesa] = useState(false)
+  const cambiar = useCambiarMaterial(perfil)
+  const [hoja, setHoja] = useState<'pesa' | 'mancuerna' | null>(null)
   const [pesas, setPesas] = useState<number[]>(perfil.pesas.length ? perfil.pesas : [16])
   const material = materialDe(perfil)
-
-  const cambiar = async (m: Material, nuevas?: number[]) => {
-    const prog = programaDeNivel(perfil.nivel, m)
-    const ok = await confirmar({
-      titulo: m === 'pesa' ? 'Entrenar con pesa rusa' : 'Entrenar sin pesa',
-      texto: `Tu programa pasa a «${prog.nombre}», desde la primera sesión. Lo ya hecho se queda en el historial.`,
-      aceptar: 'Cambiar',
-    })
-    if (!ok) return
-    const error = await intentar((d) => cambiarMaterial(d, m === 'pesa', undefined, nuevas), m === 'pesa' ? 'Material: con pesa' : 'Material: sin pesa')
-    if (error) return avisar(error)
-    setHojaPesa(false)
-    avisar(`Programa: ${prog.nombre}`)
+  const elegir = (m: Material) => {
+    if (m === 'pesa' && !perfil.pesas.length) return setHoja('pesa')
+    if (m === 'mancuerna' && !perfil.mancuerna.length) return setHoja('mancuerna')
+    void cambiar(m)
   }
-
+  const nota = material === 'cuerpo' ? `${TEXTO_MATERIAL.cuerpo}${llevaMezclaPerfil(perfil) ? ' Con un bloque de mancuerna en cada sesión.' : ''} Cuando tengas la pesa, cámbialo aquí.` : TEXTO_MATERIAL[material]
   return (
     <div className="mb-5">
-      <Segmentado
-        etiqueta="Material"
-        valor={material}
-        onCambio={(m) => (m === 'pesa' && !perfil.pesas.length ? setHojaPesa(true) : void cambiar(m))}
-        opciones={[
-          ['cuerpo', 'Sin pesa'],
-          ['pesa', 'Con pesa rusa'],
-        ]}
-      />
-      <p className="mt-1.5 px-1 text-[13px] text-zinc-500">{material === 'cuerpo' ? 'Calistenia: ejercicios con tu peso, sin saltos. Cuando tengas la pesa, cámbialo aquí.' : 'Pesa rusa alternando con ejercicios sin pesa.'}</p>
-      <Hoja abierta={hojaPesa} titulo="¿Qué pesa tienes?" onCerrar={() => setHojaPesa(false)}>
+      <Segmentado etiqueta="Material" valor={material} onCambio={elegir} opciones={OPCIONES_MATERIAL} />
+      <p className="mt-1.5 px-1 text-[13px] text-zinc-500">{nota}</p>
+      <Hoja abierta={hoja === 'pesa'} titulo="¿Qué pesa tienes?" onCerrar={() => setHoja(null)}>
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
             {PESAS_POSIBLES.map((k) => (
@@ -202,11 +196,12 @@ function ElegirMaterial({ perfil }: { perfil: Perfil }) {
               </Chip>
             ))}
           </div>
-          <button className="boton-primario h-12 w-full rounded-xl text-[17px]" disabled={!pesas.length} onClick={() => void cambiar('pesa', pesas)}>
+          <button className="boton-primario h-12 w-full rounded-xl text-[17px]" disabled={!pesas.length} onClick={async () => (await cambiar('pesa', { pesas })) && setHoja(null)}>
             Seguir
           </button>
         </div>
       </Hoja>
+      <HojaMancuerna abierta={hoja === 'mancuerna'} inicial={perfil.mancuerna} boton="Seguir" onCerrar={() => setHoja(null)} onGuardar={async (mancuerna) => (await cambiar('mancuerna', { mancuerna })) && setHoja(null)} />
     </div>
   )
 }
@@ -281,19 +276,20 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
 export function Programas() {
   const db = useDatos()
   const actual = db.perfil?.programa_id
-  const primero: Material = db.perfil && !db.perfil.con_pesa ? 'cuerpo' : 'pesa'
-  const orden: Material[] = primero === 'pesa' ? ['pesa', 'cuerpo'] : ['cuerpo', 'pesa']
+  // Primero los del material con el que entrenas
+  const primero: Material = db.perfil?.material ?? 'pesa'
+  const orden: Material[] = [primero, ...(['pesa', 'mancuerna', 'cuerpo'] as const).filter((m) => m !== primero)]
   return (
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo="Programas" atras="Entrenar" inicio="/entrenar" />
       {orden.map((m) => (
-        <Grupo key={m} titulo={m === 'pesa' ? 'Con pesa rusa' : 'Sin pesa, calistenia'}>
+        <Grupo key={m} titulo={TITULO_PROGRAMAS[m]}>
           {PROGRAMAS.filter((p) => p.material === m).map((p) => (
             <Fila key={p.id} a={`/entrenar/programa/${p.id}`} texto={p.nombre} detalle={`${NOMBRE_NIVEL[p.nivel]}. ${p.semanas} semanas, ${p.sesionesSemana} sesiones por semana`} valor={p.id === actual ? 'En curso' : undefined} />
           ))}
         </Grupo>
       ))}
-      <p className="px-4 text-[13px] text-zinc-500">Con una sola pesa se progresa con más repeticiones, más series, menos descanso y ejercicios a una mano. Si tienes otra pesa, añádela en Ajustes y la app la usará en los ejercicios pesados.</p>
+      <p className="px-4 text-[13px] text-zinc-500">Con una sola pesa se progresa con más repeticiones, más series, menos descanso y ejercicios a una mano. Si tienes otra pesa, añádela en Ajustes y la app la usará en los ejercicios pesados. Con la mancuerna regulable, cada ejercicio sube de peso cuando te sale con margen.</p>
     </div>
   )
 }
@@ -303,22 +299,26 @@ export function ProgramaDetalle() {
   const db = useDatos()
   const navegar = useNavigate()
   const { avisar, confirmar } = useInterfaz()
+  const [hojaMancuerna, setHojaMancuerna] = useState(false)
   const p = buscarPrograma(id)
   if (!p || !db.perfil) return <Navigate to="/entrenar/programas" replace />
   const enCurso = db.perfil.programa_id === p.id
   const progreso = enCurso ? progresoPrograma(db.perfil, db.sesiones) : null
+  const faltaMancuerna = p.material === 'mancuerna' && !db.perfil.mancuerna.length
 
-  const empezar = async () => {
+  const empezar = async (mancuerna?: number[]) => {
+    if (faltaMancuerna && !mancuerna) return setHojaMancuerna(true)
     const ok = await confirmar({
       titulo: enCurso ? 'Volver a empezar' : `Empezar «${p.nombre}»`,
       texto: enCurso
         ? 'El programa vuelve a la primera sesión. Lo ya hecho se queda en el historial.'
-        : `Tu próxima sesión de ${p.material === 'pesa' ? 'pesa' : 'fuerza'} será la primera de este programa${p.material !== materialDe(db.perfil!) ? (p.material === 'pesa' ? ', ya con pesa rusa' : ', ya sin pesa') : ''}. Lo ya hecho se queda en el historial.`,
+        : `Tu próxima sesión de ${p.material === 'pesa' ? 'pesa' : 'fuerza'} será la primera de este programa${p.material !== materialDe(db.perfil!) ? { pesa: ', ya con pesa rusa', mancuerna: ', ya con mancuerna', cuerpo: ', ya sin pesa' }[p.material] : ''}. Lo ya hecho se queda en el historial.`,
       aceptar: enCurso ? 'Volver a empezar' : 'Empezar',
     })
     if (!ok) return
-    const error = await intentar((d) => empezarPrograma(d, p.id), 'Programa elegido')
+    const error = await intentar((d) => empezarPrograma(mancuerna ? guardarMancuerna(d, mancuerna) : d, p.id), 'Programa elegido')
     if (error) return avisar(error)
+    setHojaMancuerna(false)
     avisar(`Programa: ${p.nombre}`)
     navegar('/entrenar')
   }
@@ -327,7 +327,7 @@ export function ProgramaDetalle() {
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo={p.nombre} atras="Programas" inicio="/entrenar/programas" />
       <p className="mb-1 text-[13px] font-medium text-zinc-500 uppercase">
-        {NOMBRE_NIVEL[p.nivel]}. {p.material === 'pesa' ? 'Con pesa rusa' : 'Sin pesa'}
+        {NOMBRE_NIVEL[p.nivel]}. {NOMBRE_MATERIAL[p.material]}
       </p>
       <p className="mb-5 text-[17px]">{p.descripcion}</p>
       <Grupo titulo={`${p.semanas} semanas, ${p.sesionesSemana} sesiones por semana`} pie="Las sesiones se hacen en orden. Si un día no entrenas, la siguiente espera.">
@@ -353,6 +353,7 @@ export function ProgramaDetalle() {
       <button className={`${enCurso ? 'boton-secundario' : 'boton-primario'} h-12 w-full rounded-xl text-[17px]`} onClick={() => void empezar()}>
         {enCurso ? 'Volver a empezar' : 'Empezar este programa'}
       </button>
+      <HojaMancuerna abierta={hojaMancuerna} inicial={db.perfil.mancuerna} boton="Seguir" onCerrar={() => setHojaMancuerna(false)} onGuardar={(pesos) => void empezar(pesos)} />
     </div>
   )
 }
@@ -373,7 +374,7 @@ export function Ejercicios() {
         <Chip activo={grupo === 'todos'} onClick={() => elegir('todos')}>
           Todos
         </Chip>
-        {(['pesa', 'cuerpo', 'movilidad'] as const).map((g) => (
+        {(['pesa', 'mancuerna', 'cuerpo', 'movilidad'] as const).map((g) => (
           <Chip key={g} activo={grupo === g} onClick={() => elegir(g)}>
             {NOMBRE_GRUPO[g]}
           </Chip>
@@ -419,6 +420,13 @@ export function EjercicioDetalle() {
     avisar(molesta ? 'Vuelve a entrar en tus sesiones' : `Durante ${DIAS_MOLESTIA} días se cambia por algo más suave`)
   }
   const nivel = db.perfil?.progresion[id]?.nivel ?? 0
+  // Mancuerna: el peso de este ejercicio, que se puede fijar a mano (v0.6.0)
+  const mancuerna = e.grupo === 'mancuerna' ? (db.perfil?.mancuerna ?? []) : []
+  const kgPropio = db.perfil?.kg_mancuerna[id]
+  const fijarKg = async (kg: number) => {
+    const error = await intentar((d) => subirKgMancuerna(d, id, kg), 'Peso de mancuerna elegido')
+    avisar(error ?? `${e.nombre}: ${formatearPesa(kg)} kg`)
+  }
 
   // Por sesión: la mejor serie de cada día
   const porDia = new Map<string, (typeof historial)[number]>()
@@ -490,13 +498,24 @@ export function EjercicioDetalle() {
           </Grupo>
         )
       )}
+      {mancuerna.length > 0 && (
+        <Grupo titulo="Peso de la mancuerna" pie={kgPropio === undefined ? 'Ahora usa el peso que marca el programa. Si eliges uno, se usará siempre en este ejercicio y la progresión empezará de cero.' : 'Sube solo cuando te salga con margen; la app te lo propone al terminar la sesión.'}>
+          <div className="flex flex-wrap gap-2 px-4 py-3">
+            {mancuerna.map((k) => (
+              <Chip key={k} activo={kgPropio === k} onClick={() => void fijarKg(k)}>
+                {formatearPesa(k)} kg
+              </Chip>
+            ))}
+          </div>
+        </Grupo>
+      )}
       {evolucion.length >= 2 && (
-        <Grupo titulo="Evolución" pie={`Mejor serie de cada sesión${e.grupo === 'pesa' ? ', con su peso' : ''}. Al cambiar de variante, el número puede bajar: el ejercicio es más difícil.`}>
+        <Grupo titulo="Evolución" pie={`Mejor serie de cada sesión${e.grupo === 'pesa' || e.grupo === 'mancuerna' ? ', con su peso' : ''}. Al cambiar de variante, el número puede bajar: el ejercicio es más difícil.`}>
           <div className="px-3 pt-3 pb-1">
             <GraficoLinea
-              puntos={evolucion.map((x) => ({ fecha: x.fecha, valor: x.valor, detalle: `${x.segundos ? `${x.valor} s` : `${x.valor} repeticiones`}${x.kg ? ` con ${x.kg} kg` : ''}. ${nombreConVariante(e, x.variante)}` }))}
+              puntos={evolucion.map((x) => ({ fecha: x.fecha, valor: x.valor, detalle: `${x.segundos ? `${x.valor} s` : `${x.valor} repeticiones`}${x.kg ? ` con ${formatearPesa(x.kg)} kg` : ''}. ${nombreConVariante(e, x.variante)}` }))}
               unidad={e.medida === 'segundos' ? 's' : 'repeticiones'}
-              color={e.grupo === 'pesa' ? 'var(--serie-pesas)' : 'var(--serie-peso)'}
+              color={e.grupo === 'pesa' || e.grupo === 'mancuerna' ? 'var(--serie-pesas)' : 'var(--serie-peso)'}
               etiqueta={`Evolución de ${e.nombre}`}
               desdeCero
             />
@@ -523,7 +542,7 @@ export function EjercicioDetalle() {
               <span className="flex-1 truncate text-[15px]">{nombreConVariante(e, h.variante)}</span>
               <span className="cifras text-[17px] font-semibold">
                 {h.reps !== null ? `${h.reps}` : `${h.segundos} s`}
-                {h.kg ? ` × ${h.kg} kg` : ''}
+                {h.kg ? ` × ${formatearPesa(h.kg)} kg` : ''}
               </span>
             </div>
           ))

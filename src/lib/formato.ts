@@ -2,6 +2,12 @@
 
 const entero = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' })
 const unDecimal = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: 'always' })
+const hastaDos = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })
+
+/** Kilos de una pesa o mancuerna, sin unidad y con los decimales que tengan: 16 → «16», 12.5 → «12,5» (v0.6.0) */
+export function formatearPesa(n: number): string {
+  return hastaDos.format(n)
+}
 
 /** 1650 → «1.650» */
 export function formatearNumero(n: number): string {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DIBUJO_PESA, MEDIDAS, caminoSilla, geometria, interpolar, piezas, suavizar, type Pose } from './dibujo'
+import { DIBUJO_MANCUERNA, DIBUJO_PESA, MEDIDAS, caminoSilla, geometria, interpolar, piezas, suavizar, type Pose } from './dibujo'
 import { FIGURAS } from './poses'
 
 /**
@@ -57,8 +57,22 @@ export function Dibujo({ pose, className = '', etiqueta }: { pose: Pose; classNa
       <circle cx={pz.cabeza.c[0]} cy={pz.cabeza.c[1]} r={pz.cabeza.r} fill="currentColor" />
       {pz.pesa && (
         <g transform={`translate(${pz.pesa.cuerpo[0]} ${pz.pesa.cuerpo[1]}) rotate(${-pz.pesa.angulo})`} className="text-marca-600 dark:text-marca-500">
-          <path d={DIBUJO_PESA.asa} fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-          <path d={DIBUJO_PESA.cuerpo} fill="currentColor" />
+          {pz.pesa.forma === 'disco' ? (
+            <>
+              <circle r={DIBUJO_MANCUERNA.disco.r} fill="currentColor" />
+              <circle r={DIBUJO_MANCUERNA.disco.centro} fill="#fff" fillOpacity="0.7" />
+            </>
+          ) : pz.pesa.forma === 'vertical' ? (
+            <>
+              <path d={DIBUJO_MANCUERNA.vertical.barra} stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+              <path d={DIBUJO_MANCUERNA.vertical.discos} fill="currentColor" />
+            </>
+          ) : (
+            <>
+              <path d={DIBUJO_PESA.asa} fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
+              <path d={DIBUJO_PESA.cuerpo} fill="currentColor" />
+            </>
+          )}
         </g>
       )}
     </svg>

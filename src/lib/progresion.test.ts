@@ -75,7 +75,7 @@ describe('progresión por ejercicio', () => {
     // Solo pesas que se venden: de 22 kg, la de 28 (no hay de 26)
     expect(sugerirPesa({ ...tope, pesas: [22] })).toBe(28)
     expect(sugerirPesa({ ...tope, pesas: [32] })).toBeNull()
-    expect(sugerirPesa({ ...tope, con_pesa: false })).toBeNull()
+    expect(sugerirPesa({ ...tope, material: 'cuerpo' })).toBeNull()
   })
 })
 

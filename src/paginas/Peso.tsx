@@ -1,4 +1,4 @@
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, Flag, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Contador, Encabezado, Grupo } from '../componentes/comunes'
 import { GraficoPeso } from '../componentes/graficos'
@@ -12,6 +12,7 @@ import { diaLargo, fechaCorta, lunesDe, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearDecimal, formatearKg, formatearNumero, leerNumero, plural } from '../lib/formato'
 import { avisosPeso, estadoObjetivo, kgDeKcal, mediaMovil, mediasSemanales, pendientePorKcalSemana, proyectar, tendencia, ultimoPeso, type Tendencia } from '../lib/peso'
 import { sesionesQueCaben } from '../lib/plan'
+import { HITO_KG, HITO_PCT, hitosPeso } from '../lib/hitos'
 import type { Perfil } from '../lib/tipos'
 
 type Rango = 'mes' | 'tres' | 'todo'
@@ -32,6 +33,7 @@ export function Peso() {
   const serie = useMemo(() => mediaMovil(db.pesadas), [db.pesadas])
   const t = useMemo(() => tendencia(db.pesadas, hoy), [db.pesadas, hoy])
   const avisos = useMemo(() => avisosPeso(db.pesadas, objetivo, hoy), [db.pesadas, objetivo, hoy])
+  const hitos = useMemo(() => hitosPeso(db.pesadas, objetivo, hoy), [db.pesadas, objetivo, hoy])
   const ultimo = ultimoPeso(db.pesadas)
   const media = serie.length ? serie[serie.length - 1].media : null
   const semanales = mediasSemanales(db.pesadas)
@@ -158,6 +160,30 @@ export function Peso() {
               </div>
             )}
           </Grupo>
+
+          {hitos && (hitos.conseguidos.length > 0 || hitos.siguiente) && (
+            <Grupo titulo="Hitos" pie={`Cada ${HITO_KG} kg y cada ${HITO_PCT} % menos desde tu peso de partida, ${formatearKg(hitos.inicio)} de media en la primera semana. Cuentan con la media de 7 días, no con una pesada suelta.`}>
+              {hitos.conseguidos.slice(-3).map((h) => (
+                <div key={h.texto} className="fila">
+                  <Check className="size-5 shrink-0 text-[#1baf7a]" strokeWidth={2.5} />
+                  <span className="flex-1 text-[17px]">{h.texto}</span>
+                  <span className="text-[15px] text-zinc-500">{fechaCorta(h.fecha!)}</span>
+                </div>
+              ))}
+              {hitos.siguiente && (
+                <div className="fila">
+                  <Flag className="size-5 shrink-0 text-zinc-400" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[17px]">Siguiente: {hitos.siguiente.texto}</span>
+                    <span className="block text-[13px] text-zinc-500">
+                      Con la media en {formatearKg(hitos.siguiente.kg)}
+                      {hitos.prevista ? `. Al ritmo de ahora, hacia el ${fechaObjetivo(hitos.prevista)}` : ''}
+                    </span>
+                  </span>
+                </div>
+              )}
+            </Grupo>
+          )}
 
           {perfil && t && objetivo !== null && objetivo < t.actual && <PlanObjetivo perfil={perfil} t={t} objetivo={objetivo} />}
 

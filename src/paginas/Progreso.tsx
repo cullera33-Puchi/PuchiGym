@@ -1,7 +1,7 @@
-import { BicepsFlexed, Bike, Check, Flame, MessageSquareText, Settings, Share, Trash2 } from 'lucide-react'
+import { BicepsFlexed, Bike, Check, ChevronRight, Flame, Lock, MessageSquareText, Settings, Share, Trash2, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Dato, Encabezado, Grupo } from '../componentes/comunes'
+import { BarraNavegacion, Dato, Encabezado, Grupo } from '../componentes/comunes'
 import { GraficoBarras } from '../componentes/graficos'
 import { iconoFuerza, IconoPesa } from '../componentes/iconos'
 import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
@@ -12,15 +12,77 @@ import { compartirArchivo, compartirTexto, copiarTexto } from '../lib/compartir'
 import { ejercicio, existeEjercicio, nombreConVariante } from '../lib/ejercicios'
 import { comparativaPruebas, resumenMes, textoAnalisis, textoValor } from '../lib/evolucion'
 import { diaLargo, fechaCorta, hora, sumarMeses } from '../lib/fechas'
-import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero } from '../lib/formato'
+import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, formatearPesa } from '../lib/formato'
 import { cifrasImagen, imagenResumenMes } from '../lib/imagenMes'
+import { calcularLogros, type Logro } from '../lib/logros'
 import { nombreFuerza } from '../lib/plan'
-import { esPrueba, plantilla, usaPesa } from '../lib/programas'
+import { esPrueba, materialDePlantilla, plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
 import { fraseSemana, kgMovidos, racha, semanas, type ResumenSemana } from '../lib/semana'
 import type { Esfuerzo, Sesion } from '../lib/tipos'
 
 const ESFUERZO: Record<Esfuerzo, string> = { facil: 'Fácil', bien: 'Bien', duro: 'Duro' }
+
+/** Los tres últimos logros y el acceso a todos (v0.6.0) */
+function ResumenLogros({ logros, onVer }: { logros: Logro[]; onVer: () => void }) {
+  const hechos = logros.filter((l) => l.fecha).sort((a, b) => b.fecha!.localeCompare(a.fecha!))
+  return (
+    <Grupo titulo="Logros">
+      {hechos.slice(0, 3).map((l) => (
+        <FilaLogro key={l.id} logro={l} />
+      ))}
+      <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={onVer}>
+        <span className="flex-1 text-left text-[17px] text-marca-700 dark:text-marca-500">Ver todos</span>
+        <span className="text-[17px] text-zinc-500">
+          {hechos.length} de {logros.length}
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-zinc-300 dark:text-zinc-600" strokeWidth={2.25} />
+      </button>
+    </Grupo>
+  )
+}
+
+function FilaLogro({ logro: l }: { logro: Logro }) {
+  return (
+    <div className="fila">
+      <span className={`grid size-[30px] shrink-0 place-items-center rounded-[8px] ${l.fecha ? 'bg-[#FF9500] text-white' : 'bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500'}`}>
+        {l.fecha ? <Trophy className="size-[18px]" strokeWidth={2} /> : <Lock className="size-4" strokeWidth={2} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[17px] ${l.fecha ? '' : 'text-zinc-500'}`}>{l.titulo}</span>
+        <span className="block text-[13px] text-zinc-500">{l.fecha ? diaLargo(l.fecha) : l.como}</span>
+      </span>
+    </div>
+  )
+}
+
+/** Todos los logros: los conseguidos, del más reciente al más antiguo, y los que faltan */
+export function Logros() {
+  const db = useDatos()
+  const hoy = useHoy()
+  const logros = useMemo(() => calcularLogros(db, hoy), [db, hoy])
+  const hechos = logros.filter((l) => l.fecha).sort((a, b) => b.fecha!.localeCompare(a.fecha!))
+  const faltan = logros.filter((l) => !l.fecha)
+  return (
+    <div className="mx-auto max-w-lg">
+      <BarraNavegacion titulo="Logros" atras="Progreso" inicio="/progreso" />
+      {hechos.length > 0 && (
+        <Grupo titulo={`Conseguidos, ${hechos.length} de ${logros.length}`}>
+          {hechos.map((l) => (
+            <FilaLogro key={l.id} logro={l} />
+          ))}
+        </Grupo>
+      )}
+      {faltan.length > 0 && (
+        <Grupo titulo="Por conseguir" pie="Se calculan con lo que tienes guardado: si borras una sesión o una pesada, el logro puede volver a faltar.">
+          {faltan.map((l) => (
+            <FilaLogro key={l.id} logro={l} />
+          ))}
+        </Grupo>
+      )}
+    </div>
+  )
+}
 
 export function Progreso() {
   const db = useDatos()
@@ -58,6 +120,7 @@ export function Progreso() {
   const masLarga = bici.reduce<Sesion | null>((m, s) => (!m || s.duracion_s > m.duracion_s ? s : m), null)
   const pruebas = db.sesiones.filter((s) => esPrueba(s.plantilla)).sort((a, b) => b.inicio.localeCompare(a.inicio))
   const avance = useMemo(() => comparativaPruebas(db.sesiones), [db.sesiones])
+  const logros = useMemo(() => calcularLogros(db, hoy), [db, hoy])
 
   return (
     <div className="mx-auto max-w-lg">
@@ -75,6 +138,8 @@ export function Progreso() {
         <Dato valor={total} etiqueta={total === 1 ? 'sesión' : 'sesiones'} />
         <Dato valor={formatearNumero(db.sesiones.reduce((t, s) => t + s.kcal, 0))} etiqueta="kcal en total" />
       </section>
+
+      {total > 0 && <ResumenLogros logros={logros} onVer={() => navegar('/progreso/logros')} />}
 
       {total > 0 ? (
         <>
@@ -97,7 +162,7 @@ export function Progreso() {
               barras={barras}
               unidad={medida === 'kcal' ? 'kcal' : 'min'}
               series={[
-                { nombre: db.perfil?.con_pesa === false ? 'Fuerza' : 'Pesa y cuerpo', color: 'var(--serie-pesas)' },
+                { nombre: { pesa: 'Pesa y cuerpo', mancuerna: 'Mancuerna y cuerpo', cuerpo: 'Fuerza' }[db.perfil?.material ?? 'pesa'], color: 'var(--serie-pesas)' },
                 { nombre: 'Bici', color: 'var(--serie-bici)' },
               ]}
             />
@@ -180,7 +245,7 @@ export function Progreso() {
                   </span>
                   <span className="cifras text-[17px] font-semibold">
                     {r.segundos ? `${r.valor} s` : r.valor}
-                    {r.kg ? ` × ${r.kg} kg` : ''}
+                    {r.kg ? ` × ${formatearPesa(r.kg)} kg` : ''}
                   </span>
                 </div>
               ))}
@@ -369,10 +434,11 @@ function HojaClaude({ abierta, hoy, onCerrar }: { abierta: boolean; hoy: string;
   )
 }
 
-/** Pesa rusa si la sesión la usa; si no, el brazo */
+/** Pesa rusa o mancuerna si la sesión la usó; si no, el brazo */
 function IconoSesion({ s }: { s: Sesion }) {
   const p = plantilla(s.plantilla)
-  const I = iconoFuerza(!p || usaPesa(p))
+  const grupos = new Set(s.series.map((x) => (existeEjercicio(x.ejercicio) ? ejercicio(x.ejercicio).grupo : 'cuerpo')))
+  const I = iconoFuerza(grupos.has('pesa') ? 'pesa' : grupos.has('mancuerna') ? 'mancuerna' : p ? materialDePlantilla(p) : 'pesa')
   return <I className="size-5" />
 }
 
@@ -458,7 +524,7 @@ function HojaSesion({ id, onCerrar }: { id: string | null; onCerrar: () => void 
                     <span className={`cifras text-[15px] ${corta ? 'text-[#FF9500]' : ''}`}>
                       {x.reps !== null ? `${x.reps}` : `${x.segundos} s`}
                       {x.objetivo && !esPrueba(s.plantilla) ? ` de ${x.objetivo}` : ''}
-                      {x.kg ? `, ${x.kg} kg` : ''}
+                      {x.kg ? `, ${formatearPesa(x.kg)} kg` : ''}
                     </span>
                   </div>
                 )

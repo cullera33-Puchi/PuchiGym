@@ -3,12 +3,14 @@
  * Si cambia, se sube VERSION_ESQUEMA y se añade la adaptación en migrar() de src/datos/archivo.ts.
  */
 
-export const VERSION_ESQUEMA = 2
+import type { Musica } from './musica'
+
+export const VERSION_ESQUEMA = 3
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
 
-/** Con qué se entrena la fuerza: pesa rusa o solo el cuerpo (calistenia) */
-export type Material = 'pesa' | 'cuerpo'
+/** Con qué se entrena la fuerza: pesa rusa, mancuerna regulable (v0.6.0) o solo el cuerpo (calistenia) */
+export type Material = 'pesa' | 'mancuerna' | 'cuerpo'
 
 /** Tipo de entreno de un día: «doble» es pesa y bici el mismo día */
 export type TipoDia = 'pesas' | 'bici' | 'doble' | 'descanso'
@@ -31,10 +33,20 @@ export interface Progresion {
 
 export interface Perfil {
   nivel: Nivel
-  /** Tiene pesa rusa (esquema 2). Sin ella, los programas son de calistenia */
-  con_pesa: boolean
-  /** Pesas rusas que tiene, en kg (se conservan aunque se entrene sin pesa) */
+  /** Con qué entrena la fuerza (esquema 3; antes, `con_pesa`). Cada material tiene sus programas */
+  material: Material
+  /** Pesas rusas que tiene, en kg (se conservan aunque se entrene con otro material) */
   pesas: number[]
+  /** Pesos que admite la mancuerna regulable, de menor a mayor (esquema 3). Vacío si no tiene */
+  mancuerna: number[]
+  /** Kilos de la mancuerna en cada ejercicio, cuando se han subido (esquema 3). Sin valor, los del programa */
+  kg_mancuerna: Record<string, number>
+  /** Sin pesa, añadir ejercicios con mancuerna a las sesiones de calistenia (esquema 3) */
+  mezclar_mancuerna: boolean
+  /** Minutos de actividad a la semana que se quieren hacer (esquema 3; 150 por defecto, lo que recomienda la OMS) */
+  minutos_semana: number
+  /** Lista de Spotify de cada tipo de sesión, como enlace (esquema 3). Sin la suya, se usa la primera que haya */
+  musica: Musica
   /** Sesiones por semana */
   sesiones_pesas: number
   sesiones_bici: number

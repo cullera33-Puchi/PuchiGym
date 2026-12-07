@@ -19,12 +19,13 @@ import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, plu
 import { crearPasos, estimarMinutos } from '../lib/pasos'
 import { descartarSubida, evaluarMarcas, subidaDescartada, ultimaPrueba } from '../lib/nivel'
 import { mediaMovil, tendencia, ultimoPeso } from '../lib/peso'
-import { diaDe, materialDe, nombreFuerza, planSemana, siguientePesas, type DiaPlan } from '../lib/plan'
-import { ejerciciosDe, esPrueba, MINUTOS_PARA_CORTA, programaDeNivel, PRUEBAS, sueltasDe, usaPesa, type Plantilla } from '../lib/programas'
+import { hitoReciente, hitosPeso } from '../lib/hitos'
+import { cuentaEnPlan, diaDe, materialDe, nombreFuerza, PLANTILLA_MOVILIDAD, planSemana, siguientePesas, type DiaPlan } from '../lib/plan'
+import { ejerciciosDe, esPrueba, materialDePlantilla, MINUTOS_PARA_CORTA, programaDeNivel, PRUEBAS, sesionPara, sueltasDe, type Plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
 import { fraseSemana, racha, resumenSemana } from '../lib/semana'
 import { pantallaEncendida, prepararAudio } from '../lib/sonido'
-import type { BaseDatos, Perfil, TipoDia } from '../lib/tipos'
+import type { BaseDatos, Material, Perfil, TipoDia } from '../lib/tipos'
 
 export function Hoy() {
   const db = useDatos()
@@ -45,6 +46,7 @@ export function Hoy() {
   const nRacha = useMemo(() => racha(db, hoy), [db, hoy])
   const nf = nombreFuerza(perfil)
   const laFuerza = nf === 'pesa' ? 'la pesa' : 'la fuerza'
+  const movilidadHoy = db.sesiones.some((s) => s.fecha === hoy && !cuentaEnPlan(s))
 
   const cambiarDia = async (fecha: string, tipo: TipoDia | null) => {
     const { error, deshacer } = await intentarDeshacible((d) => fijarDiaPlan(d, fecha, tipo, hoy), 'Plan de un día cambiado')
@@ -79,7 +81,17 @@ export function Hoy() {
           <div className="space-y-3">
             <Etiqueta icono={<Moon className="size-4" />}>Descanso</Etiqueta>
             <h2 className="text-[22px] font-bold">Hoy descansas</h2>
-            <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Descansar también es parte del plan. Si te apetece moverte, la sesión de movilidad dura 6 minutos.</p>
+            {movilidadHoy ? (
+              <p className="flex items-center gap-1.5 text-[15px] text-zinc-600 dark:text-zinc-400">
+                <Check className="size-4 shrink-0 text-marca-600 dark:text-marca-500" strokeWidth={3} />
+                Movilidad hecha. Descansar también es parte del plan.
+              </p>
+            ) : (
+              <>
+                <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Descansar también es parte del plan. Si te apetece moverte, 10 minutos de movilidad sueltan el cuerpo sin cansarlo y suman a tus minutos de la semana.</p>
+                <BotonEmpezar onClick={() => navegar(`/entreno/${PLANTILLA_MOVILIDAD}`)}>Movilidad, 10 minutos</BotonEmpezar>
+              </>
+            )}
             <button className="boton-secundario h-11 w-full rounded-xl" onClick={() => setOtro(true)}>
               Entrenar igualmente
             </button>
@@ -159,7 +171,7 @@ export function Hoy() {
         <div className="tarjeta space-y-4">
           <div className="flex justify-between">
             {plan.dias.map((d) => (
-              <BotonDia key={d.fecha} d={d} hoy={hoy} nf={nf} conPesa={perfil.con_pesa} onClick={() => (d.fecha >= hoy && d.estado !== 'hecho' ? setDiaElegido(d) : undefined)} />
+              <BotonDia key={d.fecha} d={d} hoy={hoy} nf={nf} material={perfil.material} onClick={() => (d.fecha >= hoy && d.estado !== 'hecho' ? setDiaElegido(d) : undefined)} />
             ))}
           </div>
           {plan.juntadas.length > 0 && (
@@ -172,13 +184,16 @@ export function Hoy() {
               Esta semana ya no {plan.noCaben.pesas + plan.noCaben.bici === 1 ? 'cabe' : 'caben'} {[plan.noCaben.pesas ? plural(plan.noCaben.pesas, `sesión de ${nf}`, `sesiones de ${nf}`) : '', plan.noCaben.bici ? plural(plan.noCaben.bici, 'sesión de bici', 'sesiones de bici') : ''].filter(Boolean).join(' y ')}. No pasa nada: el programa sigue donde lo dejaste.
             </p>
           )}
-          <div className={`grid ${perfil.con_pesa || semana.kgMovidos > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800`}>
+          <div className={`grid ${perfil.material !== 'cuerpo' || semana.kgMovidos > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800`}>
             <Dato valor={`${semana.pesas + semana.bici}/${semana.objetivoPesas + semana.objetivoBici}`} etiqueta="sesiones" />
             <Dato valor={formatearNumero(semana.minutos)} etiqueta="minutos" />
             <Dato valor={formatearNumero(semana.kcal)} etiqueta="kcal" />
-            {(perfil.con_pesa || semana.kgMovidos > 0) && <Dato valor={formatearNumero(semana.kgMovidos)} etiqueta="kg movidos" />}
+            {(perfil.material !== 'cuerpo' || semana.kgMovidos > 0) && <Dato valor={formatearNumero(semana.kgMovidos)} etiqueta="kg movidos" />}
           </div>
-          <Barra valor={(semana.pesas + semana.bici) / Math.max(1, semana.objetivoPesas + semana.objetivoBici)} />
+          <div className="space-y-2">
+            <BarraObjetivo etiqueta="Sesiones" valor={semana.pesas + semana.bici} objetivo={semana.objetivoPesas + semana.objetivoBici} />
+            <BarraObjetivo etiqueta="Minutos de actividad" valor={semana.minutos} objetivo={semana.objetivoMinutos} />
+          </div>
           <p className="text-[13px] text-zinc-500">Toca un día para cambiarlo. Si uno se queda sin hacer, el resto de la semana se recoloca sola.</p>
         </div>
       </section>
@@ -233,10 +248,12 @@ function BotonEmpezar({ onClick, children }: { onClick: () => void; children: Re
   )
 }
 
-function SesionPesas({ plantilla, perfil, hoy, nota, onEmpezar }: { plantilla: Plantilla; perfil: Perfil; hoy: string; nota: string; onEmpezar: (corta: boolean) => void }) {
+function SesionPesas({ plantilla: base, perfil, hoy, nota, onEmpezar }: { plantilla: Plantilla; perfil: Perfil; hoy: string; nota: string; onEmpezar: (corta: boolean) => void }) {
+  // Con la mancuerna en la calistenia, la sesión lleva su bloque (v0.6.0)
+  const plantilla = sesionPara(base, perfil)
   const minutos = estimarMinutos(crearPasos(plantilla, perfil, hoy))
   const ids = ejerciciosDe(plantilla)
-  const IconoF = iconoFuerza(perfil.con_pesa)
+  const IconoF = iconoFuerza(materialDePlantilla(plantilla))
   return (
     <div className="space-y-3">
       <Etiqueta icono={<IconoF className="size-4" strokeWidth={2.2} />}>{nota}</Etiqueta>
@@ -285,8 +302,25 @@ function Hecho({ db, dia, onOtro }: { db: BaseDatos; dia: DiaPlan; onOtro: () =>
   )
 }
 
-function BotonDia({ d, hoy, nf, conPesa, onClick }: { d: DiaPlan; hoy: string; nf: string; conPesa: boolean; onClick: () => void }) {
-  const IconoF = iconoFuerza(conPesa)
+/** Barra de lo hecho frente al objetivo de la semana, con el texto encima */
+function BarraObjetivo({ etiqueta, valor, objetivo }: { etiqueta: string; valor: number; objetivo: number }) {
+  const hecho = objetivo > 0 && valor >= objetivo
+  return (
+    <div>
+      <div className="mb-1 flex items-baseline justify-between text-[13px]">
+        <span className="text-zinc-500">{etiqueta}</span>
+        <span className={`cifras font-medium ${hecho ? 'text-marca-700 dark:text-marca-500' : 'text-zinc-600 dark:text-zinc-400'}`}>
+          {formatearNumero(valor)} de {formatearNumero(objetivo)}
+          {hecho && <Check className="ml-1 inline size-3.5 align-[-2px]" strokeWidth={3} />}
+        </span>
+      </div>
+      <Barra valor={objetivo > 0 ? valor / objetivo : 0} />
+    </div>
+  )
+}
+
+function BotonDia({ d, hoy, nf, material, onClick }: { d: DiaPlan; hoy: string; nf: string; material: Material; onClick: () => void }) {
+  const IconoF = iconoFuerza(material)
   const esHoy = d.fecha === hoy
   const nombre = { pesas: nf, bici: 'bici', doble: `${nf} y bici`, descanso: 'descanso' }[d.tipo]
   const estilo =
@@ -351,7 +385,7 @@ function HojaDia({ d, hoy, nf, onCerrar, onCambiar }: { d: DiaPlan | null; hoy: 
 }
 
 function HojaOtro({ abierta, onCerrar, pesas, sueltas, biciNombre, biciId, onElegir }: { abierta: boolean; onCerrar: () => void; pesas: Plantilla | null; sueltas: Plantilla[]; biciNombre: string; biciId: string; onElegir: (ruta: string) => void }) {
-  const IconoF = iconoFuerza(!!pesas && usaPesa(pesas))
+  const IconoF = iconoFuerza(pesas ? materialDePlantilla(pesas) : 'cuerpo')
   return (
     <Hoja abierta={abierta} titulo="¿Qué te apetece?" onCerrar={onCerrar}>
       <div className="lista divide-y divide-zinc-200/80 dark:divide-zinc-800">
@@ -387,6 +421,7 @@ function TarjetaPeso({ db, hoy, onApuntar, onVer }: { db: BaseDatos; hoy: string
   const t = tendencia(db.pesadas, hoy)
   const serie = mediaMovil(db.pesadas)
   const media = serie.length ? serie[serie.length - 1].media : null
+  const hito = hitoReciente(hitosPeso(db.pesadas, db.perfil?.objetivo_kg ?? null, hoy), hoy)
   return (
     <section className="tarjeta mb-4 flex items-center gap-3">
       <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={onVer}>
@@ -399,6 +434,7 @@ function TarjetaPeso({ db, hoy, onApuntar, onVer }: { db: BaseDatos; hoy: string
             {t ? `${formatearCambioKg(t.kgSemana)} por semana` : ultimo ? `Última: ${formatearKg(ultimo.kg)}` : 'Apunta tu peso para ver la tendencia'}
             {ultimo && ultimo.fecha !== hoy ? '. Hoy aún no te has pesado' : ''}
           </span>
+          {hito && <span className="block truncate text-[13px] font-medium text-[#1baf7a]">Hito conseguido: {hito.texto}</span>}
         </span>
       </button>
       <button className="boton-secundario h-10 shrink-0 rounded-full px-4" onClick={onApuntar}>

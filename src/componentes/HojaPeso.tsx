@@ -3,6 +3,7 @@ import { intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { apuntarPeso } from '../datos/operaciones'
 import { hoyIso, sumarDias } from '../lib/fechas'
 import { formatearKg, leerNumero } from '../lib/formato'
+import { novedadPeso } from '../lib/logros'
 import { ultimoPeso } from '../lib/peso'
 import { Segmentado, Hoja, useInterfaz } from './Interfaz'
 
@@ -28,10 +29,18 @@ export function HojaPeso({ abierta, onCerrar }: { abierta: boolean; onCerrar: ()
   const guardar = async () => {
     if (!valido || valor === null) return
     const fecha = dia === 'hoy' ? hoyIso() : sumarDias(hoyIso(), -1)
-    const { error, deshacer } = await intentarDeshacible((d) => apuntarPeso(d, { fecha, kg: valor, cintura: valorCintura }), 'Peso apuntado')
+    const pesada = { fecha, kg: valor, cintura: valorCintura }
+    // Hito o logro que trae esta pesada (v0.6.0)
+    let novedad: string | null = null
+    try {
+      novedad = novedadPeso(db, apuntarPeso(db, pesada), hoyIso())
+    } catch {
+      // lo dirá el guardado
+    }
+    const { error, deshacer } = await intentarDeshacible((d) => apuntarPeso(d, pesada), 'Peso apuntado')
     if (error) return avisar(error)
     onCerrar()
-    avisar(`${formatearKg(valor)} apuntados`, { texto: 'Deshacer', fn: () => void deshacer() })
+    avisar(novedad ? `${formatearKg(valor)} apuntados. ${novedad}` : `${formatearKg(valor)} apuntados`, { texto: 'Deshacer', fn: () => void deshacer() }, novedad ? 6000 : undefined)
   }
   return (
     <Hoja

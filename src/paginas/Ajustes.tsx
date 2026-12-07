@@ -1,13 +1,16 @@
-import { CalendarDays, DatabaseBackup, FlaskConical, ScrollText, SunMoon, Volume2 } from 'lucide-react'
+import { CalendarDays, DatabaseBackup, FlaskConical, Music, ScrollText, SunMoon, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useActualizacion } from '../componentes/Actualizacion'
 import { BarraNavegacion, Chip, Contador, Fila, Grupo } from '../componentes/comunes'
 import { IconoPesa } from '../componentes/iconos'
+import { HojaMancuerna, OPCIONES_MATERIAL, textoMancuerna, useCambiarMaterial } from '../componentes/Material'
+import { abrirMusica } from '../componentes/Musica'
+import { describirEnlace, listaPara, normalizarEnlace, NOMBRE_TIPO_MUSICA, TIPOS_MUSICA, type TipoMusica } from '../lib/musica'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, borrarDatosPrueba, cambiarMaterial, empezarDeCero, hayDatosPrueba } from '../datos/operaciones'
+import { actualizarPerfil, borrarDatosPrueba, empezarDeCero, guardarMancuerna, guardarMusica, hayDatosPrueba } from '../datos/operaciones'
 import { resumenArchivo } from '../datos/archivo'
 import { compartirTexto, copiarTexto } from '../lib/compartir'
 import { diaLocal, exportarArchivo, hacerCopia, leerArchivoDeUsuario, leerCopia, listarCopias, restaurar, suscribirCopias, ultimaExportacion, type MetaCopia } from '../lib/copias'
@@ -16,11 +19,10 @@ import { diaLargo, hora, INICIALES } from '../lib/fechas'
 import { plural } from '../lib/formato'
 import { NOMBRE_NIVEL } from '../lib/ejercicios'
 import { diasDobles, nombreFuerza, progresoPrograma, sesionesQueCaben } from '../lib/plan'
-import { programaDeNivel } from '../lib/programas'
 import { borrarRegistro, entradasRegistro, MAX_ENTRADAS, registrar, restaurarRegistro, suscribirRegistro, textoRegistro } from '../lib/registro'
 import { decir, pitar, prepararAudio } from '../lib/sonido'
 import { aplicarTema, guardarTema, leerTema, type Tema } from '../lib/tema'
-import type { DiaSemana, Nivel, Perfil } from '../lib/tipos'
+import type { DiaSemana, Material, Nivel, Perfil } from '../lib/tipos'
 import { APP_VERSION } from '../lib/version'
 
 const PESAS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
@@ -40,6 +42,7 @@ export function Ajustes() {
   const ultima = copias.reduce<MetaCopia | null>((m, c) => (!m || c.creada > m.creada ? c : m), null)
   const total = perfil.sesiones_pesas + perfil.sesiones_bici
   const tema = leerTema()
+  const listasMusica = TIPOS_MUSICA.filter((t) => perfil.musica[t]).length
   return (
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo="Ajustes" atras={(state as { atras?: string } | null)?.atras ?? 'Progreso'} inicio="/" />
@@ -49,6 +52,7 @@ export function Ajustes() {
       </Grupo>
       <Grupo titulo="App">
         <Fila a="/ajustes/guiado" icono={<Baldosa color="#FF2D55" icono={Volume2} />} texto="Pitidos y voz" valor={perfil.sonido && perfil.voz ? 'Los dos' : perfil.sonido ? 'Pitidos' : perfil.voz ? 'Voz' : 'Sin sonido'} />
+        <Fila a="/ajustes/musica" icono={<Baldosa color="#5856D6" icono={Music} />} texto="Música" valor={listasMusica ? plural(listasMusica, 'lista', 'listas') : 'Ninguna'} />
         <Fila a="/ajustes/apariencia" icono={<Baldosa color="#007AFF" icono={SunMoon} />} texto="Apariencia" valor={{ auto: 'Automático', claro: 'Claro', oscuro: 'Oscuro' }[tema]} />
       </Grupo>
       <Grupo titulo="Datos y ayuda">
@@ -84,6 +88,7 @@ const APARTADOS: Record<string, string> = {
   perfil: 'Nivel y material',
   semana: 'Tu semana',
   guiado: 'Pitidos y voz',
+  musica: 'Música',
   apariencia: 'Apariencia',
   copias: 'Copias de seguridad',
   registro: 'Registro e incidencias',
@@ -107,6 +112,7 @@ export function ApartadoAjustes() {
       {apartado === 'perfil' && <Perfil_ perfil={perfil} cambiar={cambiar} />}
       {apartado === 'semana' && <Semana perfil={perfil} cambiar={cambiar} />}
       {apartado === 'guiado' && <Guiado perfil={perfil} cambiar={cambiar} />}
+      {apartado === 'musica' && <MusicaAjustes perfil={perfil} />}
       {apartado === 'apariencia' && <Apariencia />}
       {apartado === 'copias' && <Datos />}
       {apartado === 'registro' && <Registro />}
@@ -119,25 +125,34 @@ type Cambiar = (c: Partial<Perfil>, descripcion: string) => Promise<void>
 
 function Perfil_({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
   const db = useDatos()
-  const { avisar, confirmar } = useInterfaz()
+  const { avisar } = useInterfaz()
+  const cambiarMaterial = useCambiarMaterial(perfil)
+  const [hoja, setHoja] = useState<'mancuerna' | 'mezcla' | 'cambio' | null>(null)
   const progreso = progresoPrograma(perfil, db.sesiones)
   const alternar = (kg: number) => {
     const pesas = perfil.pesas.includes(kg) ? perfil.pesas.filter((p) => p !== kg) : [...perfil.pesas, kg]
-    if (!pesas.length && perfil.con_pesa) return
+    if (!pesas.length && perfil.material === 'pesa') return
     void cambiar({ pesas }, 'Pesas')
   }
-  const conPesa = async (v: boolean) => {
-    const prog = programaDeNivel(perfil.nivel, v ? 'pesa' : 'cuerpo')
-    const ok = await confirmar({
-      titulo: v ? 'Entrenar con pesa rusa' : 'Entrenar sin pesa',
-      texto: `Tu programa pasa a «${prog.nombre}», desde la primera sesión. Lo ya hecho se queda en el historial.`,
-      aceptar: 'Cambiar',
-    })
-    if (!ok) return
-    const error = await intentar((d) => cambiarMaterial(d, v, undefined, v && !perfil.pesas.length ? [16] : undefined), v ? 'Material: con pesa' : 'Material: sin pesa')
-    if (error) return avisar(error)
-    avisar(v && !perfil.pesas.length ? 'Marca abajo qué pesa tienes' : `Programa: ${prog.nombre}`)
+  const elegir = (m: Material) => {
+    if (m === 'pesa' && !perfil.pesas.length) return void cambiarMaterial('pesa', { pesas: [16] }).then((ok) => ok && avisar('Marca abajo qué pesa tienes'))
+    if (m === 'mancuerna' && !perfil.mancuerna.length) return setHoja('cambio')
+    void cambiarMaterial(m)
   }
+  const guardarPesos = async (pesos: number[]) => {
+    const error = await intentar((d) => (hoja === 'mezcla' ? actualizarPerfil(guardarMancuerna(d, pesos), { mezclar_mancuerna: true }) : guardarMancuerna(d, pesos)), 'Mancuerna')
+    if (error) return avisar(error)
+    setHoja(null)
+  }
+  const mezclar = (v: boolean) => {
+    if (v && !perfil.mancuerna.length) return setHoja('mezcla')
+    void cambiar({ mezclar_mancuerna: v }, v ? 'Mancuerna en calistenia: sí' : 'Mancuerna en calistenia: no')
+  }
+  const pie = {
+    pesa: 'Con una sola pesa se usa siempre esa. Con varias, la más ligera para hombros y brazos, y la más pesada para piernas y cadera.',
+    mancuerna: 'Cada ejercicio empieza con un peso según el programa y sube un escalón cuando te sale con margen. Antes de cada ejercicio, la app te dice a cuánto ponerla.',
+    cuerpo: 'Sin pesa, los programas son de calistenia: ejercicios con tu peso, sin saltos.',
+  }[perfil.material]
   return (
     <>
       <Grupo titulo="Tu nivel" pie="El nivel decide las sesiones de bici y el programa que se propone al empezar. Cambiarlo no cambia el programa en curso.">
@@ -155,9 +170,11 @@ function Perfil_({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
         </div>
         <Fila a="/entrenar/programas" texto="Programa" valor={progreso.programa.nombre} />
       </Grupo>
-      <Grupo titulo="Material" pie={perfil.con_pesa ? 'Con una sola pesa se usa siempre esa. Con varias, la más ligera para hombros y brazos, y la más pesada para piernas y cadera.' : 'Sin pesa, los programas son de calistenia: ejercicios con tu peso, sin saltos.'}>
-        <FilaInterruptor texto="Tengo pesa rusa" nota={perfil.con_pesa ? undefined : "Ahora entrenas sin pesa"} activo={perfil.con_pesa} onCambio={(v) => void conPesa(v)} />
-        {perfil.con_pesa && (
+      <Grupo titulo="Material" pie={pie}>
+        <div className="px-4 py-3">
+          <Segmentado<Material> etiqueta="Material" valor={perfil.material} onCambio={elegir} opciones={OPCIONES_MATERIAL} />
+        </div>
+        {perfil.material === 'pesa' && (
           <div className="flex flex-wrap gap-2 px-4 py-3">
             {PESAS.map((kg) => (
               <Chip key={kg} activo={perfil.pesas.includes(kg)} onClick={() => alternar(kg)}>
@@ -166,7 +183,16 @@ function Perfil_({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
             ))}
           </div>
         )}
+        {perfil.material === 'mancuerna' && <Fila texto="Tu mancuerna" detalle={textoMancuerna(perfil.mancuerna)} onClick={() => setHoja('mancuerna')} />}
       </Grupo>
+      {perfil.material === 'cuerpo' && (
+        <Grupo pie="Añade un bloque de mancuerna al final de cada sesión de calistenia, antes de los estiramientos: remo y peso muerto rumano o sentadilla goblet y press en suelo, por turnos.">
+          <FilaInterruptor texto="Añadir ejercicios con mancuerna" activo={perfil.mezclar_mancuerna} onCambio={mezclar} />
+          {perfil.mezclar_mancuerna && <Fila texto="Tu mancuerna" detalle={textoMancuerna(perfil.mancuerna)} onClick={() => setHoja('mancuerna')} />}
+        </Grupo>
+      )}
+      <HojaMancuerna abierta={hoja === 'mancuerna' || hoja === 'mezcla'} inicial={perfil.mancuerna} onCerrar={() => setHoja(null)} onGuardar={(p) => void guardarPesos(p)} />
+      <HojaMancuerna abierta={hoja === 'cambio'} inicial={perfil.mancuerna} boton="Seguir" onCerrar={() => setHoja(null)} onGuardar={async (mancuerna) => (await cambiarMaterial('mancuerna', { mancuerna })) && setHoja(null)} />
     </>
   )
 }
@@ -208,7 +234,7 @@ function Semana({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
   return (
     <Grupo titulo="Tu semana" pie={pie.filter(Boolean).join(' ')}>
       <div className="px-4 pt-3 pb-2">
-        <p className="mb-2 text-[15px]">{perfil.con_pesa ? 'Pesa y cuerpo' : 'Fuerza sin pesa'}</p>
+        <p className="mb-2 text-[15px]">{{ pesa: 'Pesa y cuerpo', mancuerna: 'Mancuerna y cuerpo', cuerpo: 'Fuerza sin pesa' }[perfil.material]}</p>
         <Contador valor={perfil.sesiones_pesas} onCambio={(v) => void cambiar({ sesiones_pesas: v }, 'Sesiones de pesas')} min={0} max={Math.min(6, caben - perfil.sesiones_bici)} etiqueta="sesiones de pesas por semana" />
       </div>
       <Dias etiqueta="Días de pesas" valor={perfil.dias_pesas} otros={perfil.dias_bici} onCambio={(d) => void cambiar({ dias_pesas: d }, 'Días de pesas')} />
@@ -217,6 +243,96 @@ function Semana({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
         <Contador valor={perfil.sesiones_bici} onCambio={(v) => void cambiar({ sesiones_bici: v }, 'Sesiones de bici')} min={0} max={Math.min(7, caben - perfil.sesiones_pesas)} etiqueta="sesiones de bici por semana" />
       </div>
       <Dias etiqueta="Días de bici" valor={perfil.dias_bici} otros={perfil.dias_pesas} onCambio={(d) => void cambiar({ dias_bici: d }, 'Días de bici')} />
+      <div className="px-4 pt-3 pb-3">
+        <p className="mb-2 text-[15px]">Minutos de actividad a la semana</p>
+        <Contador valor={perfil.minutos_semana} onCambio={(v) => void cambiar({ minutos_semana: v }, 'Minutos a la semana')} min={30} max={600} paso={10} etiqueta="minutos a la semana" unidad="min" />
+        <p className="mt-2 text-[13px] text-zinc-500">La OMS recomienda al menos 150 minutos de actividad moderada a la semana. Cuentan la fuerza, la bici y la movilidad.</p>
+      </div>
+    </Grupo>
+  )
+}
+
+/** Una lista de Spotify por tipo de sesión (v0.6.0) */
+function MusicaAjustes({ perfil }: { perfil: Perfil }) {
+  return (
+    <>
+      <p className="mb-5 px-4 text-[15px] text-zinc-600 dark:text-zinc-400">
+        En Spotify, abre la lista, toca Compartir y después Copiar enlace, y pégalo aquí. Al empezar una sesión, «Poner música» abre esa lista en Spotify: dale a reproducir y vuelve a PuchiGym. Los pitidos suenan por encima de la música.
+      </p>
+      {TIPOS_MUSICA.map((t) => (
+        <FilaMusica key={t} perfil={perfil} tipo={t} />
+      ))}
+      <p className="-mt-2 px-4 text-[13px] text-zinc-500">Un tipo sin lista usa la primera que haya: con una sola, sirve para todo. Nada se conecta con tu cuenta de Spotify: solo se guarda el enlace, en este iPhone.</p>
+    </>
+  )
+}
+
+function FilaMusica({ perfil, tipo }: { perfil: Perfil; tipo: TipoMusica }) {
+  const { avisar } = useInterfaz()
+  const guardado = perfil.musica[tipo]
+  const [texto, setTexto] = useState(guardado ?? '')
+  // Lo guardado manda: tras guardar (enlace limpio) o restaurar una copia
+  const [antes, setAntes] = useState(guardado)
+  if (guardado !== antes) {
+    setAntes(guardado)
+    setTexto(guardado ?? '')
+  }
+  const guardar = async (t: string) => {
+    // Sin cambios (el mismo enlace, aunque traiga el código de seguimiento): no se guarda otra vez
+    const limpio = t.trim() ? normalizarEnlace(t) : null
+    if (t.trim() ? limpio !== null && limpio === guardado : guardado === null) {
+      setTexto(guardado ?? '')
+      return
+    }
+    const error = await intentar((d) => guardarMusica(d, tipo, t), t.trim() ? 'Lista de música guardada' : 'Lista de música quitada')
+    if (error) avisar(error)
+  }
+  const pegar = async () => {
+    try {
+      const t = await navigator.clipboard.readText()
+      setTexto(t)
+      await guardar(t)
+    } catch {
+      avisar('No se ha podido leer lo copiado. Mantén pulsado el campo y elige Pegar')
+    }
+  }
+  const usa = listaPara(perfil.musica, tipo)
+  const otro = !guardado && usa ? TIPOS_MUSICA.find((x) => perfil.musica[x] === usa) : undefined
+  return (
+    <Grupo titulo={NOMBRE_TIPO_MUSICA[tipo]} pie={otro ? `Ahora usa la de ${NOMBRE_TIPO_MUSICA[otro].toLowerCase()}.` : undefined}>
+      <div className="flex min-h-11 items-center gap-2 px-4 py-1.5">
+        <input
+          type="url"
+          inputMode="url"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onBlur={() => void guardar(texto)}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          placeholder="Enlace de Spotify"
+          aria-label={`Enlace de Spotify para ${NOMBRE_TIPO_MUSICA[tipo].toLowerCase()}`}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          className="min-w-0 flex-1 truncate bg-transparent text-[17px] outline-none placeholder:text-zinc-400"
+        />
+        {texto ? (
+          <button
+            aria-label={`Quitar la lista de ${NOMBRE_TIPO_MUSICA[tipo].toLowerCase()}`}
+            className="grid size-11 shrink-0 place-items-center text-zinc-400"
+            onClick={() => {
+              setTexto('')
+              void guardar('')
+            }}
+          >
+            <X className="size-5" />
+          </button>
+        ) : (
+          <button className="boton-texto min-h-11 shrink-0 px-1" onClick={() => void pegar()}>
+            Pegar
+          </button>
+        )}
+      </div>
+      {guardado && <Fila texto={describirEnlace(guardado)} detalle="Abrir en Spotify" onClick={() => abrirMusica(guardado, tipo)} />}
     </Grupo>
   )
 }

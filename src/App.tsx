@@ -11,7 +11,7 @@ import { Entreno } from './paginas/Entreno'
 import { Hoy } from './paginas/Hoy'
 import { Peso } from './paginas/Peso'
 import { PrimerUso } from './paginas/PrimerUso'
-import { Progreso } from './paginas/Progreso'
+import { Logros, Progreso } from './paginas/Progreso'
 
 function Rutas() {
   const db = useDatos()
@@ -31,6 +31,7 @@ function Rutas() {
         <Route path="bici-apuntar" element={<BiciApuntar />} />
         <Route path="peso" element={<Peso />} />
         <Route path="progreso" element={<Progreso />} />
+        <Route path="progreso/logros" element={<Logros />} />
         <Route path="ajustes" element={<Ajustes />} />
         <Route path="ajustes/:apartado" element={<ApartadoAjustes />} />
         <Route path="*" element={<Navigate to="/" replace />} />

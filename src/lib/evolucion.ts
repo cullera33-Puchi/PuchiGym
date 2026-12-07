@@ -6,9 +6,10 @@
 import { biciGuiada } from './bici'
 import { ejercicio, existeEjercicio, nombreConVariante, NOMBRE_NIVEL } from './ejercicios'
 import { lunesDe, MESES, sumarDias, ultimoDeMes } from './fechas'
-import { formatearDecimal, formatearKg, formatearNumero } from './formato'
+import { formatearDecimal, formatearKg, formatearNumero, formatearPesa } from './formato'
 import { evaluarMarcas, textoHecho, ultimaPrueba } from './nivel'
 import { mediaMovil, tendencia } from './peso'
+import { textoMancuerna } from './pesas'
 import { materialDe, nombreFuerza } from './plan'
 import { esPrueba, programa } from './programas'
 import { kgMovidos, resumenSemana } from './semana'
@@ -178,7 +179,12 @@ export function textoAnalisis(db: BaseDatos, hoy: string, conPeso: boolean): str
   const sesiones = db.sesiones.filter((s) => s.fecha >= desde && s.fecha <= hoy)
   const nf = nombreFuerza(p)
   const lineas: string[] = []
-  lineas.push(`Entreno en casa sin saltos ni impacto: ${materialDe(p) === 'pesa' ? `pesa rusa (${p.pesas.map((k) => `${k} kg`).join(', ')}) y ejercicios sin pesa` : 'calistenia, sin pesa'}, y bici estática.`)
+  const material = {
+    pesa: `pesa rusa (${p.pesas.map((k) => `${k} kg`).join(', ')}) y ejercicios sin pesa`,
+    mancuerna: `mancuerna regulable (${textoMancuerna(p.mancuerna)}), una sola, y ejercicios sin pesa`,
+    cuerpo: p.mezclar_mancuerna && p.mancuerna.length ? `calistenia sin barra, con un bloque de mancuerna regulable (${textoMancuerna(p.mancuerna)}) en cada sesión` : 'calistenia sin barra, sin pesa',
+  }[materialDe(p)]
+  lineas.push(`Entreno en casa sin saltos ni impacto: ${material}, y bici estática.`)
   lineas.push(`Nivel: ${NOMBRE_NIVEL[p.nivel].toLowerCase()}. Programa: ${programa(p.programa_id)?.nombre ?? p.programa_id}. Objetivo semanal: ${p.sesiones_pesas} de ${nf} y ${p.sesiones_bici} de bici. Ritmo cómodo en la bici: ${p.vatios_comodos} W.`)
   if (conPeso && p.objetivo_kg) lineas.push(`Peso objetivo: ${formatearKg(p.objetivo_kg)}.`)
   lineas.push('', `Últimas ${SEMANAS_ANALISIS} semanas, de la más antigua a la más reciente:`)
@@ -195,7 +201,7 @@ export function textoAnalisis(db: BaseDatos, hoy: string, conPeso: boolean): str
       const ev = evolucionEjercicio(sesiones, ej)
       if (!ev.length) continue
       const e = ejercicio(ej)
-      const fmt = (x: PuntoEvolucion) => `${textoValor(x.valor, x.segundos)}${x.kg ? ` con ${x.kg} kg` : ''} (${nombreConVariante(e, x.variante).toLowerCase()})`
+      const fmt = (x: PuntoEvolucion) => `${textoValor(x.valor, x.segundos)}${x.kg ? ` con ${formatearPesa(x.kg)} kg` : ''} (${nombreConVariante(e, x.variante).toLowerCase()})`
       const a = ev[0]
       const b = ev[ev.length - 1]
       lineas.push(`- ${e.nombre}: ${ev.length === 1 ? fmt(a) : `${fmt(a)} a ${fmt(b)}`}, ${ev.length} ${ev.length === 1 ? 'sesión' : 'sesiones'}.`)

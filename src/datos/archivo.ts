@@ -3,12 +3,17 @@
  * Importar deja el dispositivo exactamente igual que el archivo. Si cambia el modelo, migrar() adapta los
  * archivos antiguos para que se sigan pudiendo importar.
  */
+import { pesoCercano } from '../lib/pesas'
 import { programa, programaDeNivel } from '../lib/programas'
-import { VERSION_ESQUEMA, type BaseDatos, type Perfil } from '../lib/tipos'
+import { VERSION_ESQUEMA, type BaseDatos, type Material, type Perfil } from '../lib/tipos'
 import { APP_VERSION } from '../lib/version'
+import { limpiarMusica } from '../lib/musica'
 import { datosIniciales } from './operaciones'
 
 export const FORMATO_ARCHIVO = 1
+
+/** Minutos de actividad a la semana por defecto: los 150 que recomienda la OMS */
+export const MINUTOS_SEMANA = 150
 
 export interface ArchivoPuchiGym {
   app: 'PuchiGym'
@@ -51,15 +56,28 @@ export function validarArchivo(json: unknown): ArchivoPuchiGym {
 /** Adapta datos de cualquier esquema anterior al actual y rellena lo que falte */
 export function migrar(d: Partial<BaseDatos>): BaseDatos {
   const base = datosIniciales()
-  let perfil = (d.perfil ?? null) as Perfil | null
-  if (perfil) {
-    // Un programa que ya no existe pasa al de su nivel
-    // Esquema 2: material, descansos, molestias y progresión por ejercicio
-    const conPesa = perfil.con_pesa ?? true
-    if (!programa(perfil.programa_id)) perfil = { ...perfil, programa_id: programaDeNivel(perfil.nivel, conPesa ? 'pesa' : 'cuerpo').id }
+  // Perfil de cualquier esquema: el 1 y el 2 tenían `con_pesa` en lugar de `material`
+  const leido = (d.perfil ?? null) as (Perfil & { con_pesa?: boolean }) | null
+  let perfil: Perfil | null = null
+  if (leido) {
+    // Esquema 2: descansos, molestias y progresión por ejercicio. Esquema 3: material (antes, con o sin pesa),
+    // mancuerna, kilos por ejercicio, mezcla con calistenia, minutos a la semana y música
+    const { con_pesa: conPesa, ...resto } = leido
+    const material: Material = resto.material ?? (conPesa === false ? 'cuerpo' : 'pesa')
+    const mancuerna = Array.isArray(resto.mancuerna) ? resto.mancuerna.filter((k) => typeof k === 'number' && k > 0).sort((a, b) => a - b) : []
+    const kg = Object.fromEntries(Object.entries(resto.kg_mancuerna ?? {}).filter(([, k]) => typeof k === 'number' && mancuerna.length).map(([ej, k]) => [ej, pesoCercano(k, mancuerna)]))
+    perfil = resto as Perfil
+    // Un programa que ya no existe, o de otro material, pasa al de su nivel
+    const prog = programa(perfil.programa_id)
+    if (!prog || prog.material !== material) perfil = { ...perfil, programa_id: programaDeNivel(perfil.nivel, material).id }
     perfil = {
       ...perfil,
-      con_pesa: conPesa,
+      material,
+      mancuerna,
+      kg_mancuerna: kg,
+      mezclar_mancuerna: resto.mezclar_mancuerna ?? false,
+      minutos_semana: resto.minutos_semana ?? MINUTOS_SEMANA,
+      musica: limpiarMusica(resto.musica),
       variantes: perfil.variantes ?? {},
       descansos: perfil.descansos ?? {},
       molestias: Array.isArray(perfil.molestias) ? perfil.molestias : [],

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
+import { BotonMusica } from '../componentes/Musica'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, guardarSesion, nuevoId } from '../datos/operaciones'
 import { biciGuiada, duracionBici, faseEn, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, type BiciGuiada, type Fase } from '../lib/bici'
@@ -13,7 +15,8 @@ import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
 import { registrar } from '../lib/registro'
 import { decir, pantallaEncendida, pitar, prepararAudio } from '../lib/sonido'
-import type { Esfuerzo, Perfil, Sesion } from '../lib/tipos'
+import type { BaseDatos, Esfuerzo, Perfil, Sesion } from '../lib/tipos'
+import type { Logro } from '../lib/logros'
 
 const COLOR: Record<Fase['intensidad'], string> = { suave: '#34C759', moderado: '#FF9500', fuerte: '#FF3B30' }
 
@@ -183,7 +186,8 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
               ))}
           </Grupo>
         </div>
-        <div className="mx-auto mt-4 w-full max-w-lg">
+        <div className="mx-auto mt-4 w-full max-w-lg space-y-3">
+          <BotonMusica tipo="bici" />
           <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={empezar}>
             <Play className="size-6 fill-current" /> Empezar
           </button>
@@ -240,7 +244,9 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
   const [usarPrueba, setUsarPrueba] = useState(true)
   const [kcalMaquina, setKcalMaquina] = useState('')
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
+  const db = useDatos()
   const [guardada, setGuardada] = useState(false)
+  const [logros, setLogros] = useState<Logro[]>([])
   const [nuevaRef, setNuevaRef] = useState<number | null>(null)
   // Un solo id por sesión y sin guardar dos veces a la vez: un doble toque no la duplica (v0.5.1)
   const [idSesion] = useState(nuevoId)
@@ -279,13 +285,16 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
       incompleta: segundos < duracionBici(bici) - 30,
     }
     const referencia = refPrueba ?? nuevaRef
-    const error = await intentar((d) => {
+    const cambio = (d: BaseDatos) => {
       const conSesion = guardarSesion(d, s)
       return referencia ? actualizarPerfil(conSesion, { vatios_comodos: referencia }) : conSesion
-    }, 'Sesión de bici guardada')
+    }
+    const nuevos = nuevosCon(db, cambio, hoyIso())
+    const error = await intentar(cambio, 'Sesión de bici guardada')
     if (error) return onAviso(error)
     borrarBorrador()
     registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba })
+    setLogros(nuevos)
     setGuardada(true)
   }
 
@@ -327,6 +336,7 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
           </Grupo>
         )}
         <ElegirEsfuerzo valor={esfuerzo} onCambio={setEsfuerzo} disabled={guardada} />
+        {guardada && <TarjetaLogrosNuevos logros={logros} />}
         {sugerida && !guardada && (
           <div className="tarjeta flex items-center gap-3">
             <p className="flex-1 text-[15px]">{esfuerzo === 'facil' ? `Si te ha resultado fácil, sube tu ritmo cómodo a ${sugerida} W.` : `Si te ha costado, baja tu ritmo cómodo a ${sugerida} W.`}</p>
@@ -426,10 +436,11 @@ export function BiciApuntar() {
       esfuerzo,
       incompleta: false,
     }
+    const nuevos = nuevosCon(db, (d) => guardarSesion(d, s), hoyIso())
     const error = await intentar((d) => guardarSesion(d, s), 'Bici apuntada')
     if (error) return avisar(error)
     registrar('info', 'Bici guardada', { min: minutos, guiada: false })
-    avisar(`Bici apuntada: ${minutos} min y ${formatearNumero(kcal)} kcal`)
+    avisar(`Bici apuntada: ${minutos} min y ${formatearNumero(kcal)} kcal${nuevos.length ? `. Logro: ${nuevos[0].titulo.toLowerCase()}` : ''}`, undefined, nuevos.length ? 6000 : undefined)
     navegar(-1)
   }
 

@@ -1,29 +1,32 @@
-import { ChevronDown, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
+import { ChevronDown, Dumbbell, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Contador } from '../componentes/comunes'
 import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
+import { BotonMusica } from '../componentes/Musica'
 import { FilasMarcas, nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
-import { elegirVariante, marcarMolestia, nuevoId, quitarMolestia, terminarSesion } from '../datos/operaciones'
+import { elegirVariante, marcarMolestia, nuevoId, quitarMolestia, subirKgMancuerna, terminarSesion } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
 import { kcalPesas, PESO_POR_DEFECTO } from '../lib/calorias'
 import { ejercicio, nombreConVariante } from '../lib/ejercicios'
 import { borrarBorrador, guardarBorrador, leerBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
 import { diaLocal } from '../lib/fechas'
-import { formatearDuracion, formatearNumero, formatearReloj } from '../lib/formato'
+import { formatearDuracion, formatearNumero, formatearPesa, formatearReloj } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
 import { crearPasos, segundosPaso, textoObjetivo, tipoTiempo, type Paso, type PasoTrabajo } from '../lib/pasos'
 import { ultimoPeso } from '../lib/peso'
+import type { Logro } from '../lib/logros'
 import { evaluarMarcas } from '../lib/nivel'
-import { materialDe, progresoPrograma } from '../lib/plan'
+import { materialDe, PLANTILLA_MOVILIDAD, progresoPrograma } from '../lib/plan'
 import { calcularProgresion, DESCANSO_MIN, DIAS_MOLESTIA, incrementoDe, molestiaActiva, sumarDescansos, varianteSiguiente, type CambioProgresion } from '../lib/progresion'
-import { plantilla as buscarPlantilla, esPrueba, MINUTOS_PARA_CORTA, recortar, type Plantilla } from '../lib/programas'
+import { plantilla as buscarPlantilla, esPrueba, MINUTOS_PARA_CORTA, recortar, sesionPara, type Plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
 import { kgMovidos } from '../lib/semana'
 import { decir, pantallaEncendida, pitar, prepararAudio, reanudarAudio } from '../lib/sonido'
-import { sugerirPesa } from '../lib/pesas'
+import { pesoSiguiente, sugerirPesa, textoKg } from '../lib/pesas'
 import type { Esfuerzo, Perfil, SerieHecha, Sesion, TiemposSesion } from '../lib/tipos'
 
 /** Segundos de «preparado» antes de un ejercicio por tiempo */
@@ -58,7 +61,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const hoy = useHoy()
   const navegar = useNavigate()
   const { avisar, confirmar } = useInterfaz()
-  const completa = buscarPlantilla(plantillaId)!
+  // La sesión tal y como se hace: en calistenia, con su bloque de mancuerna si se ha pedido (v0.6.0)
+  const completa = useMemo(() => sesionPara(buscarPlantilla(plantillaId)!, perfil), [plantillaId, perfil])
   const minutosCompleta = useMemo(() => estimarMin(crearPasos(completa, perfil, hoy)), [completa, perfil, hoy])
   const puedeCorta = !esPrueba(completa.id) && minutosCompleta >= MINUTOS_PARA_CORTA
   const minutosCorta = useMemo(() => estimarMin(crearPasos(recortar(completa), perfil, hoy)), [completa, perfil, hoy])
@@ -87,6 +91,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const [nivelAlEmpezar] = useState(perfil.nivel)
   const subir = useSubirNivel()
   const [subidas, setSubidas] = useState<CambioProgresion[]>([])
+  const [logros, setLogros] = useState<Logro[]>([])
   // Segundos de descanso cambiados en esta sesión, por ejercicio anterior
   const ajustes = useRef<Record<string, number>>(borrador?.ajustes ?? {})
   // Un solo id por entreno y sin guardar dos veces a la vez: un doble toque no duplica la sesión (v0.5.1)
@@ -118,7 +123,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     (p: Paso | undefined, siguiente: PasoTrabajo | null) => {
       if (!p) return
       if (p.tipo === 'descanso') {
-        hablar(siguiente ? `Descanso. Después, ${nombreConVariante(ejercicio(siguiente.ejercicio), siguiente.variante)}` : 'Descanso')
+        const mancuerna = p.kg !== undefined ? `Pon la mancuerna a ${formatearPesa(p.kg)} kilos. ` : ''
+        hablar(siguiente ? `${p.cambio && mancuerna ? '' : 'Descanso. '}${mancuerna}Después, ${nombreConVariante(ejercicio(siguiente.ejercicio), siguiente.variante)}` : 'Descanso')
       } else {
         const e = ejercicio(p.ejercicio)
         const cuanto = p.modo === 'reps' || p.modo === 'emom' ? `${p.objetivo}${p.porLados ? ' por lado' : ''}` : p.modo === 'segundos' ? `${p.objetivo} segundos` : 'al máximo'
@@ -414,11 +420,13 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const guardarSesionHecha = async () => {
     const s = sesionActual()
     const { cambios } = calcularProgresion(perfil, [...db.sesiones, s], s)
+    const nuevos = nuevosCon(db, (d) => terminarSesion(d, s, ajustes.current), hoy)
     const error = await intentar((d) => terminarSesion(d, s, ajustes.current), 'Sesión de fuerza guardada')
     if (error) return avisar(error)
     borrarBorrador()
     registrar('info', 'Sesión guardada', { plantilla: plantilla.id, series: series.length, min: Math.round(duracionTotal / 60), corta, subidas: cambios.length, descansos: Object.keys(ajustes.current).length })
     setSubidas(cambios)
+    setLogros(nuevos)
     setGuardada(s)
   }
 
@@ -430,6 +438,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     const minutos = Math.round(pasos.reduce((s, x) => s + segundosPaso(x), 0) / 60)
     const trabajos = pasos.filter((x): x is PasoTrabajo => x.tipo === 'trabajo')
     const bloques = plantilla.bloques.map((b, i) => ({ b, items: [...new Set(trabajos.filter((x) => x.bloque === i).map((x) => x.ejercicio))] }))
+    const conMancuerna = trabajos.some((x) => x.kg !== null && ejercicio(x.ejercicio).grupo === 'mancuerna')
     return (
       <div className={`${base} overflow-y-auto`}>
         <div className="mx-auto w-full max-w-lg flex-1">
@@ -456,6 +465,12 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
               {corta && <p className="mt-1.5 px-1 text-[13px] text-zinc-500">La mitad de series y menos calentamiento. Cuenta como la sesión del programa.</p>}
             </div>
           )}
+          {conMancuerna && (
+            <p className="mt-4 flex gap-2 rounded-2xl bg-white p-3 text-[15px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+              <Dumbbell className="mt-0.5 size-5 shrink-0 text-marca-600 dark:text-marca-500" />
+              <span>Antes de cada ejercicio con mancuerna, la app te dice el peso. Al cambiarlo, comprueba que los discos quedan bien apretados.</span>
+            </p>
+          )}
           <div className="mt-5 space-y-4">
             {bloques.map(({ b, items }, i) => (
               <section key={i}>
@@ -472,7 +487,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
                           <span className="block truncate text-[15px] font-medium">{nombreConVariante(e, primero.variante)}</span>
                           <span className="block text-[13px] text-zinc-500">
                             {b.tipo === 'tiempo' ? `${primero.objetivo} s` : b.tipo === 'prueba' ? 'Al máximo' : `${cuantas} × ${textoObjetivo(primero)}`}
-                            {primero.kg ? `, ${primero.kg} kg` : ''}
+                            {primero.kg ? `, ${formatearPesa(primero.kg)} kg` : ''}
                           </span>
                           {primero.enLugarDe && <span className="block text-[13px] text-[#FF9500]">En lugar de {ejercicio(primero.enLugarDe).nombre.toLowerCase()}, que te molesta</span>}
                           {primero.porMolestia && <span className="block text-[13px] text-[#FF9500]">Variante más fácil: te molesta</span>}
@@ -485,7 +500,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
             ))}
           </div>
         </div>
-        <div className="mx-auto mt-4 w-full max-w-lg">
+        <div className="mx-auto mt-4 w-full max-w-lg space-y-3">
+          <BotonMusica tipo={plantilla.id === PLANTILLA_MOVILIDAD ? 'movilidad' : 'fuerza'} />
           <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={empezar}>
             <Play className="size-6 fill-current" /> Empezar
           </button>
@@ -498,7 +514,16 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     const kcal = kcalPesas(tiempos.current, pesoKg)
     const kg = kgMovidos({ series } as Sesion)
     const ejercicios = [...new Set(series.map((x) => x.ejercicio))]
-    const propuestas = guardada && db.perfil ? ejercicios.map((ej) => ({ ej, v: varianteSiguiente(db.perfil!, ej) })).filter((x): x is { ej: string; v: number } => x.v !== null) : []
+    // Con mancuerna, primero más peso; con el peso máximo, la variante siguiente (v0.6.0)
+    const ultimoKg = (ej: string) => series.findLast((x) => x.ejercicio === ej)?.kg ?? null
+    const pesos = guardada && db.perfil ? ejercicios.map((ej) => ({ ej, kg: pesoSiguiente(db.perfil!, ej, ultimoKg(ej)) })).filter((x): x is { ej: string; kg: number } => x.kg !== null) : []
+    const propuestas =
+      guardada && db.perfil
+        ? ejercicios
+            .filter((ej) => !pesos.some((x) => x.ej === ej))
+            .map((ej) => ({ ej, v: varianteSiguiente(db.perfil!, ej) }))
+            .filter((x): x is { ej: string; v: number } => x.v !== null)
+        : []
     const pesaNueva = guardada && db.perfil ? sugerirPesa(db.perfil) : null
     const evaluacion = esPrueba(plantilla.id) ? evaluarMarcas(series, materialDe(perfil), nivelAlEmpezar) : null
     const subido = !!db.perfil && db.perfil.nivel !== nivelAlEmpezar
@@ -537,6 +562,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
             </div>
             <p className="mt-2 text-[13px] text-zinc-500">Sirve para saber cuándo subir: si varias sesiones seguidas te resultan fáciles, toca más repeticiones o la siguiente variante.</p>
           </div>
+          {guardada && <TarjetaLogrosNuevos logros={logros} />}
           {guardada && subidas.length > 0 && (
             <div className="tarjeta space-y-1.5 text-[15px]">
               <p className="flex items-center gap-2 font-semibold">
@@ -572,10 +598,37 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
               </div>
             )
           })}
+          {pesos.map(({ ej, kg: nuevoKg }) => {
+            const e = ejercicio(ej)
+            return (
+              <div key={ej} className="tarjeta space-y-2 text-[15px]">
+                <p className="font-semibold">{e.nombre} ya te sale con margen</p>
+                <p className="text-zinc-600 dark:text-zinc-400">Sube la mancuerna a {textoKg(nuevoKg)}. Empezará con las repeticiones del programa.</p>
+                <button
+                  className="boton-secundario h-11 w-full rounded-xl"
+                  onClick={async () => {
+                    const error = await intentar((d) => subirKgMancuerna(d, ej, nuevoKg, new Date().toISOString()), 'Peso de mancuerna subido')
+                    avisar(error ?? `${e.nombre}: ${textoKg(nuevoKg)}`)
+                  }}
+                >
+                  Subir a {textoKg(nuevoKg)}
+                </button>
+              </div>
+            )
+          })}
           {pesaNueva && (
             <div className="tarjeta space-y-1 text-[15px]">
-              <p className="font-semibold">Te vendría bien una pesa de {pesaNueva} kg</p>
-              <p className="text-zinc-600 dark:text-zinc-400">Las piernas y la cadera ya van al máximo con la tuya. Si la compras, añádela en Ajustes y la app la usará en los ejercicios pesados.</p>
+              {perfil.material === 'mancuerna' ? (
+                <>
+                  <p className="font-semibold">Es buen momento para la pesa rusa de {pesaNueva} kg</p>
+                  <p className="text-zinc-600 dark:text-zinc-400">Las piernas o la cadera ya van al máximo con tu mancuerna. Cuando la compres, cámbialo en Ajustes, Nivel y material.</p>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold">Te vendría bien una pesa de {pesaNueva} kg</p>
+                  <p className="text-zinc-600 dark:text-zinc-400">Las piernas y la cadera ya van al máximo con la tuya. Si la compras, añádela en Ajustes y la app la usará en los ejercicios pesados.</p>
+                </>
+              )}
             </div>
           )}
           {esPrueba(plantilla.id) && series.length > 0 && (
@@ -648,6 +701,11 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
           <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
             <p className="text-[17px] font-semibold text-zinc-500 uppercase">{paso.cambio ? 'Prepárate' : 'Descanso'}</p>
             <Reloj valor={restante ?? 0} fraccion={anillo ?? 0} />
+            {paso.kg !== undefined && (
+              <p className="flex items-center gap-2 rounded-2xl bg-marca-50 px-4 py-2.5 text-[20px] font-semibold text-marca-700 dark:bg-marca-900/50 dark:text-marca-300">
+                <Dumbbell className="size-6" /> Pon la mancuerna a {textoKg(paso.kg)}
+              </p>
+            )}
             {!paso.cambio && paso.tras && (
               <div className="flex flex-col items-center gap-1">
                 <div className="flex gap-3">
@@ -669,7 +727,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
                   <p className="text-[17px] font-semibold">{nombreConVariante(ejercicio(siguienteTrabajo.ejercicio), siguienteTrabajo.variante)}</p>
                   <p className="text-[15px] text-zinc-500">
                     {textoObjetivo(siguienteTrabajo)}
-                    {siguienteTrabajo.kg ? `, ${siguienteTrabajo.kg} kg` : ''}
+                    {siguienteTrabajo.kg ? `, ${formatearPesa(siguienteTrabajo.kg)} kg` : ''}
                   </p>
                 </div>
               </div>
@@ -795,7 +853,7 @@ function Trabajo({
       </button>
       <h1 className="text-center text-[26px] leading-tight font-bold">{nombreConVariante(e, paso.variante)}</h1>
       <p className="mt-1 text-center text-[17px] text-zinc-500">
-        {paso.kg ? <span className="font-semibold text-zinc-800 dark:text-zinc-200">{paso.kg} kg. </span> : null}
+        {paso.kg ? <span className="font-semibold text-zinc-800 dark:text-zinc-200">{formatearPesa(paso.kg)} kg. </span> : null}
         {textoObjetivo(paso)}
       </p>
       <div className="flex flex-1 items-center justify-center py-3">

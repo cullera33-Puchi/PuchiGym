@@ -3,6 +3,7 @@ import { subirNivel } from '../datos/operaciones'
 import { MARCAS, evaluarMarcas, NIVEL_SIGUIENTE, textoHecho, ultimaPrueba } from './nivel'
 import { basePrueba, perfilPrueba, sesionPrueba } from './perfilPrueba'
 import { hayPrueba, siguientePesas } from './plan'
+import { PRUEBA_MANCUERNA } from './programas'
 import type { SerieHecha } from './tipos'
 
 const serie = (ejercicio: string, variante: number, reps: number | null, segundos: number | null = null, kg: number | null = null): SerieHecha => ({ ejercicio, variante, kg, reps, segundos, objetivo: 0 })
@@ -38,6 +39,12 @@ describe('subir de nivel', () => {
   it('las marcas son de los ejercicios de su prueba de nivel', () => {
     expect(MARCAS.cuerpo.intermedio.map((m) => m.ejercicio)).toEqual(['flexiones', 'sentadilla', 'plancha'])
     expect(MARCAS.pesa.avanzado.map((m) => m.ejercicio)).toEqual(['flexiones', 'sentadilla-goblet', 'peso-muerto', 'plancha'])
+    // Con mancuerna: los de su prueba y con kilos que una mancuerna de 10 a 15 kg permite
+    const prueba = new Set(PRUEBA_MANCUERNA.bloques.flatMap((b) => b.items.map((it) => it.ejercicio)))
+    for (const m of [...MARCAS.mancuerna.intermedio, ...MARCAS.mancuerna.avanzado]) {
+      expect(prueba.has(m.ejercicio), m.ejercicio).toBe(true)
+      expect(m.kg ?? 0, m.texto).toBeLessThanOrEqual(15)
+    }
   })
 
   it('lo hecho en texto', () => {
@@ -64,7 +71,7 @@ describe('subir de nivel', () => {
 
   it('subir cambia el nivel y el programa, sin otra prueba inicial', () => {
     const ahora = '2026-12-07T10:00:00.000Z'
-    const db = basePrueba({ perfil: perfilPrueba({ con_pesa: false, pesas: [], programa_id: 'calistenia-inicio' }), sesiones: [sesionPrueba('2026-12-01', 'pesas', { plantilla: 'prueba-cuerpo' })] })
+    const db = basePrueba({ perfil: perfilPrueba({ material: 'cuerpo', pesas: [], programa_id: 'calistenia-inicio' }), sesiones: [sesionPrueba('2026-12-01', 'pesas', { plantilla: 'prueba-cuerpo' })] })
     const intermedio = subirNivel(db, ahora)
     expect(intermedio.perfil).toMatchObject({ nivel: 'intermedio', programa_id: 'calistenia-fuerza', programa_desde: ahora })
     const s = siguientePesas(intermedio.perfil!, intermedio.sesiones)
