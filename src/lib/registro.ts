@@ -1,6 +1,6 @@
 /**
  * Registro de errores y eventos de la app, guardado en el dispositivo (localStorage, 400 entradas), para
- * copiarlo y pegarlo en el chat al depurar (Ajustes, Herramientas).
+ * copiarlo y pegarlo en el chat al depurar (Ajustes, Registro e incidencias).
  *
  * Nunca lleva datos personales: ni pesos, ni medidas, ni notas. Solo recuentos, identificadores internos y
  * mensajes técnicos. Toda operación relevante (sesión guardada, copia, restauración, exportación) se anota.
@@ -71,6 +71,12 @@ export function borrarRegistro(): Entrada[] {
   return antes
 }
 
+/** Vuelve a poner lo borrado («Deshacer»), con lo que se haya anotado después */
+export function restaurarRegistro(antes: Entrada[]): void {
+  entradas = [...antes, ...entradas].slice(-MAX_ENTRADAS)
+  guardar()
+}
+
 export function suscribirRegistro(f: () => void): () => void {
   oyentes.add(f)
   return () => oyentes.delete(f)
@@ -85,11 +91,12 @@ function modo(): string {
   }
 }
 
-/** Texto para pegar en el chat: cabecera con versión y dispositivo, y una línea por entrada */
-export function textoRegistro(resumenDatos?: string): string {
+/** Texto para pegar en el chat: la incidencia contada por el usuario (si la hay), cabecera con versión y dispositivo, y una línea por entrada */
+export function textoRegistro(resumenDatos?: string, incidencia?: string): string {
   const cabecera = [`PuchiGym v${APP_VERSION}`, modo(), navigator.userAgent, `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`, new Date().toString(), resumenDatos].filter(Boolean).join(' | ')
   const lineas = entradas.map((e) => `${e.t.replace('T', ' ').slice(5, 19)} [${e.l}] ${e.m}${e.n ? ` (x${e.n})` : ''}${e.x ? ` | ${e.x}` : ''}`)
-  return `${cabecera}\n${lineas.length ? lineas.join('\n') : '(sin entradas)'}`
+  const texto = incidencia?.trim() ? `Incidencia: ${incidencia.trim()}\n\n` : ''
+  return `${texto}${cabecera}\n${lineas.length ? lineas.join('\n') : '(sin entradas)'}`
 }
 
 let instalado = false

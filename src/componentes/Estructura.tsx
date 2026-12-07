@@ -1,6 +1,6 @@
 import { CalendarCheck, ChartColumn } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, type ComponentType } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { registrar } from '../lib/registro'
 import { useVolverDesdeBorde } from './gestos'
 import { IconoBascula, IconoPesa } from './iconos'
@@ -18,11 +18,31 @@ const SECCIONES: { a: string; texto: string; icono: ComponentType<{ className?: 
 
 const DOS_HORAS = 2 * 60 * 60 * 1000
 
+/** Dónde se quedó cada pantalla del historial, para volver al mismo sitio al ir atrás */
+const posiciones = new Map<string, number>()
+
 export function Estructura() {
   const pantalla = useRef<HTMLElement>(null)
   const sombra = useRef<HTMLDivElement>(null)
   useVolverDesdeBorde(pantalla, sombra)
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
+  const tipoNavegacion = useNavigationType()
+  // Cada pantalla nueva empieza arriba; al volver atrás, donde se dejó (v0.3.0: antes, el detalle de un
+  // ejercicio se abría a la altura en la que estaba la lista)
+  const actual = useRef(key)
+  useLayoutEffect(() => {
+    window.history.scrollRestoration = 'manual'
+    const guardar = () => posiciones.set(actual.current, window.scrollY)
+    window.addEventListener('scroll', guardar, { passive: true })
+    return () => window.removeEventListener('scroll', guardar)
+  }, [])
+  useLayoutEffect(() => {
+    actual.current = key
+    const y = tipoNavegacion === 'POP' ? (posiciones.get(key) ?? 0) : 0
+    window.scrollTo(0, y)
+    // La lista puede tardar un fotograma en tener toda su altura
+    if (y) requestAnimationFrame(() => window.scrollTo(0, y))
+  }, [key, tipoNavegacion])
   // Cada pantalla nueva empieza en su sitio, aunque un gesto la dejara movida (como en PuchiFin)
   useLayoutEffect(() => {
     const p = pantalla.current
@@ -39,8 +59,8 @@ export function Estructura() {
     }
   }, [pathname])
   const navegar = useNavigate()
-  // Ajustes cuelga de Progreso
-  const activa = pathname === '/' ? 0 : SECCIONES.findIndex((s, i) => i > 0 && pathname.startsWith(s.a)) >= 0 ? SECCIONES.findIndex((s, i) => i > 0 && pathname.startsWith(s.a)) : pathname.startsWith('/ajustes') ? 3 : -1
+  // Ajustes se abre desde Hoy y desde Progreso: no marca ninguna pestaña
+  const activa = pathname === '/' ? 0 : SECCIONES.findIndex((s, i) => i > 0 && pathname.startsWith(s.a))
 
   // Al volver tras más de dos horas fuera, la app vuelve a Hoy (salvo con una hoja abierta)
   useEffect(() => {

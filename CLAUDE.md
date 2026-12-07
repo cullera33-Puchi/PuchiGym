@@ -34,10 +34,12 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 - Todo cambio de datos pasa por una función pura de `src/datos/operaciones.ts`, aplicada con `intentar()` o `intentarDeshacible()` (aviso con «Deshacer»). Ahí van las comprobaciones, con sus tests.
 - Si cambia el modelo de datos: subir `VERSION_ESQUEMA` en `src/lib/tipos.ts` y añadir la adaptación en `migrar()` de `src/datos/archivo.ts`, para que los archivos antiguos se sigan importando.
 - Cada versión publicada sube `version` en `package.json`, añade su entrada a `CHANGELOG.md` y de 3 a 5 líneas para el usuario en `public/novedades.json` (la más reciente arriba).
-- `registrar()` de `src/lib/registro.ts` anota errores y operaciones relevantes (sesión guardada, copia, restauración, exportación).
+- `registrar()` de `src/lib/registro.ts` anota errores y operaciones relevantes (sesión guardada, copia, restauración, exportación). El usuario lo ve y lo envía en Ajustes, Registro e incidencias: escribe qué ha pasado y lo copia o comparte junto con el registro para pegarlo en el chat; también lo puede borrar, con «Deshacer». Su texto no se guarda.
 - Tests unitarios para el plan de la semana, los pasos del entreno, las calorías, el peso, la semana, el catálogo y el archivo. Las pruebas de navegador (`npm run build` y después `npm run e2e`) recorren la app en un iPhone 17 simulado; toda pantalla o gesto nuevo importante se añade a `tests/e2e/app.e2e.ts`.
 - Figuras: `npm run figuras -- salida.png [ids]` genera una hoja con la postura inicial, la intermedia y la final de cada ejercicio. Todo ejercicio nuevo necesita su figura en `src/figuras/poses.ts` (el test del catálogo lo exige).
 - Estilo iOS: hojas con `Hoja`, confirmaciones con `confirmar()`, listas agrupadas (`Grupo`, `Fila`), interruptores, controles segmentados, barra de pestañas flotante de cristal y vuelta atrás deslizando en las pantallas secundarias. Nada de emojis como iconos.
+- Ajustes es una lista agrupada con un apartado por pantalla (`/ajustes/:apartado`, como en PuchiFin), con engranaje en Hoy y en Progreso. Un apartado nuevo se añade a `APARTADOS` en `src/paginas/Ajustes.tsx`.
+- Desplazamiento: toda pantalla nueva empieza arriba y, al volver atrás, donde se dejó (`Estructura`, v0.3.0).
 - iPhone 17: pantalla de 402 por 874 puntos, @3x, con isla dinámica. Respetar las zonas seguras (`env(safe-area-inset-*)`), campos de 16 px o más (sin zoom al escribir) y zonas táctiles de 44 puntos o más. En el entreno, botones de 56 a 64 puntos.
 - Si una decisión no está en la especificación, pregunta antes de asumir.
 - Mantén actualizado el apartado de estado de este fichero.
@@ -46,6 +48,7 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 
 - v0.1.0 (07/12/2026): primera versión, publicada en GitHub Pages y pendiente de validar por el usuario. Detalle en `CHANGELOG.md`.
 - v0.2.0 (07/12/2026): sin días libres, la bici va detrás de un día de pesa (decisión del usuario).
+- v0.3.0 (07/12/2026), pedida por el usuario tras usarla: el detalle de un ejercicio ya no se abre a media página, Ajustes por apartados con engranaje también en Hoy, Registro e incidencias para pasar problemas al chat y copias de los 3 últimos días.
 
 # Parte 2. Especificación funcional
 
@@ -110,7 +113,7 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas y flexiones qu
 
 ## 10. Datos
 
-- Copia diaria en el iPhone, copia antes de importar, restaurar o borrar, y se conservan las 3 más recientes.
+- Copia diaria en el iPhone, copia manual y copia antes de importar, restaurar o borrar. Se conservan las de los 3 últimos días (hoy y los dos anteriores) y las anteriores se borran solas (decisión del usuario, v0.3.0); siempre queda la más reciente y nunca más de 10 (`copiasSobrantes`).
 - Exportar e importar un archivo JSON. Importar sustituye todo y antes guarda una copia.
 - Datos de prueba (4 semanas inventadas) que se borran de una vez sin tocar lo real.
 

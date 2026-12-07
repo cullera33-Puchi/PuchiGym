@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.3.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Al abrir un ejercicio se ve desde arriba, y al volver la lista sigue donde la dejaste.",
+      "Ajustes por apartados, con el engranaje también en Hoy.",
+      "Registro e incidencias: cuenta qué ha pasado y cópialo o compártelo para pasármelo en el chat. También puedes borrar el registro.",
+      "Copias de seguridad de los 3 últimos días: las anteriores se borran solas."
+    ]
+  },
+  {
     "version": "0.2.0",
     "fecha": "2026-12-07",
     "cambios": [

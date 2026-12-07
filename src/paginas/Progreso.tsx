@@ -57,7 +57,7 @@ export function Progreso() {
       <Encabezado
         titulo="Progreso"
         accion={
-          <button aria-label="Ajustes" className="boton-icono size-11" onClick={() => navegar('/ajustes')}>
+          <button aria-label="Ajustes" className="boton-icono size-11" onClick={() => navegar('/ajustes', { state: { atras: 'Progreso' } })}>
             <Settings className="size-6" />
           </button>
         }

@@ -3,7 +3,7 @@ import { ProveedorActualizacion } from './componentes/Actualizacion'
 import { Estructura } from './componentes/Estructura'
 import { ProveedorInterfaz } from './componentes/Interfaz'
 import { ProveedorDatos, useDatos } from './datos/ProveedorDatos'
-import { Ajustes } from './paginas/Ajustes'
+import { ApartadoAjustes, Ajustes } from './paginas/Ajustes'
 import { BiciApuntar, BiciGuiadaPagina } from './paginas/Bici'
 import { EjercicioDetalle, Ejercicios, Entrenar, ProgramaDetalle, Programas } from './paginas/Entrenar'
 import { Entreno } from './paginas/Entreno'
@@ -31,6 +31,7 @@ function Rutas() {
         <Route path="peso" element={<Peso />} />
         <Route path="progreso" element={<Progreso />} />
         <Route path="ajustes" element={<Ajustes />} />
+        <Route path="ajustes/:apartado" element={<ApartadoAjustes />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

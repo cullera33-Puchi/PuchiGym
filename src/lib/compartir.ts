@@ -46,6 +46,23 @@ export function puedeCompartirArchivos(): boolean {
   }
 }
 
+export type ResultadoTexto = 'compartido' | 'copiado' | 'cancelado' | 'fallo'
+
+/** Comparte un texto con la hoja de compartir (Mensajes, Mail, Claude…); si no hay, lo copia */
+export async function compartirTexto(texto: string, titulo: string): Promise<ResultadoTexto> {
+  if (navigator.share) {
+    try {
+      await navigator.share({ text: texto, title: titulo })
+      registrar('info', 'Texto compartido', titulo)
+      return 'compartido'
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') return 'cancelado'
+      registrar('aviso', `Compartir texto no disponible: ${(e as Error)?.message ?? e}`)
+    }
+  }
+  return (await copiarTexto(texto)) ? 'copiado' : 'fallo'
+}
+
 export async function copiarTexto(texto: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(texto)

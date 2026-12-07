@@ -1,4 +1,4 @@
-import { Bike, Check, Moon, Play, Scale } from 'lucide-react'
+import { Bike, Check, Moon, Play, Scale, Settings } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Barra, Dato, Encabezado } from '../componentes/comunes'
@@ -49,7 +49,15 @@ export function Hoy() {
 
   return (
     <>
-      <Encabezado titulo="Hoy" subtitulo={fechaLarga(hoy)} />
+      <Encabezado
+        titulo="Hoy"
+        subtitulo={fechaLarga(hoy)}
+        accion={
+          <button aria-label="Ajustes" className="boton-icono size-11" onClick={() => navegar('/ajustes', { state: { atras: 'Hoy' } })}>
+            <Settings className="size-6" />
+          </button>
+        }
+      />
       {hayDatosPrueba(db) && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-[13px] text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">Hay datos de prueba. Se borran en Ajustes, Pruebas.</p>}
 
       {/* Lo que toca hoy */}

@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.3.0 (07/12/2026)
+
+- Desplazamiento: cada pantalla nueva empieza arriba y al volver atrás se recupera la posición (`Estructura`, `history.scrollRestoration` manual). Antes, el detalle de un ejercicio se abría a la altura en la que estaba la lista.
+- Ajustes por apartados, como en PuchiFin (`/ajustes/:apartado`): Nivel y pesas, Tu semana, Pitidos y voz, Apariencia, Copias de seguridad, Registro e incidencias y Datos de prueba. Engranaje también en Hoy; Ajustes ya no marca la pestaña Progreso.
+- Registro e incidencias: texto del usuario más el registro técnico para copiar o compartir (`textoRegistro` con incidencia, `compartirTexto`), lista de las últimas entradas con filtro de errores y borrado con confirmación y «Deshacer» (`restaurarRegistro`).
+- Copias: se conservan las de los 3 últimos días, con un tope de 10 y siempre la más reciente (`copiasSobrantes`, `DIAS_COPIAS`). La limpieza se hace también al abrir la app.
+- Pruebas: 94 unitarias y 4 recorridos de navegador (desplazamiento al abrir un ejercicio y al volver, registro, borrado con «Deshacer» y copia manual).
+
 ## 0.2.0 (07/12/2026)
 
 - Sin días libres en lo que queda de semana, la bici que falta va detrás del primer día de pesa que no esté fijado a mano (decisión del usuario). Las pesas no se juntan. `PlanSemana.juntadas` y aviso en Hoy.

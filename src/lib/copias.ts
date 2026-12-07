@@ -3,15 +3,16 @@
  *
  * - Copia diaria automática en el dispositivo (IndexedDB "puchigym-copias"), al abrir la app.
  * - Copia manual y copias automáticas antes de restaurar, importar o borrar.
- * - Se conservan las 3 más recientes, de cualquier tipo (como en PuchiFin). Antes de importar no se repite
- *   la copia si ya hay una de hace menos de 15 minutos.
+ * - Se conservan las de los 3 últimos días (hoy y los dos anteriores), de cualquier tipo, y se borran solas
+ *   (decisión del usuario, v0.3.0). Siempre queda al menos la más reciente y nunca más de 10. Antes de
+ *   importar no se repite la copia si ya hay una de hace menos de 15 minutos.
  * - Exportar: archivo JSON con todos los datos, para guardarlo en Archivos o iCloud Drive y cargarlo
  *   en otro dispositivo. Importar sustituye todo por el contenido del archivo, exactamente igual.
  */
 import { esperarGuardado, obtenerDatos, reemplazarDatos } from '../datos/almacen'
 import { crearArchivo, leerArchivo, resumenArchivo, serializar, validarArchivo, type ArchivoPuchiGym } from '../datos/archivo'
 import { compartirArchivo, type ResultadoCompartir } from './compartir'
-import { hoyIso } from './fechas'
+import { hoyIso, sumarDias } from './fechas'
 import { registrar } from './registro'
 
 export type TipoCopia = 'diaria' | 'manual' | 'antes de restaurar' | 'antes de importar' | 'antes de borrar'
@@ -26,8 +27,10 @@ export interface MetaCopia {
   pesadas: number
 }
 
-/** Copias que se conservan en el iPhone, de cualquier tipo */
-export const MAX_COPIAS = 3
+/** Días que se conservan las copias: hoy y los dos anteriores */
+export const DIAS_COPIAS = 3
+/** Tope por si se hacen muchas copias a mano en pocos días */
+export const MAX_COPIAS = 10
 /** Antes de importar o de actualizar, no se repite la copia si la última es de hace menos de esto */
 const RECIENTE_MS = 15 * 60 * 1000
 const BASE = 'puchigym-copias'
@@ -59,12 +62,14 @@ export function metaDe(archivo: ArchivoPuchiGym, tipo: TipoCopia, creada = new D
   }
 }
 
-/** Qué copias sobran: todas menos las 3 más recientes, sean del tipo que sean */
-export function copiasSobrantes(lista: MetaCopia[]): string[] {
-  return [...lista]
-    .sort((a, b) => b.creada.localeCompare(a.creada))
-    .slice(MAX_COPIAS)
-    .map((m) => m.clave)
+/** Qué copias sobran: las de antes de los 3 últimos días, sean del tipo que sean. Siempre queda la más reciente */
+export function copiasSobrantes(lista: MetaCopia[], hoy = hoyIso()): string[] {
+  const desde = sumarDias(hoy, -(DIAS_COPIAS - 1))
+  const orden = [...lista].sort((a, b) => b.creada.localeCompare(a.creada))
+  const quedan = orden.filter((m) => m.dia >= desde).slice(0, MAX_COPIAS)
+  if (!quedan.length && orden.length) quedan.push(orden[0])
+  const guardar = new Set(quedan.map((m) => m.clave))
+  return orden.filter((m) => !guardar.has(m.clave)).map((m) => m.clave)
 }
 
 /** Hay una copia de hace menos de 15 minutos: los datos de entonces son casi los de ahora */
@@ -156,23 +161,31 @@ export async function hacerCopia(tipo: TipoCopia): Promise<MetaCopia | null> {
     copias.put({ clave: m.clave, archivo })
     meta.put(m)
   })
-  const sobran = copiasSobrantes(await listarCopias())
-  if (sobran.length) {
-    await transaccion('readwrite', (copias, meta) => {
-      for (const c of sobran) {
-        copias.delete(c)
-        meta.delete(c)
-      }
-    })
-  }
+  await limpiarCopias()
   registrar('info', `Copia ${tipo} guardada en el dispositivo`, { sesiones: m.sesiones, pesadas: m.pesadas })
   avisarCambio()
   return m
 }
 
+/** Borra las copias de hace más de 3 días */
+async function limpiarCopias(): Promise<number> {
+  const sobran = copiasSobrantes(await listarCopias())
+  if (!sobran.length) return 0
+  await transaccion('readwrite', (copias, meta) => {
+    for (const c of sobran) {
+      copias.delete(c)
+      meta.delete(c)
+    }
+  })
+  registrar('info', 'Copias antiguas borradas', { copias: sobran.length })
+  avisarCambio()
+  return sobran.length
+}
+
 /** Copia diaria: una al día, al abrir la app. Si se borró a mano la de hoy, no se repite hasta mañana */
 export async function copiaDiaria(): Promise<MetaCopia | null> {
   try {
+    await limpiarCopias()
     if (localStorage.getItem(CLAVE_SALTAR) === hoyIso()) return null
     // El mismo día local que «saltar la de hoy» (v0.34.0: antes, el día UTC)
     const hoy = hoyIso()
