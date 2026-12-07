@@ -7,6 +7,7 @@ import { biciGuiada } from './bici'
 import { ejercicio, existeEjercicio, nombreConVariante, NOMBRE_NIVEL } from './ejercicios'
 import { lunesDe, MESES, sumarDias, ultimoDeMes } from './fechas'
 import { formatearDecimal, formatearKg, formatearNumero } from './formato'
+import { evaluarMarcas, textoHecho, ultimaPrueba } from './nivel'
 import { mediaMovil, tendencia } from './peso'
 import { materialDe, nombreFuerza } from './plan'
 import { esPrueba, programa } from './programas'
@@ -207,6 +208,9 @@ export function textoAnalisis(db: BaseDatos, hoy: string, conPeso: boolean): str
   }
   const pruebas = comparativaPruebas(db.sesiones)
   if (pruebas.length) lineas.push(`Pruebas de nivel, primera y última: ${pruebas.map((x) => `${ejercicio(x.ejercicio).nombre.toLowerCase()} ${textoValor(x.primera, x.segundos)} a ${textoValor(x.ultima, x.segundos)}`).join('; ')}.`)
+  const ultima = ultimaPrueba(db.sesiones, materialDe(p))
+  const subida = evaluarMarcas(ultima?.series ?? [], materialDe(p), p.nivel)
+  if (subida) lineas.push(`Marcas para subir a ${NOMBRE_NIVEL[subida.a].toLowerCase()} en la prueba de nivel: ${subida.marcas.map((m) => `${m.marca.texto.toLowerCase()}${ultima ? ` (en la última prueba: ${textoHecho(m).toLowerCase()})` : ''}`).join('; ')}.`)
   const bici = sesiones.filter((s) => s.tipo === 'bici' && s.bici).sort((a, b) => a.inicio.localeCompare(b.inicio))
   if (bici.length) {
     lineas.push('', `Bici: ${bici.length} sesiones. Vatios medios de cada una: ${bici.map((s) => `${s.bici?.vatios_medios} W en ${s.bici?.minutos} min${s.bici?.guiada ? ` (${biciGuiada(s.bici.guiada)?.nombre.toLowerCase() ?? 'guiada'})` : ''}`).join('; ')}.`)

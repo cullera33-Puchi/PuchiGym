@@ -5,6 +5,7 @@ import { Barra, BarraNavegacion, Chip, Contador, Encabezado, Fila, Grupo } from 
 import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { IconoPesa } from '../componentes/iconos'
+import { FilasMarcas, nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, cambiarMaterial, elegirVariante, empezarPrograma, marcarMolestia, quitarMolestia } from '../datos/operaciones'
 import { GraficoLinea } from '../componentes/graficos'
@@ -12,8 +13,9 @@ import { evolucionEjercicio } from '../lib/evolucion'
 import { DIAS_MOLESTIA, molestiaActiva, MAX_PROGRESION, incrementoDe } from '../lib/progresion'
 import { Figura } from '../figuras/Figura'
 import { biciDeNivel, duracionBici, PRUEBA_BICI, siguienteBici, TEXTO_INTENSIDAD, vatiosObjetivo } from '../lib/bici'
-import { EJERCICIOS, ejercicio, existeEjercicio, NOMBRE_GRUPO, NOMBRE_NIVEL, nombreConVariante, type Grupo as GrupoEjercicio } from '../lib/ejercicios'
+import { CATALOGO, ejercicio, existeEjercicio, NOMBRE_GRUPO, NOMBRE_NIVEL, nombreConVariante, type Grupo as GrupoEjercicio } from '../lib/ejercicios'
 import { diaLargo, fechaCorta } from '../lib/fechas'
+import { evaluarMarcas, ultimaPrueba } from '../lib/nivel'
 import { formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
 import { materialDe, progresoPrograma } from '../lib/plan'
@@ -73,6 +75,9 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
   const sig = progreso.siguiente
   const material = materialDe(perfil)
   const minutosSig = sig ? estimarMinutos(crearPasos(sig, perfil, hoy)) : 0
+  const subir = useSubirNivel()
+  const prueba = useMemo(() => ultimaPrueba(db.sesiones, material), [db.sesiones, material])
+  const subida = evaluarMarcas(prueba?.series ?? [], material, perfil.nivel)
   return (
     <>
       <ElegirMaterial perfil={perfil} />
@@ -117,6 +122,26 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
         )}
       </section>
 
+      {subida && (
+        <Grupo
+          titulo={`Para subir a ${nombreNivel(subida.a)}`}
+          pie={
+            subida.lista
+              ? 'Llegas a todas las marcas.'
+              : prueba
+                ? `Según tu prueba de nivel del ${diaLargo(prueba.fecha)}. Se mide en la prueba, al empezar y al terminar cada programa; cuando llegues a todas, la app te avisa.`
+                : 'Se mide en la prueba de nivel, al empezar y al terminar cada programa; cuando llegues a todas, la app te avisa.'
+          }
+        >
+          <FilasMarcas subida={subida} conPrueba={!!prueba} enLista />
+          {subida.lista && (
+            <button className="fila justify-center text-[17px] font-semibold text-marca-700 dark:text-marca-500" onClick={() => void subir(perfil)}>
+              Subir a {nombreNivel(subida.a)}
+            </button>
+          )}
+        </Grupo>
+      )}
+
       <Grupo titulo="Sesiones sueltas" pie="No cuentan para el programa, pero sí para la semana y las calorías.">
         {[PRUEBAS[material], ...sueltasDe(material)].map((p) => (
           <Fila
@@ -131,7 +156,7 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
 
       <Grupo>
         <Fila a="/entrenar/programas" icono={<IconoPesa className="size-6 text-marca-600" />} texto="Programas" detalle="Por nivel, para cuando acabes este" />
-        <Fila a="/entrenar/ejercicios" icono={<BookOpen className="size-6 text-marca-600" strokeWidth={1.75} />} texto="Ejercicios" detalle={`${EJERCICIOS.length} ejercicios, con su técnica`} />
+        <Fila a="/entrenar/ejercicios" icono={<BookOpen className="size-6 text-marca-600" strokeWidth={1.75} />} texto="Ejercicios" detalle={`${CATALOGO.length} ejercicios, con su técnica`} />
       </Grupo>
     </>
   )
@@ -342,7 +367,7 @@ export function Ejercicios() {
     sessionStorage.setItem('puchigym-ejercicios-grupo', g)
     setGrupo(g)
   }
-  const lista = EJERCICIOS.filter((e) => grupo === 'todos' || e.grupo === grupo)
+  const lista = CATALOGO.filter((e) => grupo === 'todos' || e.grupo === grupo)
   return (
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo="Ejercicios" atras="Entrenar" inicio="/entrenar" />

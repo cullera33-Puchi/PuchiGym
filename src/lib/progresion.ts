@@ -136,6 +136,6 @@ export function arregloMolestia(ej: string, varianteActual: number | null, moles
   if (!molestiaActiva(molestias, ej, hoy)) return null
   const e = ejercicio(ej)
   if (e.variantes && varianteActual !== null && varianteActual > 0) return { tipo: 'variante', variante: varianteActual - 1 }
-  const otro = RECAMBIO[e.zona].find((x) => x !== ej && !molestiaActiva(molestias, x, hoy))
+  const otro = RECAMBIO[e.zona].find((x) => x !== ej && !ejercicio(x).retirado && !molestiaActiva(molestias, x, hoy))
   return otro ? { tipo: 'recambio', ejercicio: otro } : null
 }

@@ -77,6 +77,8 @@ test('entreno guiado: empezar, apuntar, terminar y guardar', async ({ page }) =>
   await page.getByRole('button', { name: 'Terminar', exact: true }).tap()
   await page.getByRole('button', { name: 'Terminar y guardar' }).tap()
   await expect(page.getByRole('heading', { name: 'Sesión terminada' })).toBeVisible()
+  // La prueba de nivel enseña las marcas para subir
+  await expect(page.getByText('Para pasar a intermedio')).toBeVisible()
   await page.getByRole('button', { name: 'Bien', exact: true }).tap()
   await page.getByRole('button', { name: 'Guardar', exact: true }).tap()
   await expect(page.getByRole('heading', { name: 'Guardada' })).toBeVisible()
@@ -193,6 +195,62 @@ test('sin pesa: calistenia, sesión corta, «me molesta», resumen del mes, Clau
   await page.goto('/ajustes/perfil')
   await expect(page.getByRole('heading', { name: 'Nivel y material' })).toBeVisible()
   await expect(page.getByRole('switch', { name: /Tengo pesa rusa/ })).toBeChecked()
+  expect(e).toEqual([])
+})
+
+test('subir de nivel: aviso en Hoy con «Deshacer» y «Ahora no», y marcas en Entrenar', async ({ page }) => {
+  const e = errores(page)
+  await primerUso(page, true)
+  // Una prueba de nivel que llega a las marcas de intermedio, importada en un archivo
+  const serie = (ejercicio: string, variante: number, reps: number | null, segundos: number | null = null) => ({ ejercicio, variante, kg: null, reps, segundos, objetivo: 0 })
+  const archivo = {
+    app: 'PuchiGym',
+    formato: 1,
+    esquema: 2,
+    version_app: '0.5.0',
+    exportado: '2026-12-06T10:00:00.000Z',
+    datos: {
+      esquema: 2,
+      perfil: {
+        nivel: 'principiante', con_pesa: false, pesas: [], sesiones_pesas: 3, sesiones_bici: 2, dias_pesas: [0, 2, 4], dias_bici: [1, 5],
+        programa_id: 'calistenia-inicio', programa_desde: '2026-11-01T00:00:00.000Z', vatios_comodos: 80, objetivo_kg: null, objetivo_fecha: null,
+        variantes: { flexiones: 3 }, descansos: {}, molestias: [], progresion: {}, sonido: true, voz: true, creado: '2026-11-01T00:00:00.000Z',
+      },
+      sesiones: [
+        {
+          id: 'p1', fecha: '2026-12-05', inicio: '2026-12-05T18:00:00.000Z', duracion_s: 1000, tipo: 'pesas', programa_id: null, plantilla: 'prueba-cuerpo', titulo: 'Prueba de nivel',
+          series: [serie('flexiones', 3, 12), serie('sentadilla', 1, 30), serie('plancha', 1, null, 50)], tiempos: null, bici: null, kcal: 80, esfuerzo: 'bien', incompleta: false,
+        },
+      ],
+      pesadas: [],
+      cambios_plan: [],
+    },
+  }
+  await page.goto('/ajustes/copias')
+  await page.locator('input[type=file]').setInputFiles({ name: 'puchigym.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(archivo)) })
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await page.waitForTimeout(500)
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Importar' }).tap()
+  await expect(page.getByText('Archivo importado')).toBeVisible()
+  // Hoy propone subir; se puede deshacer
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Ya puedes pasar a intermedio' })).toBeVisible()
+  await page.getByRole('button', { name: 'Subir a intermedio' }).tap()
+  await expect(page.getByText('Nivel intermedio: Calistenia: fuerza y fondo')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ya puedes pasar a intermedio' })).toBeHidden()
+  await page.getByRole('button', { name: 'Deshacer' }).tap()
+  await expect(page.getByRole('heading', { name: 'Ya puedes pasar a intermedio' })).toBeVisible()
+  // «Ahora no» lo quita de Hoy; en Entrenar siguen las marcas y el botón
+  await page.getByRole('button', { name: 'Ahora no' }).tap()
+  await expect(page.getByRole('heading', { name: 'Ya puedes pasar a intermedio' })).toBeHidden()
+  await page.getByRole('link', { name: 'Entrenar' }).tap()
+  await expect(page.getByText('Para subir a intermedio')).toBeVisible()
+  await expect(page.getByText('10 flexiones completas')).toBeVisible()
+  await expect(page.getByText('Llegas a todas las marcas.')).toBeVisible()
+  await page.getByRole('button', { name: 'Subir a intermedio' }).tap()
+  await expect(page.getByRole('heading', { name: 'Calistenia: fuerza y fondo' })).toBeVisible()
+  await expect(page.getByText('Para subir a avanzado')).toBeVisible()
+  await expect(page.getByText('20 flexiones completas')).toBeVisible()
   expect(e).toEqual([])
 })
 

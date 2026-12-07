@@ -84,11 +84,11 @@ describe('sin pesa', () => {
   it('programas, sesiones sueltas y prueba de nivel sin pesa', () => {
     expect(programaDeNivel('principiante', 'cuerpo').id).toBe('calistenia-inicio')
     expect(programaDeNivel('intermedio', 'cuerpo').id).toBe('calistenia-fuerza')
-    expect(programaDeNivel('avanzado', 'cuerpo').material).toBe('cuerpo')
+    expect(programaDeNivel('avanzado', 'cuerpo').id).toBe('calistenia-alto')
     expect(programaDeNivel('principiante').material).toBe('pesa')
     expect(sueltasDe('cuerpo').some(usaPesa)).toBe(false)
     expect(sueltasDe('cuerpo').length).toBeGreaterThan(0)
-    expect(PROGRAMAS.filter((p) => p.material === 'cuerpo')).toHaveLength(2)
+    expect(PROGRAMAS.filter((p) => p.material === 'cuerpo')).toHaveLength(3)
     const perfil = perfilPrueba({ con_pesa: false, pesas: [], programa_id: 'calistenia-inicio' })
     const s = siguientePesas(perfil, [])
     expect(s.tipo === 'prueba' && s.plantilla.id).toBe('prueba-cuerpo')

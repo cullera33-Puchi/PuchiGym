@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FIGURAS } from '../figuras/poses'
 import { BICI } from './bici'
-import { EJERCICIOS, existeEjercicio } from './ejercicios'
+import { EJERCICIOS, ejercicio, existeEjercicio } from './ejercicios'
 import { PROGRAMAS, PRUEBA, PRUEBA_CUERPO, SUELTAS, usaPesa } from './programas'
 
 describe('catálogo', () => {
@@ -17,6 +17,11 @@ describe('catálogo', () => {
   it('cada ejercicio de las sesiones existe y tiene su figura', () => {
     for (const p of plantillas) for (const b of p.bloques) for (const it of b.items) expect(existeEjercicio(it.ejercicio), `${p.id}: ${it.ejercicio}`).toBe(true)
     for (const e of EJERCICIOS) expect(FIGURAS[e.id], `figura de ${e.id}`).toBeDefined()
+  })
+
+  it('ningún programa, prueba ni sesión suelta usa un ejercicio retirado', () => {
+    for (const p of plantillas) for (const b of p.bloques) for (const it of b.items) expect(ejercicio(it.ejercicio).retirado, `${p.id}: ${it.ejercicio}`).toBeFalsy()
+    expect(ejercicio('sentadilla-pared').retirado).toBe(true)
   })
 
   it('los programas tienen todas sus sesiones', () => {

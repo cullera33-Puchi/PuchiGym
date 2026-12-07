@@ -466,7 +466,7 @@ const K_C = sesion('cal-c', 'Día C', 'Circuito', [
       { ejercicio: 'flexiones', reps: 5 },
       { ejercicio: 'bird-dog', reps: 6 },
       { ejercicio: 'puente', reps: 12 },
-      { ejercicio: 'sentadilla-pared', segundos: 20 },
+      { ejercicio: 'plancha', segundos: 20 },
     ],
   },
 ])
@@ -484,11 +484,11 @@ const K_A3 = sesion('cal-a3', 'Día A', 'Piernas, empuje y costados', [
   },
   {
     tipo: 'series',
-    titulo: 'Sentadilla en la pared y plancha lateral, alternando',
+    titulo: 'Sentadilla y plancha lateral, alternando',
     alternar: true,
     descanso: 30,
     items: [
-      { ejercicio: 'sentadilla-pared', series: 3, segundos: 30 },
+      { ejercicio: 'sentadilla', series: 3, reps: 15 },
       { ejercicio: 'plancha-lateral', series: 3, segundos: 15 },
     ],
   },
@@ -630,7 +630,87 @@ const CALISTENIA_FUERZA: Programa = {
   sesiones: [K1, K2, K3, masDuro(K1, 'cal-1b', 1, 5), masDuro(K2, 'cal-2b', 1, 5), masDuro(K3, 'cal-3b', 1, 0), masDuro(K1, 'cal-1c', 2, 10), masDuro(K2, 'cal-2c', 2, 10), masDuro(K3, 'cal-3c', 2, 0), masDuro(K1, 'cal-1d', 3, 15), masDuro(K2, 'cal-2d', 3, 15), masDuro(K3, 'cal-3d', 3, 0)],
 }
 
-export const PROGRAMAS: Programa[] = [INICIACION, FUERZA_FONDO, UNA_PESA, CALISTENIA_INICIO, CALISTENIA_FUERZA]
+const KV1 = sesion('cal-v1', 'Día 1', 'Piernas y empuje', [
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla búlgara y flexiones, alternando',
+    alternar: true,
+    descanso: 60,
+    items: [
+      { ejercicio: 'sentadilla-bulgara', series: 4, reps: 10 },
+      { ejercicio: 'flexiones', series: 4, reps: 14 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Flexiones en pica y barca, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'pica', series: 4, reps: 8 },
+      { ejercicio: 'barca', series: 4, segundos: 30 },
+    ],
+  },
+])
+
+const KV2 = sesion('cal-v2', 'Día 2', 'Cadera y espalda', [
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto a una pierna e Y, T y W, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'bisagra-una-pierna', series: 4, reps: 12 },
+      { ejercicio: 'ytw', series: 4, reps: 10 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Zancada y plancha lateral, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'zancada', series: 4, reps: 12 },
+      { ejercicio: 'plancha-lateral', series: 4, segundos: 30 },
+    ],
+  },
+])
+
+const KV3 = sesion('cal-v3', 'Día 3', 'Cada minuto', [
+  {
+    tipo: 'emom',
+    titulo: 'Al empezar cada minuto, 15 minutos',
+    minutos: 15,
+    items: [
+      { ejercicio: 'sentadilla', reps: 18 },
+      { ejercicio: 'flexiones', reps: 10 },
+      { ejercicio: 'pica', reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Fondos en silla y superman, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'fondos-silla', series: 4, reps: 12 },
+      { ejercicio: 'superman', series: 4, reps: 12 },
+    ],
+  },
+])
+
+const CALISTENIA_ALTO: Programa = {
+  id: 'calistenia-alto',
+  nombre: 'Calistenia: nivel alto',
+  nivel: 'avanzado',
+  material: 'cuerpo',
+  descripcion: 'Más series y repeticiones de los ejercicios de fuerza y fondo, y 15 minutos de cada minuto. Para cuando llegas a las marcas del nivel avanzado sin pesa.',
+  semanas: 4,
+  sesionesSemana: 3,
+  sesiones: [KV1, KV2, KV3, masDuro(KV1, 'cal-v1b', 1, 5), masDuro(KV2, 'cal-v2b', 1, 5), masDuro(KV3, 'cal-v3b', 1, 0), masDuro(KV1, 'cal-v1c', 2, 10), masDuro(KV2, 'cal-v2c', 2, 10), masDuro(KV3, 'cal-v3c', 2, 0), masDuro(KV1, 'cal-v1d', 3, 15), masDuro(KV2, 'cal-v2d', 3, 15), masDuro(KV3, 'cal-v3d', 3, 0)],
+}
+
+export const PROGRAMAS: Programa[] = [INICIACION, FUERZA_FONDO, UNA_PESA, CALISTENIA_INICIO, CALISTENIA_FUERZA, CALISTENIA_ALTO]
 
 // ---------------------------------------------------------------------------- Sesiones sueltas
 
@@ -666,7 +746,7 @@ export const PRUEBA_CUERPO: Plantilla = {
       tipo: 'prueba',
       titulo: 'Prueba',
       descanso: 90,
-      items: [{ ejercicio: 'flexiones' }, { ejercicio: 'sentadilla' }, { ejercicio: 'sentadilla-pared' }, { ejercicio: 'plancha' }],
+      items: [{ ejercicio: 'flexiones' }, { ejercicio: 'sentadilla' }, { ejercicio: 'plancha' }],
     },
     ESTIRAMIENTOS,
   ],
@@ -768,7 +848,7 @@ export function programa(id: string): Programa | undefined {
   return PROGRAMAS.find((p) => p.id === id)
 }
 
-/** Programa con el que empieza cada nivel. Sin pesa no hay nivel avanzado: se queda en el intermedio */
+/** Programa con el que empieza cada nivel y material */
 export function programaDeNivel(nivel: Nivel, material: Material = 'pesa'): Programa {
   const delMaterial = PROGRAMAS.filter((p) => p.material === material)
   return delMaterial.find((p) => p.nivel === nivel) ?? (nivel === 'avanzado' ? delMaterial[delMaterial.length - 1] : delMaterial[0])

@@ -3,6 +3,7 @@
  * Aquí van las comprobaciones (valores posibles, identificadores únicos), con sus pruebas.
  */
 import { existeEjercicio } from '../lib/ejercicios'
+import { NIVEL_SIGUIENTE } from '../lib/nivel'
 import { fijarDia, limpiarCambios, materialDe, sesionesQueCaben } from '../lib/plan'
 import { calcularProgresion, DIAS_MOLESTIA, sumarDescansos } from '../lib/progresion'
 import { programa, programaDeNivel } from '../lib/programas'
@@ -79,6 +80,18 @@ export function cambiarMaterial(db: BaseDatos, conPesa: boolean, ahora = new Dat
   const cambiaMaterial = p.con_pesa !== conPesa
   const prog = programaDeNivel(p.nivel, conPesa ? 'pesa' : 'cuerpo')
   return guardarPerfil(db, { ...p, con_pesa: conPesa, pesas: nuevas, ...(cambiaMaterial ? { programa_id: prog.id, programa_desde: ahora } : {}) })
+}
+
+/**
+ * Sube al nivel siguiente: el programa pasa al de ese nivel con el mismo material, desde la primera sesión,
+ * y la bici, a las sesiones de ese nivel. Lo ya hecho se queda en el historial.
+ */
+export function subirNivel(db: BaseDatos, ahora = new Date().toISOString()): BaseDatos {
+  const p = db.perfil
+  if (!p) throw new ErrorDatos('Falta completar el primer uso')
+  const a = NIVEL_SIGUIENTE[p.nivel]
+  if (!a) throw new ErrorDatos('Ya estás en el nivel más alto')
+  return guardarPerfil(db, { ...p, nivel: a, programa_id: programaDeNivel(a, materialDe(p)).id, programa_desde: ahora })
 }
 
 /** Cambia la variante de un ejercicio. La progresión de ese ejercicio vuelve a empezar */

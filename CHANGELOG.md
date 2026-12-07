@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.5.0 (07/12/2026)
+
+Pedida por el usuario. Sin cambio de esquema.
+
+- Fuera la sentadilla en la pared: `Ejercicio.retirado` y `CATALOGO` (el catálogo visible). Se quita de la prueba de nivel sin pesa y de las sesiones de calistenia (en el circuito, plancha; en el día A de las semanas 3 y 4, sentadilla). Se conserva en el código para leer el historial; `arregloMolestia` no propone ejercicios retirados.
+- Subir de nivel: `src/lib/nivel.ts` con las marcas de la prueba de nivel por material (`MARCAS`), `evaluarMarcas`, `ultimaPrueba` y `textoHecho`. Operación `subirNivel`. Componentes `FilasMarcas` y `useSubirNivel` (`src/componentes/Nivel.tsx`).
+- Dónde se ve: al terminar una prueba de nivel (con «Subir» después de guardarla), aviso en Hoy con «Deshacer» y «Ahora no» (`descartarSubida`, en `localStorage`) y grupo «Para subir a…» en Entrenar. El texto para Claude incluye las marcas y lo conseguido.
+- Programa nuevo «Calistenia: nivel alto» (`calistenia-alto`), para el nivel avanzado sin pesa. Antes, avanzado sin pesa repetía el programa intermedio.
+- Arreglo: «Sentadilla libre» en lugar de «Sentadilla: sentadilla libre» también en los textos de lo conseguido.
+- Pruebas: 170 unitarias y 6 recorridos de navegador (nuevo: subir de nivel con «Deshacer» y «Ahora no»).
+
 ## 0.4.0 (07/12/2026)
 
 Mejoras 1, 4 a 11, 13 y 14 elegidas por el usuario y modo sin pesa. Esquema 2.

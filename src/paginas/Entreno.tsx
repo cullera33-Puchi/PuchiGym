@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Contador } from '../componentes/comunes'
 import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { FilasMarcas, nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
 import { elegirVariante, marcarMolestia, nuevoId, quitarMolestia, terminarSesion } from '../datos/operaciones'
@@ -14,7 +15,8 @@ import { formatearDuracion, formatearNumero, formatearReloj } from '../lib/forma
 import { vibrar } from '../lib/haptica'
 import { crearPasos, segundosPaso, textoObjetivo, tipoTiempo, type Paso, type PasoTrabajo } from '../lib/pasos'
 import { ultimoPeso } from '../lib/peso'
-import { progresoPrograma } from '../lib/plan'
+import { evaluarMarcas } from '../lib/nivel'
+import { materialDe, progresoPrograma } from '../lib/plan'
 import { calcularProgresion, DESCANSO_MIN, DIAS_MOLESTIA, incrementoDe, molestiaActiva, sumarDescansos, varianteSiguiente, type CambioProgresion } from '../lib/progresion'
 import { plantilla as buscarPlantilla, esPrueba, MINUTOS_PARA_CORTA, recortar, type Plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
@@ -68,6 +70,9 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
   const [info, setInfo] = useState(false)
   const [guardada, setGuardada] = useState<Sesion | null>(null)
+  // El nivel con el que se empezó: si se sube al terminar la prueba, el resultado sigue mirando a ese nivel
+  const [nivelAlEmpezar] = useState(perfil.nivel)
+  const subir = useSubirNivel()
   const [subidas, setSubidas] = useState<CambioProgresion[]>([])
   // Segundos de descanso cambiados en esta sesión, por ejercicio anterior
   const ajustes = useRef<Record<string, number>>({})
@@ -422,6 +427,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
     const ejercicios = [...new Set(series.map((x) => x.ejercicio))]
     const propuestas = guardada && db.perfil ? ejercicios.map((ej) => ({ ej, v: varianteSiguiente(db.perfil!, ej) })).filter((x): x is { ej: string; v: number } => x.v !== null) : []
     const pesaNueva = guardada && db.perfil ? sugerirPesa(db.perfil) : null
+    const evaluacion = esPrueba(plantilla.id) ? evaluarMarcas(series, materialDe(perfil), nivelAlEmpezar) : null
+    const subido = !!db.perfil && db.perfil.nivel !== nivelAlEmpezar
     return (
       <div className={`${base} overflow-y-auto`}>
         <div className="mx-auto w-full max-w-lg flex-1 space-y-5 pt-6">
@@ -507,6 +514,25 @@ function Reproductor({ plantillaId, perfil, cortaInicial }: { plantillaId: strin
                   <span className="cifras font-semibold">{s.reps !== null ? `${s.reps} rep.` : `${s.segundos} s`}</span>
                 </p>
               ))}
+            </div>
+          )}
+          {evaluacion && series.length > 0 && (
+            <div className="tarjeta space-y-2">
+              <p className="text-[17px] font-semibold">{evaluacion.lista ? `Ya puedes pasar a ${nombreNivel(evaluacion.a)}` : `Para pasar a ${nombreNivel(evaluacion.a)}`}</p>
+              <FilasMarcas subida={evaluacion} conPrueba />
+              {subido ? (
+                <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Ahora estás en el nivel {nombreNivel(db.perfil!.nivel)}.</p>
+              ) : evaluacion.lista ? (
+                guardada ? (
+                  <button className="boton-primario h-12 w-full rounded-xl text-[17px] font-semibold" onClick={() => void subir(db.perfil!)}>
+                    Subir a {nombreNivel(evaluacion.a)}
+                  </button>
+                ) : (
+                  <p className="text-[13px] text-zinc-500">Guarda la prueba y podrás subir de nivel.</p>
+                )
+              ) : (
+                <p className="text-[13px] text-zinc-500">Cuando llegues a todas, la app te propone subir. La prueba toca al empezar y al terminar cada programa.</p>
+              )}
             </div>
           )}
         </div>

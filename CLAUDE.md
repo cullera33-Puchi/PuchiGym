@@ -40,6 +40,7 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 - Estilo iOS: hojas con `Hoja`, confirmaciones con `confirmar()`, listas agrupadas (`Grupo`, `Fila`), interruptores, controles segmentados, barra de pestañas flotante de cristal y vuelta atrás deslizando en las pantallas secundarias. Nada de emojis como iconos.
 - Ajustes es una lista agrupada con un apartado por pantalla (`/ajustes/:apartado`, como en PuchiFin), con engranaje en Hoy y en Progreso. Un apartado nuevo se añade a `APARTADOS` en `src/paginas/Ajustes.tsx`.
 - Desplazamiento: toda pantalla nueva empieza arriba y, al volver atrás, donde se dejó (`Estructura`, v0.3.0).
+- Ejercicios retirados (v0.5.0): un ejercicio que el usuario no quiere hacer se marca `retirado` en `src/lib/ejercicios.ts` y se quita de programas, pruebas y sesiones sueltas. Sigue en el código para leer el historial; el catálogo visible es `CATALOGO`. El test del catálogo comprueba que ninguna sesión usa uno retirado.
 - Material (v0.4.0): todo texto que hable de la sesión de fuerza usa `nombreFuerza(perfil)` («pesa» o «fuerza») y todo icono, `iconoFuerza(con_pesa)`. Un programa o una sesión suelta nueva lleva su `material`; con `pesa`, al menos un ejercicio con pesa (el test del catálogo lo comprueba).
 - iPhone 17: pantalla de 402 por 874 puntos, @3x, con isla dinámica. Respetar las zonas seguras (`env(safe-area-inset-*)`), campos de 16 px o más (sin zoom al escribir) y zonas táctiles de 44 puntos o más. En el entreno, botones de 56 a 64 puntos.
 - Si una decisión no está en la especificación, pregunta antes de asumir.
@@ -51,11 +52,13 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 - v0.2.0 (07/12/2026): sin días libres, la bici va detrás de un día de pesa (decisión del usuario).
 - v0.3.0 (07/12/2026), pedida por el usuario tras usarla: el detalle de un ejercicio ya no se abre a media página, Ajustes por apartados con engranaje también en Hoy, Registro e incidencias para pasar problemas al chat y copias de los 3 últimos días.
 - v0.4.0 (07/12/2026): las mejoras 1, 4 a 11, 13 y 14 elegidas por el usuario y modo sin pesa (el usuario aún no tiene la pesa: calistenia y bici hasta que la compre). Esquema 2: `con_pesa`, `descansos`, `molestias` y `progresion` en el perfil y `corta` en la sesión. Pendiente de validar por el usuario.
+- v0.5.0 (07/12/2026), pedida por el usuario: fuera la sentadilla en la pared (no le va bien) y aviso de subida de nivel a intermedio y a avanzado, medido en la prueba de nivel (`src/lib/nivel.ts`). Programa «Calistenia: nivel alto» para el nivel avanzado sin pesa. Sin cambio de esquema. Las marcas las propuso Claude: pendientes de validar por el usuario.
 
 # Parte 2. Especificación funcional
 
 ## 1. Usuario y material
 
+- Empieza en el nivel principiante (07/12/2026) y quiere que la app le avise cuando toque subir a intermedio y a avanzado (apartado 4). No quiere la sentadilla en la pared: no le va bien (07/12/2026, v0.5.0).
 - Nivel bajo al empezar. Aún no tiene pesa rusa (07/12/2026): empieza con calistenia y bici y, si mantiene el ritmo, comprará una (16 kg previstos). Con varias pesas, la app usa la ligera para hombros y brazos y la pesada para piernas y cadera.
 - Con pesa o sin ella (`Perfil.con_pesa`, v0.4.0): se elige en el primer uso («Aún no tengo pesa»), en Entrenar y en Ajustes, Nivel y material. Cambiarlo pasa al programa de su nivel con ese material, desde la primera sesión; lo hecho queda en el historial.
 - Bici estática que marca vatios y tiempo.
@@ -78,10 +81,17 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no te
 
 ## 4. Ejercicios y programas, con pesa o sin ella
 
-- 38 ejercicios (con pesa, sin pesa y movilidad) con técnica, errores habituales, variantes y figura animada (`src/lib/ejercicios.ts`). En la v0.4.0 entran seis sin pesa: peso muerto a una pierna, sentadilla en la pared, Y, T y W boca abajo, sentadilla búlgara, flexiones en pica y barca.
+- 37 ejercicios (con pesa, sin pesa y movilidad) con técnica, errores habituales, variantes y figura animada (`src/lib/ejercicios.ts`). En la v0.4.0 entran seis sin pesa: peso muerto a una pierna, sentadilla en la pared, Y, T y W boca abajo, sentadilla búlgara, flexiones en pica y barca. La sentadilla en la pared se retira en la v0.5.0 a petición del usuario.
 - Todos los ejercicios tienen una escalera de variantes, de más fácil a más difícil (por ejemplo, flexiones en la pared, en una mesa, de rodillas, completas y con pausa); la elegida se recuerda. Los de pesa, desde la v0.4.0, con variantes más difíciles con la misma pesa (pausas y bajadas lentas); la variante «Normal» se ve solo con el nombre.
-- Programas con pesa (`src/lib/programas.ts`): «Primeras 4 semanas» (principiante), «Fuerza y fondo» (intermedio) y «Una pesa, nivel alto». Sin pesa (v0.4.0): «Calistenia: primeras 4 semanas» (principiante) y «Calistenia: fuerza y fondo» (intermedio); el nivel avanzado sin pesa usa el segundo. Sesiones de unos 20 a 30 minutos con calentamiento y estiramientos. Series alternas, circuitos y cada minuto.
+- Programas con pesa (`src/lib/programas.ts`): «Primeras 4 semanas» (principiante), «Fuerza y fondo» (intermedio) y «Una pesa, nivel alto». Sin pesa (v0.4.0): «Calistenia: primeras 4 semanas» (principiante), «Calistenia: fuerza y fondo» (intermedio) y, desde la v0.5.0, «Calistenia: nivel alto» (avanzado). Sesiones de unos 20 a 30 minutos con calentamiento y estiramientos. Series alternas, circuitos y cada minuto.
 - Prueba de nivel al empezar y al terminar cada programa, una por material (`PRUEBAS`). Sesiones sueltas: exprés de 12 minutos, con pesa o sin ella, sin pesa y movilidad (`sueltasDe`).
+- Subir de nivel (v0.5.0, petición del usuario): se mide en la prueba de nivel, que toca al empezar y al terminar cada programa. Si la última prueba con el material actual llega a todas las marcas del nivel siguiente, la app propone subir: al terminar la prueba, en Hoy («Subir» con «Deshacer», o «Ahora no», que lo quita de Hoy hasta la siguiente prueba) y en Entrenar, donde siempre se ven las marcas y lo conseguido. Subir pasa al programa de ese nivel con el mismo material, desde la primera sesión, y a la bici de ese nivel (`subirNivel`). Marcas (`MARCAS`):
+
+  | Nivel | Sin pesa | Con pesa |
+  | --- | --- | --- |
+  | Intermedio | 10 flexiones completas, 25 sentadillas libres y plancha completa de 45 s | 10 flexiones completas, 15 sentadillas goblet con 12 kg o más, 15 pesos muertos con 16 kg o más y plancha completa de 45 s |
+  | Avanzado | 20 flexiones completas, 40 sentadillas libres y plancha completa de 90 s | 20 flexiones completas, 25 sentadillas goblet con 16 kg o más, 30 pesos muertos con 16 kg o más y plancha completa de 90 s |
+
 - Pesa más pesada (v0.4.0): cuando un ejercicio de piernas o cadera con pesa está en su última variante y en el tope de la progresión, la app propone la pesa siguiente, 4 kg más (`sugerirPesa`, hasta 32 kg).
 
 ## 5. Entreno guiado

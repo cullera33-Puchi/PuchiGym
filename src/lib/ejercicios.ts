@@ -28,6 +28,8 @@ export interface Ejercicio {
   /** Versión más fácil y más difícil (ejercicios con pesa) */
   facil?: string
   dificil?: string
+  /** Retirado: no sale en el catálogo ni en ninguna sesión, pero se conserva para leer el historial */
+  retirado?: boolean
 }
 
 export const EJERCICIOS: Ejercicio[] = [
@@ -533,6 +535,8 @@ export const EJERCICIOS: Ejercicio[] = [
     errores: ['Rodillas por delante de las puntas de los pies.', 'Despegar la espalda de la pared.'],
     variantes: ['Poco agachado', 'Con los muslos paralelos al suelo'],
     inicial: 0,
+    // Retirada a petición del usuario (07/12/2026): no le va bien
+    retirado: true,
   },
   {
     id: 'ytw',
@@ -682,6 +686,9 @@ export const EJERCICIOS: Ejercicio[] = [
 ]
 
 const POR_ID = new Map(EJERCICIOS.map((e) => [e.id, e]))
+
+/** Los ejercicios que se ven y se usan: todos menos los retirados */
+export const CATALOGO = EJERCICIOS.filter((e) => !e.retirado)
 
 export function ejercicio(id: string): Ejercicio {
   const e = POR_ID.get(id)

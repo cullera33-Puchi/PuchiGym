@@ -1,9 +1,10 @@
-import { Bike, Check, CloudUpload, Moon, Play, Scale, Settings, Timer } from 'lucide-react'
+import { Bike, Check, CloudUpload, Moon, Play, Scale, Settings, Timer, TrendingUp } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Barra, Dato, Encabezado } from '../componentes/comunes'
 import { HojaPeso } from '../componentes/HojaPeso'
 import { iconoFuerza } from '../componentes/iconos'
+import { nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { Hoja, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
@@ -15,9 +16,10 @@ import { ejercicio } from '../lib/ejercicios'
 import { fechaLarga, INICIALES, NOMBRES_DIA, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
+import { descartarSubida, evaluarMarcas, subidaDescartada, ultimaPrueba } from '../lib/nivel'
 import { mediaMovil, tendencia, ultimoPeso } from '../lib/peso'
 import { diaDe, materialDe, nombreFuerza, planSemana, siguientePesas, type DiaPlan } from '../lib/plan'
-import { ejerciciosDe, esPrueba, MINUTOS_PARA_CORTA, PRUEBAS, sueltasDe, usaPesa, type Plantilla } from '../lib/programas'
+import { ejerciciosDe, esPrueba, MINUTOS_PARA_CORTA, programaDeNivel, PRUEBAS, sueltasDe, usaPesa, type Plantilla } from '../lib/programas'
 import { fraseSemana, racha, resumenSemana } from '../lib/semana'
 import type { BaseDatos, Perfil, TipoDia } from '../lib/tipos'
 
@@ -63,6 +65,7 @@ export function Hoy() {
       />
       {hayDatosPrueba(db) && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-[13px] text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">Hay datos de prueba. Se borran en Ajustes, Pruebas.</p>}
       <AvisoExportar db={db} hoy={hoy} />
+      <AvisoSubida db={db} perfil={perfil} />
 
       {/* Lo que toca hoy */}
       <section className="tarjeta mb-4 space-y-4">
@@ -98,7 +101,7 @@ export function Hoy() {
                     <div className="space-y-3">
                       <Etiqueta>Programa terminado</Etiqueta>
                       <h2 className="text-[22px] font-bold">Has completado {siguiente.progreso.programa.nombre}</h2>
-                      <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Haz la prueba de nivel para ver lo que has mejorado y elige cómo seguir.</p>
+                      <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Haz la prueba de nivel para ver lo que has mejorado y si ya toca subir de nivel.</p>
                       <BotonEmpezar onClick={() => empezarPesas(PRUEBAS[materialDe(perfil)])}>Prueba de nivel</BotonEmpezar>
                       <button className="boton-secundario h-11 w-full rounded-xl" onClick={() => navegar('/entrenar/programas')}>
                         Elegir programa
@@ -397,6 +400,39 @@ function TarjetaPeso({ db, hoy, onApuntar, onVer }: { db: BaseDatos; hoy: string
       <button className="boton-secundario h-10 shrink-0 rounded-full px-4" onClick={onApuntar}>
         Apuntar
       </button>
+    </section>
+  )
+}
+
+/** La última prueba de nivel llega a las marcas del nivel siguiente: propone subir */
+function AvisoSubida({ db, perfil }: { db: BaseDatos; perfil: Perfil }) {
+  const subir = useSubirNivel()
+  const [descartada, setDescartada] = useState(subidaDescartada)
+  const material = materialDe(perfil)
+  const prueba = useMemo(() => ultimaPrueba(db.sesiones, material), [db.sesiones, material])
+  const subida = prueba ? evaluarMarcas(prueba.series, material, perfil.nivel) : null
+  if (!prueba || !subida?.lista || descartada === prueba.id) return null
+  return (
+    <section className="tarjeta mb-4 space-y-3">
+      <Etiqueta icono={<TrendingUp className="size-4" />}>Subir de nivel</Etiqueta>
+      <h2 className="text-[22px] font-bold">Ya puedes pasar a {nombreNivel(subida.a)}</h2>
+      <p className="text-[15px] text-zinc-600 dark:text-zinc-400">
+        Tu prueba de nivel llega a todas las marcas: {subida.marcas.map((m) => m.marca.texto.charAt(0).toLowerCase() + m.marca.texto.slice(1)).join(', ')}. Pasarías a «{programaDeNivel(subida.a, material).nombre}», desde la primera sesión, y a la bici de ese nivel.
+      </p>
+      <div className="flex gap-2">
+        <button className="boton-primario h-11 flex-1 rounded-xl text-[15px] font-semibold" onClick={() => void subir(perfil)}>
+          Subir a {nombreNivel(subida.a)}
+        </button>
+        <button
+          className="boton-secundario h-11 flex-1 rounded-xl text-[15px]"
+          onClick={() => {
+            descartarSubida(prueba.id)
+            setDescartada(prueba.id)
+          }}
+        >
+          Ahora no
+        </button>
+      </div>
     </section>
   )
 }
