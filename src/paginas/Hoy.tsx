@@ -15,7 +15,7 @@ import { fechaLarga, INICIALES, NOMBRES_DIA, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
 import { mediaMovil, tendencia, ultimoPeso } from '../lib/peso'
-import { planSemana, siguientePesas, type DiaPlan } from '../lib/plan'
+import { diaDe, planSemana, siguientePesas, type DiaPlan } from '../lib/plan'
 import { ejerciciosDe, PRUEBA, SUELTAS, type Plantilla } from '../lib/programas'
 import { fraseSemana, racha, resumenSemana } from '../lib/semana'
 import type { BaseDatos, Perfil, TipoDia } from '../lib/tipos'
@@ -133,9 +133,14 @@ export function Hoy() {
               <BotonDia key={d.fecha} d={d} hoy={hoy} onClick={() => (d.fecha >= hoy && d.estado !== 'hecho' ? setDiaElegido(d) : undefined)} />
             ))}
           </div>
+          {plan.juntadas.length > 0 && (
+            <p className="text-[13px] text-zinc-500">
+              Como no quedan días libres, {unir(plan.juntadas.map((f) => (f === hoy ? 'hoy' : `el ${NOMBRES_DIA[diaDe(f, plan.lunes)]}`)))} {plan.juntadas.length === 1 ? 'toca' : 'tocan'} pesa y bici: la bici va detrás de la pesa.
+            </p>
+          )}
           {(plan.noCaben.pesas > 0 || plan.noCaben.bici > 0) && (
             <p className="text-[13px] text-zinc-500">
-              Esta semana ya no caben {[plan.noCaben.pesas ? plural(plan.noCaben.pesas, 'sesión de pesa', 'sesiones de pesa') : '', plan.noCaben.bici ? plural(plan.noCaben.bici, 'sesión de bici', 'sesiones de bici') : ''].filter(Boolean).join(' y ')}. No pasa nada: el programa sigue donde lo dejaste.
+              Esta semana ya no {plan.noCaben.pesas + plan.noCaben.bici === 1 ? 'cabe' : 'caben'} {[plan.noCaben.pesas ? plural(plan.noCaben.pesas, 'sesión de pesa', 'sesiones de pesa') : '', plan.noCaben.bici ? plural(plan.noCaben.bici, 'sesión de bici', 'sesiones de bici') : ''].filter(Boolean).join(' y ')}. No pasa nada: el programa sigue donde lo dejaste.
             </p>
           )}
           <div className="grid grid-cols-4 gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
@@ -173,6 +178,11 @@ export function Hoy() {
       <HojaPeso abierta={peso} onCerrar={() => setPeso(false)} />
     </>
   )
+}
+
+/** «el martes», «el martes y el jueves», «hoy, el jueves y el sábado» */
+function unir(l: string[]): string {
+  return l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}` : (l[0] ?? '')
 }
 
 function Etiqueta({ children, icono }: { children: ReactNode; icono?: ReactNode }) {

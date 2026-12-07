@@ -63,8 +63,26 @@ describe('plan de la semana', () => {
 
   it('avisa de lo que ya no cabe', () => {
     const p = planSemana(perfil, [], [], dia(6))
-    expect(p.dias[6].tipo).toBe('pesas')
-    expect(p.noCaben).toEqual({ pesas: 2, bici: 2 })
+    // La pesa va al domingo y una bici detrás; las pesas no se juntan
+    expect(p.dias[6]).toMatchObject({ tipo: 'doble', falta: ['pesas', 'bici'] })
+    expect(p.juntadas).toEqual([dia(6)])
+    expect(p.noCaben).toEqual({ pesas: 2, bici: 1 })
+  })
+
+  it('sin días libres, la bici va detrás del primer día de pesa', () => {
+    // Viernes sin nada hecho en la semana: V pesa, S bici, D pesa y la otra bici se junta con el viernes
+    const p = planSemana(perfil, [], [], dia(4))
+    expect(tipos(p.dias.slice(4))).toBe('2bp')
+    expect(p.juntadas).toEqual([dia(4)])
+    expect(p.noCaben).toEqual({ pesas: 1, bici: 0 })
+  })
+
+  it('no junta nada mientras haya días libres ni en un día fijado a mano', () => {
+    expect(planSemana(perfil, [], [], dia(1)).juntadas).toEqual([])
+    const fijado = planSemana(perfil, [], fijarDia([], dia(4), 'pesas'), dia(4))
+    // El viernes está fijado como pesa: la bici que sobra se junta con el domingo
+    expect(fijado.dias[4].tipo).toBe('pesas')
+    expect(fijado.juntadas).toEqual([dia(6)])
   })
 
   it('una sesión de más no rompe el plan', () => {

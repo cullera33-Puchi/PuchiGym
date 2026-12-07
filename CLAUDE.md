@@ -44,7 +44,8 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 
 ## Estado
 
-- v0.1.0 (07/12/2026): primera versión, pendiente de validar por el usuario. Detalle en `CHANGELOG.md`.
+- v0.1.0 (07/12/2026): primera versión, publicada en GitHub Pages y pendiente de validar por el usuario. Detalle en `CHANGELOG.md`.
+- v0.2.0 (07/12/2026): sin días libres, la bici va detrás de un día de pesa (decisión del usuario).
 
 # Parte 2. Especificación funcional
 
@@ -64,7 +65,8 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas y flexiones qu
 - Si un día no se entrena, el resto de la semana se recoloca sola. Los días de pesa se reparten sin ir seguidos cuando se puede.
 - «Hoy no puedo» deja hoy de descanso y recoloca. Tocando un día se fija en pesa, bici, pesa y bici, o descanso, o se deja automático. Todo con «Deshacer».
 - Días de pesa y bici (petición del usuario del 07/12/2026): un día marcado en los dos tipos de días preferidos, o fijado como «Pesa y bici», lleva las dos sesiones, primero la pesa y después la bici. Hoy enseña las dos; hecha una, queda la otra. Si se hizo otra cosa distinta de lo que tocaba, el día se cierra.
-- Caben 7 sesiones a la semana más una por cada día de pesa y bici (`sesionesQueCaben`). La app no junta por su cuenta dos sesiones en un día que no lo pide.
+- Caben 7 sesiones a la semana más una por cada día de pesa y bici (`sesionesQueCaben`).
+- Sin días libres, la bici que falta va detrás del primer día de pesa que no esté fijado a mano (decisión del usuario del 07/12/2026, v0.2.0), y Hoy dice qué día (`juntadas`). Las pesas no se juntan: necesitan descanso entre medias.
 - Si ya no caben todas las sesiones, la app lo dice.
 - Los programas avanzan por sesiones hechas, no por fechas: si un día no se entrena, la siguiente sesión espera.
 

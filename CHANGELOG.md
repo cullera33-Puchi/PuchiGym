@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.2.0 (07/12/2026)
+
+- Sin días libres en lo que queda de semana, la bici que falta va detrás del primer día de pesa que no esté fijado a mano (decisión del usuario). Las pesas no se juntan. `PlanSemana.juntadas` y aviso en Hoy.
+- «Ya no cabe» en singular cuando solo queda una sesión.
+
 ## 0.1.0 (07/12/2026)
 
 Primera versión.

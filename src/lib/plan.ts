@@ -34,6 +34,8 @@ export interface PlanSemana {
   hechas: { pesas: number; bici: number }
   /** Sesiones que ya no caben en lo que queda de semana */
   noCaben: { pesas: number; bici: number }
+  /** Días a los que se ha juntado la bici detrás de la pesa porque no quedaban días libres */
+  juntadas: string[]
 }
 
 type DatosPlan = Pick<Perfil, 'sesiones_pesas' | 'sesiones_bici' | 'dias_pesas' | 'dias_bici'>
@@ -112,7 +114,7 @@ export function planSemana(perfil: DatosPlan, sesiones: Sesion[], cambios: Cambi
       if (!cerrado.has(f) && preferidas(f).includes(a)) poner(f, a)
     }
 
-  // Lo que falta, en días libres. Las pesas, mejor sin dos días seguidos; no se juntan dos sesiones en un día que no lo pide
+  // Lo que falta, en días libres. Las pesas, mejor sin dos días seguidos
   const esPesas = (f: string) => !!asignado.get(f)?.has('pesas') || hechasDe(f).some((s) => s.tipo === 'pesas')
   const pegado = (f: string) => esPesas(sumarDias(f, -1)) || esPesas(sumarDias(f, 1))
   for (const a of ACTIVIDADES)
@@ -121,6 +123,15 @@ export function planSemana(perfil: DatosPlan, sesiones: Sesion[], cambios: Cambi
       if (!libres.length) break
       poner((a === 'pesas' ? libres.find((f) => !pegado(f)) : undefined) ?? libres[0], a)
     }
+  // Sin días libres, la bici que falta va detrás de un día de pesa (decisión del usuario). Las pesas no se juntan:
+  // necesitan días de descanso entre medias. Los días fijados a mano no se tocan
+  const juntadas: string[] = []
+  while (quedan.bici > 0) {
+    const f = futuros.find((x) => !cerrado.has(x) && asignado.get(x)?.size === 1 && asignado.get(x)?.has('pesas'))
+    if (!f) break
+    poner(f, 'bici')
+    juntadas.push(f)
+  }
   const noCaben = { ...quedan }
 
   const dias: DiaPlan[] = fechas.map((fecha) => {
@@ -138,7 +149,7 @@ export function planSemana(perfil: DatosPlan, sesiones: Sesion[], cambios: Cambi
     const estado: EstadoDia = fecha === hoy ? (suyas.length && !falta.length ? 'hecho' : 'hoy') : tipo === 'descanso' ? 'descanso' : 'pendiente'
     return { fecha, dia, tipo, estado, hechas: suyas, falta, fijado }
   })
-  return { lunes, dias, objetivo, hechas, noCaben }
+  return { lunes, dias, objetivo, hechas, noCaben, juntadas }
 }
 
 /** Cambios del plan tras fijar un día (null quita el cambio y lo deja automático) */

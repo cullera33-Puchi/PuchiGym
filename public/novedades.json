@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.2.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Si ya no quedan días libres en la semana, la bici va detrás de un día de pesa y Hoy te dice qué día.",
+      "Las pesas no se juntan nunca: necesitan descanso entre medias.",
+      "Los días que fijas a mano no se tocan."
+    ]
+  },
+  {
     "version": "0.1.0",
     "fecha": "2026-12-07",
     "cambios": [
