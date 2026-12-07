@@ -79,7 +79,7 @@ export function Estructura() {
   return (
     <div className="min-h-dvh overflow-x-clip">
       <div ref={sombra} aria-hidden className="pointer-events-none fixed inset-y-0 -left-4 z-10 w-4 bg-gradient-to-l from-black/15 to-transparent opacity-0" />
-      <main ref={pantalla} className="mx-auto max-w-lg px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[calc(var(--alto-pestanas)+1.5rem)]">
+      <main ref={pantalla} className="mx-auto max-w-lg px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(var(--alto-pestanas)+1.5rem)]">
         <div id="contenido">
           <Outlet />
         </div>

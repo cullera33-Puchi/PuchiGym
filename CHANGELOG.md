@@ -1,5 +1,23 @@
 # Cambios
 
+## 0.7.1 (07/12/2026)
+
+Difuminado de la parte de arriba, revisión del comportamiento general y optimización, pedidas por el usuario. Dos revisiones independientes (entreno y bici, y datos y almacenamiento) y una de rendimiento; sus hallazgos, corregidos con su prueba. Sin cambio de esquema.
+
+- Borde de arriba (`#borde-superior` en `index.html`): desde iOS 26, una app web instalada difumina unos 40 puntos bajo la barra de estado cuando el contenido pasa por ahí. WebKit no lo hace si arriba hay un elemento fijo, opaco, de casi todo el ancho, de más de 10 px, sin `backdrop-filter` y que reciba toques. La franja de antes era un `::before` con la altura de `env(safe-area-inset-top)`, que en la app instalada vale 0. Ahora mide al menos 12 px, con el fondo de la app en claro y en oscuro. Solo se puede comprobar en el iPhone.
+- Guardado: cada escritura se reintenta una vez con una conexión nueva; si sigue fallando, lo cambiado se queda en la app y se vuelve a intentar al salir y volver a ella (`sinGuardar`, `ErrorGuardado`). «Actualizar» espera a la importación, las fotos y las copias en curso (`src/lib/escriturasEnCurso.ts`) y no recarga si quedan datos sin guardar. `reemplazarDatos` vuelve a lo de antes si no puede guardar.
+- Copia «Antes de actualizar» (`copiaAntesDeAdaptar`): al adaptar los datos a un esquema nuevo, antes se guarda una copia de lo que había, sin adaptar. Con datos de un esquema más nuevo que la app (una versión revertida), la app no escribe nada y lo dice.
+- Importar: forma mínima del perfil, las sesiones y las pesadas (`problemaDeForma`) y las mismas comprobaciones del perfil que al guardarlo a mano (`comprobarPerfil`). Una foto mal formada se deja fuera sin bloquear el resto; si las fotos no se pueden guardar, los datos vuelven a como estaban y no se importa nada.
+- Fotos: miniaturas en un almacén aparte (`miniaturas`, base `puchigym-fotos` versión 2, con las de la v0.7.0 pasadas al abrirla). La cuadrícula y el recuento ya no leen las fotos grandes (`listarFotos`, `contarFotos`, `leerFoto`, `todasLasFotos`). La miniatura sale de la foto reducida y los lienzos se liberan.
+- Entreno: en los pasos de cada minuto (EMOM), «Siguiente minuto» apunta las repeticiones. Un paso con cuenta atrás que termina solo suma como mucho su duración (el rato en otra app no cuenta). El botón principal no responde en los 400 ms siguientes a un cambio de paso (doble toque). El cronómetro no arranca en pausa. «Terminar» no suma otra vez el tiempo si la sesión terminó sola mientras se confirmaba. En suave, la hoja de técnica marca la variante elegida y la de hoy.
+- Pantalla encendida: no se pide un segundo bloqueo si ya hay uno (la pantalla no se apagaba tras una pausa), y Hoy ya no lo pide al seguir un entreno a medias.
+- Entreno y bici a medias: entrar por «Empezar» enseña «Tienes esta sesión a medias» con «Seguir donde lo dejé», y empezar de nuevo pide confirmación (`AvisoAMedias`). «Cerrar» sin historial (app recargada) vuelve a Hoy (`useCerrar`).
+- Bici: la prueba FTP y la de ritmo valen si se paran en la vuelta a la calma (`finDeLoMedido`, `pruebaCompleta`). La subida o bajada del ritmo cómodo solo se aplica si sigue a la vista al guardar. «Terminar» apunta el tiempo del toque.
+- Datos de prueba: no proponen semana de descarga.
+- Copias: los fallos al listar, restaurar o hacer una copia se avisan.
+- Rendimiento: media de 7 días con una ventana que avanza; días, medias semanales, sesiones por semana, resumen de cada semana, racha, logros e hitos guardados por versión de los datos (`src/lib/cache.ts`). Progreso calcula 12 semanas, no 26. La imagen del mes se prepara un segundo después de entrar y no se repite. El reloj del entreno solo avanza con cuenta atrás o cronómetro. Las figuras animadas van a 30 fotogramas y se paran fuera de la pantalla. Sin `touchmove` en todo el documento (`touch-action: pan-x pan-y`). La comprobación de los datos y el almacenamiento persistente ya no retrasan el arranque.
+- Pruebas: 274 unitarias (nuevas: `src/datos/almacen.test.ts`; pruebas de bici, fotos y descarga ampliadas) y 11 recorridos de navegador (nuevo: entreno a medias al entrar por «Empezar» y «Cerrar» sin historial).
+
 ## 0.7.0 (07/12/2026)
 
 Mejoras 7, 8, 10, 11 y 12 de la hoja de ruta, elegidas por el usuario. Esquema 4.

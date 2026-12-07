@@ -1,6 +1,7 @@
 import { BatteryLow, ChevronDown, Dumbbell, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { AvisoAMedias, useCerrar } from '../componentes/AMedias'
 import { Contador } from '../componentes/comunes'
 import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
@@ -13,8 +14,8 @@ import { Figura } from '../figuras/Figura'
 import { kcalPesas, PESO_POR_DEFECTO } from '../lib/calorias'
 import { CHEQUEO_INICIAL, consejoChequeo } from '../lib/chequeo'
 import { aligerar, enDescarga } from '../lib/descarga'
-import { ejercicio, nombreConVariante } from '../lib/ejercicios'
-import { borrarBorrador, guardarBorrador, leerBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
+import { ejercicio, nombreConVariante, varianteDe } from '../lib/ejercicios'
+import { borrarBorrador, guardarBorrador, leerBorrador, nombreBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
 import { diaLocal } from '../lib/fechas'
 import { formatearDuracion, formatearNumero, formatearPesa, formatearReloj } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -44,13 +45,14 @@ export function Entreno() {
   const [buscar] = useSearchParams()
   const db = useDatos()
   const p = buscarPlantilla(id)
-  // «Seguir» desde Hoy: el entreno que iOS cerró a medias, si es de esta plantilla
-  const [borrador] = useState(() => {
-    const b = buscar.get('seguir') === '1' ? leerBorrador() : null
+  // «Seguir» desde Hoy o desde el aviso de la pantalla de inicio: el entreno que iOS cerró a medias, si es de esta plantilla
+  const seguir = buscar.get('seguir') === '1'
+  const borrador = useMemo(() => {
+    const b = seguir ? leerBorrador() : null
     return b?.tipo === 'pesas' && b.plantilla === id ? b : null
-  })
+  }, [seguir, id])
   if (!p || !db.perfil) return <Navigate to="/" replace />
-  return <Reproductor key={id} plantillaId={id} perfil={db.perfil} cortaInicial={buscar.get('corta') === '1'} borrador={borrador} />
+  return <Reproductor key={`${id}${seguir ? '-seguir' : ''}`} plantillaId={id} perfil={db.perfil} cortaInicial={buscar.get('corta') === '1'} borrador={borrador} />
 }
 
 /** Segundos que suma o resta cada toque en el descanso */
@@ -62,7 +64,10 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const db = useDatos()
   const hoy = useHoy()
   const navegar = useNavigate()
+  const cerrar = useCerrar()
   const { avisar, confirmar } = useInterfaz()
+  // Otro entreno (o este) a medias: se avisa en la pantalla de inicio y al empezar se confirma (v0.7.1)
+  const [aMedias] = useState(() => (borrador ? null : leerBorrador()))
   // Chequeo antes de empezar y semana de descarga (v0.7.0): en las sesiones de fuerza, no en pruebas ni movilidad
   const conChequeo = !esPrueba(plantillaId) && plantillaId !== PLANTILLA_MOVILIDAD
   const [descarga] = useState(() => (borrador ? !!borrador.sesion.descarga : conChequeo && enDescarga(perfil, hoy)))
@@ -80,12 +85,17 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const puedeCorta = !esPrueba(completa.id) && minutosCompleta >= MINUTOS_PARA_CORTA
   const minutosCorta = useMemo(() => estimarMin(crearPasos(recortar(completa), perfil, hoy)), [completa, perfil, hoy])
   const [corta, setCorta] = useState(borrador ? borrador.corta : cortaInicial && puedeCorta)
-  const plantilla: Plantilla = corta ? recortar(completa) : completa
+  const plantilla: Plantilla = useMemo(() => (corta ? recortar(completa) : completa), [corta, completa])
   // Los pasos se fijan al empezar: cambiar una variante a mitad solo afecta a lo que queda
   const [pasos, setPasos] = useState<Paso[]>(() => borrador?.pasos ?? crearPasos(plantilla, conSuave(perfil), hoy))
   // Con borrador, se sigue en el paso en el que se quedó, en pausa: «Seguir» lo arranca (y da permiso al sonido)
   const terminadoAntes = !!borrador?.fin
   const [fase, setFase] = useState<Fase>(borrador ? (terminadoAntes ? 'fin' : 'marcha') : 'inicio')
+  // La fase de ahora, para lo que espera una confirmación (el reloj sigue mientras tanto)
+  const faseRef = useRef(fase)
+  faseRef.current = fase
+  // Cuándo cambió el paso: un doble toque en el botón principal no cae en el paso siguiente (v0.7.1)
+  const cambioPaso = useRef(0)
   const [indice, setIndice] = useState(borrador ? Math.min(Math.max(0, borrador.indice), borrador.pasos.length - 1) : 0)
   const [pausado, setPausado] = useState(!!borrador && !terminadoAntes)
   // Terminada con «Terminar» antes del final: se guarda como «Terminada antes» si faltan series
@@ -148,15 +158,18 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   )
 
   const irA = useCallback(
-    (nuevo: number, registro?: SerieHecha) => {
+    (nuevo: number, registro?: SerieHecha, finPrevisto?: number) => {
       const t = Date.now()
-      // En pausa, el paso acaba cuando empezó la pausa: la pausa no cuenta como tiempo de entreno (v0.5.1)
-      const hasta = pausado && pausaDesde.current !== null ? pausaDesde.current : t
+      cambioPaso.current = t
+      // En pausa, el paso acaba cuando empezó la pausa: la pausa no cuenta como tiempo de entreno (v0.5.1). Un paso
+      // con cuenta atrás que termina solo cuenta como mucho su duración: el rato en otra app no suma (v0.7.1)
+      const hasta = Math.min(pausado && pausaDesde.current !== null ? pausaDesde.current : t, finPrevisto ?? Infinity)
       const actual = pasos[indice]
       if (actual) tiempos.current[tipoTiempo(actual.bloqueTipo)] += Math.max(0, (hasta - inicioPaso.current) / 1000)
       if (registro) setSeries((s) => [...s, registro])
       setInfo(false)
       if (nuevo >= pasos.length) {
+        inicioPaso.current = t
         setFase('fin')
         setPausado(false)
         pausaDesde.current = null
@@ -191,12 +204,13 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
         }
       : undefined
 
-  // Tictac: 4 veces por segundo mientras haya cuenta atrás o cronómetro
+  // Tictac: 4 veces por segundo, solo mientras haya cuenta atrás o cronómetro (v0.7.1: antes, en todos los pasos)
+  const conReloj = duracion !== null || crono.desde !== null
   useEffect(() => {
-    if (fase !== 'marcha' || pausado) return
+    if (fase !== 'marcha' || pausado || !conReloj) return
     const t = window.setInterval(() => setAhora(Date.now()), 250)
     return () => window.clearInterval(t)
-  }, [fase, pausado])
+  }, [fase, pausado, conReloj])
 
   // Pitidos de los últimos segundos, cambio de lado y paso automático al terminar la cuenta atrás
   useEffect(() => {
@@ -218,14 +232,15 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
       })
     }
     if (restante <= 0) {
+      const fin = inicioPaso.current + (duracion ?? 0) * 1000
       if (paso.tipo === 'descanso') {
         sonar('largo')
-        irA(indice + 1)
+        irA(indice + 1, undefined, fin)
       } else if (paso.modo === 'segundos') {
-        irA(indice + 1, registroDe(paso, paso.objetivo))
+        irA(indice + 1, registroDe(paso, paso.objetivo), fin)
       } else if (paso.modo === 'emom') {
         sonar('largo')
-        irA(indice + 1, registroDe(paso, reps))
+        irA(indice + 1, registroDe(paso, reps), fin)
       }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -253,9 +268,14 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [fase, indice, series, pasos, corta, esfuerzo, guardada, terminadaAntes])
 
-  const empezar = () => {
+  const empezar = async () => {
     prepararAudio()
     vibrar()
+    if (aMedias) {
+      const ok = await confirmar({ titulo: 'Empezar de nuevo', texto: `Lo que tienes a medias de «${nombreBorrador(aMedias)}» se descarta.`, aceptar: 'Empezar', peligro: true })
+      if (!ok) return
+      registrar('info', 'Entreno a medias descartado al empezar otro', { tipo: aMedias.tipo })
+    }
     pantallaEncendida(true)
     inicioSesion.current = new Date().toISOString()
     tiempos.current = { fuerza: 0, circuito: 0, suave: 0 }
@@ -293,8 +313,11 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     }
   }
 
+  /** El paso acaba de cambiar: el toque es el segundo de un doble toque, o el fantasma de iOS */
+  const recienCambiado = () => Date.now() - cambioPaso.current < 400
+
   const hecho = () => {
-    if (!paso || paso.tipo !== 'trabajo') return
+    if (!paso || paso.tipo !== 'trabajo' || recienCambiado()) return
     vibrar()
     reanudarAudio()
     if (paso.modo === 'cronometro') {
@@ -312,9 +335,26 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     irA(indice + 1)
   }
 
+  /** El icono de saltar está en otro sitio: tocar después el botón principal no es un doble toque */
+  const saltarConIcono = () => {
+    saltar()
+    cambioPaso.current = 0
+  }
+
+  /** Botón principal de los descansos y del EMOM: en el EMOM apunta las repeticiones del minuto (v0.7.1) */
+  const siguiente = () => {
+    if (!paso || recienCambiado()) return
+    if (paso.tipo === 'trabajo' && paso.modo === 'emom') {
+      vibrar()
+      reanudarAudio()
+      irA(indice + 1, registroDe(paso, reps))
+    } else saltar()
+  }
+
   const terminarAntes = async () => {
     const ok = await confirmar({ titulo: 'Terminar la sesión', texto: 'Se guarda lo que has hecho hasta ahora.', aceptar: 'Terminar y guardar' })
-    if (!ok) return
+    // Si terminó sola mientras se confirmaba, ya está apuntada
+    if (!ok || faseRef.current !== 'marcha') return
     const t = pausado && pausaDesde.current !== null ? pausaDesde.current : Date.now()
     if (paso) tiempos.current[tipoTiempo(paso.bloqueTipo)] += Math.max(0, (t - inicioPaso.current) / 1000)
     setTerminadaAntes(true)
@@ -332,7 +372,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
       borrarBorrador()
     }
     pantallaEncendida(false)
-    navegar(-1)
+    cerrar()
   }
 
   /**
@@ -481,7 +521,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
       <div className={`${base} overflow-y-auto`}>
         <div className="mx-auto w-full max-w-lg flex-1">
           <div className="flex min-h-11 items-center justify-between">
-            <button className="-ml-2 flex min-h-11 items-center text-[17px] text-marca-700 dark:text-marca-500" onClick={() => navegar(-1)}>
+            <button className="-ml-2 flex min-h-11 items-center text-[17px] text-marca-700 dark:text-marca-500" onClick={cerrar}>
               <ChevronDown className="size-7" /> Cerrar
             </button>
           </div>
@@ -489,6 +529,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
           <p className="text-[17px] text-zinc-500">
             {plantilla.subtitulo}. Unos {minutos} minutos.
           </p>
+          {aMedias && <AvisoAMedias borrador={aMedias} mismo={aMedias.tipo === 'pesas' && aMedias.plantilla === plantillaId} />}
           {puedeCorta && (
             <div className="mt-4">
               <Segmentado
@@ -585,7 +626,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
         </div>
         <div className="mx-auto mt-4 w-full max-w-lg space-y-3">
           <BotonMusica tipo={plantilla.id === PLANTILLA_MOVILIDAD ? 'movilidad' : 'fuerza'} />
-          <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={empezar}>
+          <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => void empezar()}>
             <Play className="size-6 fill-current" /> Empezar
           </button>
         </div>
@@ -828,6 +869,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
             crono={crono}
             setCrono={setCrono}
             ahora={ahora}
+            pausado={pausado}
             onInfo={() => setInfo(true)}
           />
         )}
@@ -846,11 +888,11 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
               {paso.modo === 'segundos' ? 'Terminar ya' : paso.modo === 'cronometro' ? 'Guardar' : 'Hecho'}
             </button>
           ) : (
-            <button className="boton-secundario boton-grande h-16 flex-1 rounded-2xl text-[18px] font-semibold" onClick={saltar} disabled={pausado}>
+            <button className="boton-secundario boton-grande h-16 flex-1 rounded-2xl text-[18px] font-semibold" onClick={siguiente} disabled={pausado}>
               {paso.tipo === 'descanso' ? 'Saltar descanso' : 'Siguiente minuto'}
             </button>
           )}
-          <button aria-label="Saltar este paso" className="grid size-14 shrink-0 place-items-center rounded-full bg-white dark:bg-zinc-900" onClick={saltar}>
+          <button aria-label="Saltar este paso" className="grid size-14 shrink-0 place-items-center rounded-full bg-white dark:bg-zinc-900" onClick={saltarConIcono}>
             <SkipForward className="size-6" />
           </button>
         </div>
@@ -862,6 +904,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
           abierta={info}
           paso={paso}
           molesta={molestiaActiva(db.perfil?.molestias, paso.enLugarDe ?? paso.ejercicio, hoy)}
+          elegida={varianteDe(ejercicio(paso.ejercicio), perfil.variantes)}
           onCerrar={() => setInfo(false)}
           onVariante={(v) => cambiarVariante(paso.ejercicio, v)}
           onMolesta={() => void meMolesta(paso.ejercicio)}
@@ -909,6 +952,7 @@ function Trabajo({
   crono,
   setCrono,
   ahora,
+  pausado,
   onInfo,
 }: {
   paso: PasoTrabajo
@@ -920,6 +964,7 @@ function Trabajo({
   crono: { desde: number | null; acumulado: number }
   setCrono: (c: { desde: number | null; acumulado: number }) => void
   ahora: number
+  pausado: boolean
   onInfo: () => void
 }) {
   const e = ejercicio(paso.ejercicio)
@@ -957,6 +1002,8 @@ function Trabajo({
             <p className="cifras text-7xl font-semibold">{formatearReloj(segCrono)}</p>
             <button
               className="boton-secundario h-12 rounded-full px-6 text-[17px]"
+              // En pausa no se arranca: al seguir, la pausa se descuenta y se perdería lo aguantado (v0.7.1)
+              disabled={pausado}
               onClick={() => {
                 vibrar()
                 setCrono(crono.desde === null ? { desde: Date.now(), acumulado: crono.acumulado } : { desde: null, acumulado: segCrono })
@@ -986,6 +1033,7 @@ function HojaTecnica({
   abierta,
   paso,
   molesta,
+  elegida,
   onCerrar,
   onVariante,
   onMolesta,
@@ -994,12 +1042,15 @@ function HojaTecnica({
   abierta: boolean
   paso: PasoTrabajo
   molesta: boolean
+  /** La variante elegida en el perfil; en suave, hoy se hace la anterior (v0.7.1) */
+  elegida: number | null
   onCerrar: () => void
   onVariante: (v: number) => void
   onMolesta: () => void
   onYaNo: () => void
 }) {
   const e = ejercicio(paso.ejercicio)
+  const rebajada = !!paso.masFacil && elegida !== null && elegida !== paso.variante
   return (
     <Hoja abierta={abierta} titulo={e.nombre} onCerrar={onCerrar} listo="Listo">
       <div className="space-y-4">
@@ -1030,11 +1081,12 @@ function HojaTecnica({
               {e.variantes.map((v, i) => (
                 <button key={v} className="fila" onClick={() => onVariante(i)}>
                   <span className="flex-1 text-[17px]">{v}</span>
-                  {paso.variante === i && <span className="text-[15px] font-semibold text-marca-700 dark:text-marca-500">Ahora</span>}
+                  {(rebajada ? elegida : paso.variante) === i && <span className="text-[15px] font-semibold text-marca-700 dark:text-marca-500">{rebajada ? 'La tuya' : 'Ahora'}</span>}
+                  {rebajada && paso.variante === i && <span className="text-[15px] text-zinc-500">Hoy</span>}
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[13px] text-zinc-500">Se queda elegida para las próximas sesiones.</p>
+            <p className="mt-1.5 text-[13px] text-zinc-500">{rebajada ? 'Hoy, en suave, se hace la anterior a la tuya. La que elijas se queda para las próximas sesiones.' : 'Se queda elegida para las próximas sesiones.'}</p>
           </div>
         ) : (
           <div className="space-y-1 text-[15px]">

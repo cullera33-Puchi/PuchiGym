@@ -8,7 +8,7 @@ import { programa, programaDeNivel } from '../lib/programas'
 import { VERSION_ESQUEMA, type BaseDatos, type Material, type Perfil } from '../lib/tipos'
 import { APP_VERSION } from '../lib/version'
 import { limpiarMusica } from '../lib/musica'
-import { datosIniciales } from './operaciones'
+import { comprobarPerfil, datosIniciales, ErrorDatos } from './operaciones'
 import { validarFotos, type Foto } from '../lib/fotos'
 
 export const FORMATO_ARCHIVO = 1
@@ -52,12 +52,55 @@ export function validarArchivo(json: unknown): ArchivoPuchiGym {
   if (!a || typeof a !== 'object' || a.app !== 'PuchiGym') throw new ErrorArchivo('No es un archivo de PuchiGym')
   if (typeof a.esquema !== 'number' || a.esquema > VERSION_ESQUEMA) throw new ErrorArchivo('El archivo es de una versión más nueva de la app: actualízala antes de importarlo')
   if (!a.datos || typeof a.datos !== 'object') throw new ErrorArchivo('El archivo no tiene datos')
-  const datos = migrar(a.datos)
+  // Lo que se importa se comprueba como lo que se guarda a mano: si algo no cuadra, no se importa nada (v0.7.1)
+  const forma = problemaDeForma(a.datos)
+  if (forma) throw new ErrorArchivo(`El archivo no se puede importar: ${forma}`)
+  let datos: BaseDatos
+  try {
+    datos = migrar(a.datos)
+    if (datos.perfil) comprobarPerfil(datos.perfil)
+  } catch (e) {
+    throw new ErrorArchivo(`El archivo no se puede importar: ${e instanceof ErrorDatos ? e.message.toLowerCase() : 'tiene datos que no se pueden leer'}`)
+  }
   const archivo: ArchivoPuchiGym = { app: 'PuchiGym', formato: a.formato ?? FORMATO_ARCHIVO, esquema: VERSION_ESQUEMA, version_app: a.version_app ?? '?', exportado: a.exportado ?? '', datos }
   if (a.fotos === undefined) return archivo
   const fotos = validarFotos(a.fotos)
   if (!fotos) throw new ErrorArchivo('Las fotos del archivo no se pueden leer')
   return { ...archivo, fotos }
+}
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/
+const NIVELES = ['principiante', 'intermedio', 'avanzado']
+const MATERIALES = ['pesa', 'mancuerna', 'cuerpo']
+const esNumero = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
+const esTexto = (x: unknown) => typeof x === 'string'
+
+/** Lo mínimo que tiene que tener cada parte para que la app no falle al usarla; null si todo está bien */
+export function problemaDeForma(d: Partial<BaseDatos>): string | null {
+  const p = d.perfil as (Partial<Perfil> & { con_pesa?: boolean }) | null | undefined
+  if (p) {
+    if (typeof p !== 'object') return 'el perfil no tiene la forma esperada'
+    if (!NIVELES.includes(p.nivel as string)) return 'el nivel del perfil no es válido'
+    if (p.material !== undefined && !MATERIALES.includes(p.material)) return 'el material del perfil no es válido'
+    if (!Array.isArray(p.pesas) || !p.pesas.every(esNumero)) return 'faltan las pesas del perfil'
+    if (!Array.isArray(p.dias_pesas) || !Array.isArray(p.dias_bici)) return 'faltan los días del perfil'
+    if (!esNumero(p.sesiones_pesas) || !esNumero(p.sesiones_bici) || !esNumero(p.vatios_comodos)) return 'faltan las sesiones o los vatios del perfil'
+    if (!esTexto(p.programa_id) || !esTexto(p.programa_desde) || !esTexto(p.creado)) return 'falta el programa del perfil'
+  }
+  if (d.sesiones !== undefined) {
+    if (!Array.isArray(d.sesiones)) return 'las sesiones no tienen la forma esperada'
+    for (const s of d.sesiones) {
+      if (!s || typeof s !== 'object' || !esTexto(s.id) || !esTexto(s.fecha) || !FECHA.test(s.fecha) || !esTexto(s.inicio) || (s.tipo !== 'pesas' && s.tipo !== 'bici') || !Array.isArray(s.series) || !esNumero(s.duracion_s) || !esNumero(s.kcal)) {
+        return 'hay una sesión incompleta'
+      }
+    }
+  }
+  if (d.pesadas !== undefined) {
+    if (!Array.isArray(d.pesadas)) return 'las pesadas no tienen la forma esperada'
+    for (const x of d.pesadas) if (!x || typeof x !== 'object' || !esTexto(x.id) || !esTexto(x.fecha) || !FECHA.test(x.fecha) || !esNumero(x.kg)) return 'hay una pesada incompleta'
+  }
+  if (d.cambios_plan !== undefined && !Array.isArray(d.cambios_plan)) return 'los cambios del plan no tienen la forma esperada'
+  return null
 }
 
 /** Adapta datos de cualquier esquema anterior al actual y rellena lo que falte */

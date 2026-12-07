@@ -153,10 +153,10 @@ export function GraficoPeso({ puntos, objetivo, tendencia }: { puntos: PuntoPeso
             </g>
           )}
           {tendencia && (
-            <line x1={sx(dia(tendencia.desde.fecha))} y1={sy(tendencia.desde.kg)} x2={sx(dia(tendencia.hasta.fecha))} y2={sy(tendencia.hasta.kg)} stroke="var(--serie-peso)" strokeWidth={2} strokeDasharray="5 5" strokeLinecap="round" opacity={0.7} />
+            <line x1={sx(dia(tendencia.desde.fecha))} y1={sy(tendencia.desde.kg)} x2={sx(dia(tendencia.hasta.fecha))} y2={sy(tendencia.hasta.kg)} stroke="var(--serie-peso)" strokeWidth={2} strokeDasharray="5 5" strokeLinecap="round" strokeOpacity={0.7} />
           )}
           {puntos.map((p) => (
-            <circle key={p.fecha} cx={sx(dia(p.fecha))} cy={sy(p.kg)} r={3.5} className="fill-zinc-400 dark:fill-zinc-500" opacity={0.75} />
+            <circle key={p.fecha} cx={sx(dia(p.fecha))} cy={sy(p.kg)} r={3.5} className="fill-zinc-400 dark:fill-zinc-500" fillOpacity={0.75} />
           ))}
           <path d={linea} fill="none" stroke="var(--serie-peso)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {a && (

@@ -44,6 +44,16 @@ export interface BorradorBici {
 
 export type Borrador = BorradorFuerza | BorradorBici
 
+/** Cómo se llama lo que está a medias, para los avisos */
+export function nombreBorrador(b: Borrador): string {
+  return b.tipo === 'pesas' ? b.sesion.titulo : `Bici: ${b.nombre.charAt(0).toLowerCase()}${b.nombre.slice(1)}`
+}
+
+/** Dónde se sigue lo que está a medias */
+export function rutaSeguir(b: Borrador): string {
+  return b.tipo === 'pesas' ? `/entreno/${b.plantilla}?seguir=1` : `/bici/${b.bici}?seguir=1`
+}
+
 /** El borrador sirve: tiene la forma esperada y no ha caducado */
 export function borradorVigente(b: unknown, ahora: number): b is Borrador {
   if (!b || typeof b !== 'object') return false

@@ -2,6 +2,7 @@
  * Logros (v0.6.0): se calculan con lo guardado, sin guardar nada aparte. Cada uno lleva el día en que se consiguió
  * o, si aún no, lo que falta. Al terminar una sesión o apuntar el peso, la app enseña los nuevos.
  */
+import { guardadoConClave } from './cache'
 import { sumarDias, lunesDe } from './fechas'
 import { formatearKg, plural } from './formato'
 import { hitosPeso } from './hitos'
@@ -39,7 +40,14 @@ function diaQueCumple(sesiones: Sesion[], cumple: (hechas: Sesion[]) => boolean)
   return null
 }
 
+const logrosGuardados = guardadoConClave<BaseDatos, Logro[]>()
+
+/** Los logros con los datos de ahora. Guardados por datos y día: Hoy, Progreso y cada cambio piden los mismos */
 export function calcularLogros(db: BaseDatos, hoy: string): Logro[] {
+  return logrosGuardados(db, hoy, () => calcular(db, hoy))
+}
+
+function calcular(db: BaseDatos, hoy: string): Logro[] {
   const p = db.perfil
   const sesiones = db.sesiones.filter((s) => s.fecha <= hoy).sort((a, b) => a.inicio.localeCompare(b.inicio))
   const logros: Logro[] = []

@@ -25,7 +25,7 @@ import { cuentaEnPlan, diaDe, materialDe, nombreFuerza, PLANTILLA_MOVILIDAD, pla
 import { ejerciciosDe, esPrueba, materialDePlantilla, MINUTOS_PARA_CORTA, programaDeNivel, PRUEBAS, sesionPara, sueltasDe, type Plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
 import { fraseSemana, racha, resumenSemana } from '../lib/semana'
-import { pantallaEncendida, prepararAudio } from '../lib/sonido'
+import { prepararAudio } from '../lib/sonido'
 import type { BaseDatos, Material, Perfil, TipoDia } from '../lib/tipos'
 
 export function Hoy() {
@@ -419,11 +419,17 @@ function HojaOtro({ abierta, onCerrar, pesas, sueltas, biciNombre, biciId, onEle
 }
 
 function TarjetaPeso({ db, hoy, onApuntar, onVer }: { db: BaseDatos; hoy: string; onApuntar: () => void; onVer: () => void }) {
-  const ultimo = ultimoPeso(db.pesadas)
-  const t = tendencia(db.pesadas, hoy)
-  const serie = mediaMovil(db.pesadas)
-  const media = serie.length ? serie[serie.length - 1].media : null
-  const hito = hitoReciente(hitosPeso(db.pesadas, db.perfil?.objetivo_kg ?? null, hoy), hoy)
+  // Solo cambia con las pesadas, el objetivo o el día (v0.7.1: antes, en cada render de Hoy)
+  const objetivo = db.perfil?.objetivo_kg ?? null
+  const { ultimo, t, media, hito } = useMemo(() => {
+    const serie = mediaMovil(db.pesadas)
+    return {
+      ultimo: ultimoPeso(db.pesadas),
+      t: tendencia(db.pesadas, hoy),
+      media: serie.length ? serie[serie.length - 1].media : null,
+      hito: hitoReciente(hitosPeso(db.pesadas, objetivo, hoy), hoy),
+    }
+  }, [db.pesadas, objetivo, hoy])
   return (
     <section className="tarjeta mb-4 flex items-center gap-3">
       <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={onVer}>
@@ -456,9 +462,9 @@ function AvisoEnCurso() {
   const [b, setB] = useState(() => leerBorrador())
   if (!b) return null
   const seguir = () => {
-    // Dentro del toque: iOS solo deja sonar y mantener la pantalla encendida tras un toque
+    // Dentro del toque: iOS solo deja sonar tras un toque. La pantalla encendida la pide el entreno al seguir
+    // (v0.7.1: si se pedía aquí y el entreno no llegaba a abrirse, nadie la soltaba)
     prepararAudio()
-    pantallaEncendida(true)
     registrar('info', 'Entreno recuperado', { tipo: b.tipo })
     navegar(b.tipo === 'pesas' ? `/entreno/${b.plantilla}?seguir=1` : `/bici/${b.bici}?seguir=1`)
   }

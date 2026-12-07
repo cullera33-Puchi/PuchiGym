@@ -74,10 +74,10 @@ describe('semana de descarga', () => {
     expect(estadoDescarga(basePrueba({ sesiones: [...semanas(3), ...tres] }), HOY).toca).toBe(true)
   })
 
-  it('una semana sin fuerza, la bici, la movilidad y las pruebas no cuentan; tras una descarga se cuenta de nuevo', () => {
+  it('una semana sin fuerza, la bici, la movilidad, las pruebas y los datos de prueba no cuentan; tras una descarga se cuenta de nuevo', () => {
     const conHueco = semanas(8).filter((s) => s.fecha !== sumarDias(HOY, -21))
     expect(estadoDescarga(basePrueba({ sesiones: conHueco }), HOY).semanas).toBe(2)
-    const otras = [...semanas(6, { tipo: 'bici' }), ...semanas(6, { plantilla: 'movilidad' }), ...semanas(6, { plantilla: 'prueba' })]
+    const otras = [...semanas(6, { tipo: 'bici' }), ...semanas(6, { plantilla: 'movilidad' }), ...semanas(6, { plantilla: 'prueba' }), ...semanas(6, { prueba: true })]
     expect(estadoDescarga(basePrueba({ sesiones: otras }), HOY).semanas).toBe(0)
     const perfil = perfilPrueba({ descargas: [sumarDias(HOY, -28)] })
     expect(estadoDescarga(basePrueba({ perfil, sesiones: semanas(8) }), HOY)).toMatchObject({ toca: false, semanas: 3 })

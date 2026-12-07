@@ -70,6 +70,10 @@ test('entreno guiado: empezar, apuntar, terminar y guardar', async ({ page }) =>
   await page.getByRole('button', { name: 'Más repeticiones' }).tap()
   await page.getByRole('button', { name: 'Hecho', exact: true }).tap()
   await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
+  // Un segundo toque en el mismo sitio justo después de «Hecho» no salta el descanso (v0.7.1)
+  await page.getByRole('button', { name: 'Saltar descanso' }).tap()
+  await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
+  await page.waitForTimeout(450)
   // La técnica se ve sin salir del entreno
   await page.getByRole('button', { name: 'Saltar descanso' }).tap()
   await page.getByRole('button', { name: 'Ver técnica' }).tap()
@@ -117,6 +121,34 @@ test('entreno a medias: si iOS cierra la app, Hoy deja seguir donde se quedó', 
   await page.getByRole('button', { name: 'Listo' }).tap()
   await expect(page.getByLabel('lunes: hecho, pesa')).toBeVisible()
   await expect(page.getByText('Tienes un entreno a medias')).toHaveCount(0)
+  expect(e).toEqual([])
+})
+
+test('entreno a medias: entrar por «Empezar» avisa y deja seguir; «Cerrar» sin historial vuelve a Hoy (v0.7.1)', async ({ page }) => {
+  const e = errores(page)
+  await primerUso(page)
+  await page.getByRole('button', { name: 'Empezar', exact: true }).first().tap()
+  const ruta = new URL(page.url()).pathname
+  await page.getByRole('button', { name: 'Empezar', exact: true }).tap()
+  for (let i = 0; i < 12 && !(await page.getByRole('button', { name: 'Hecho', exact: true }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'Saltar este paso' }).tap()
+  }
+  await page.getByRole('button', { name: 'Hecho', exact: true }).tap()
+  await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
+  // iOS recarga la app en la misma pantalla: se ve la de inicio con el aviso
+  await page.goto(ruta)
+  await expect(page.getByText(/Tienes esta sesión a medias/)).toBeVisible()
+  await page.getByRole('button', { name: 'Seguir donde lo dejé' }).tap()
+  await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
+  await expect(page.getByText('En pausa')).toBeVisible()
+  // Empezar de nuevo pide confirmación
+  await page.goto(ruta)
+  await page.getByRole('button', { name: 'Empezar', exact: true }).tap()
+  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).tap()
+  // Sin historial (recién recargada), «Cerrar» lleva a Hoy
+  await page.getByRole('button', { name: 'Cerrar' }).tap()
+  await expect(page.getByText('Tienes un entreno a medias')).toBeVisible()
   expect(e).toEqual([])
 })
 

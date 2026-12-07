@@ -2,10 +2,11 @@
  * Seguimiento semanal (lunes a domingo): sesiones frente al objetivo, minutos, calorías, kilos movidos con la
  * pesa, peso medio y racha de semanas cumplidas.
  */
+import { guardado, guardadoConClave } from './cache'
 import { ejercicio, existeEjercicio } from './ejercicios'
 import { lunesDe, sumarDias } from './fechas'
 import { formatearKg, formatearNumero, plural } from './formato'
-import { mediasSemanales } from './peso'
+import { mediasPorLunes } from './peso'
 import { cuentaEnPlan } from './plan'
 import type { BaseDatos, Sesion } from './tipos'
 
@@ -38,18 +39,38 @@ export function kgMovidos(s: Sesion): number {
   }, 0)
 }
 
+/** Sesiones de cada semana por su lunes, en orden de inicio. Guardado por lista de sesiones (v0.7.1) */
+const sesionesPorSemana = guardado((todas: Sesion[]) => {
+  const mapa = new Map<string, Sesion[]>()
+  for (const s of todas) {
+    const l = lunesDe(s.fecha)
+    const v = mapa.get(l)
+    if (v) v.push(s)
+    else mapa.set(l, [s])
+  }
+  for (const v of mapa.values()) v.sort((a, b) => a.inicio.localeCompare(b.inicio))
+  return mapa
+})
+
+const resumenGuardado = guardadoConClave<BaseDatos, ResumenSemana>()
+const rachaGuardada = guardadoConClave<BaseDatos, number>()
+
+/** Resumen de una semana. Guardado por datos y lunes: la racha, los logros y Progreso piden las mismas semanas */
 export function resumenSemana(db: BaseDatos, lunes: string): ResumenSemana {
+  return resumenGuardado(db, lunes, () => calcularSemana(db, lunes))
+}
+
+function calcularSemana(db: BaseDatos, lunes: string): ResumenSemana {
   const domingo = sumarDias(lunes, 6)
-  const sesiones = db.sesiones.filter((s) => s.fecha >= lunes && s.fecha <= domingo).sort((a, b) => a.inicio.localeCompare(b.inicio))
+  const sesiones = sesionesPorSemana(db.sesiones).get(lunes) ?? []
   // La movilidad suma minutos, pero no es una sesión de fuerza del plan (v0.6.0)
   const pesas = sesiones.filter((s) => s.tipo === 'pesas' && cuentaEnPlan(s)).length
   const bici = sesiones.filter((s) => s.tipo === 'bici').length
   const objetivoPesas = db.perfil?.sesiones_pesas ?? 0
   const objetivoBici = db.perfil?.sesiones_bici ?? 0
-  const medias = mediasSemanales(db.pesadas)
-  const i = medias.findIndex((m) => m.lunes === lunes)
-  const esta = i >= 0 ? medias[i] : null
-  const anterior = i > 0 && medias[i - 1].lunes === sumarDias(lunes, -7) ? medias[i - 1] : null
+  const medias = mediasPorLunes(db.pesadas)
+  const esta = medias.get(lunes) ?? null
+  const anterior = esta ? (medias.get(sumarDias(lunes, -7)) ?? null) : null
   return {
     lunes,
     domingo,
@@ -79,8 +100,12 @@ export function semanas(db: BaseDatos, hoy: string, maximo = 26): ResumenSemana[
   return lista
 }
 
-/** Semanas seguidas cumplidas, contando la actual solo si ya está cumplida */
+/** Semanas seguidas cumplidas, contando la actual solo si ya está cumplida. Guardada por datos y día */
 export function racha(db: BaseDatos, hoy: string): number {
+  return rachaGuardada(db, hoy, () => calcularRacha(db, hoy))
+}
+
+function calcularRacha(db: BaseDatos, hoy: string): number {
   let n = 0
   const actual = lunesDe(hoy)
   if (resumenSemana(db, actual).cumplida) n++

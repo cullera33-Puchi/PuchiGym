@@ -92,7 +92,7 @@ export function Progreso() {
   const [semanaAbierta, setSemanaAbierta] = useState<ResumenSemana | null>(null)
   const [sesionAbierta, setSesionAbierta] = useState<string | null>(null)
   const [claude, setClaude] = useState(false)
-  const lista = useMemo(() => semanas(db, hoy, 26), [db, hoy])
+  const lista = useMemo(() => semanas(db, hoy, 12), [db, hoy])
   const nRacha = useMemo(() => racha(db, hoy), [db, hoy])
   const ultimas12 = lista.slice(0, 12).reverse()
   const total = db.sesiones.length
@@ -315,14 +315,18 @@ function TarjetaMes({ hoy }: { hoy: string }) {
   // La imagen se prepara antes del toque: Safari solo abre la hoja de compartir justo después de tocar, y
   // generarla en el toque podía hacer que acabara en una descarga (v0.5.1)
   const [lista, setLista] = useState<{ r: typeof r; conPeso: boolean; blob: Blob } | null>(null)
+  // Un segundo después de entrar, para que la pantalla aparezca sin esperar al dibujo (v0.7.1)
   useEffect(() => {
     let vigente = true
-    imagenResumenMes(r, { conPeso, nombreFuerza: nf }).then(
-      (blob) => vigente && setLista({ r, conPeso, blob }),
-      () => undefined,
-    )
+    const t = window.setTimeout(() => {
+      imagenResumenMes(r, { conPeso, nombreFuerza: nf }).then(
+        (blob) => vigente && setLista({ r, conPeso, blob }),
+        () => undefined,
+      )
+    }, 1000)
     return () => {
       vigente = false
+      window.clearTimeout(t)
     }
   }, [r, conPeso, nf])
   const compartir = async () => {

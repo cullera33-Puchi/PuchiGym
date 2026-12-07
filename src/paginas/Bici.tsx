@@ -1,15 +1,16 @@
 import { ChevronDown, Pause, Play } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { AvisoAMedias, useCerrar } from '../componentes/AMedias'
 import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
 import { BotonMusica } from '../componentes/Musica'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, guardarFtp, guardarSesion, nuevoId } from '../datos/operaciones'
-import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
+import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, pruebaCompleta, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
 import { kcalBici } from '../lib/calorias'
-import { borrarBorrador, guardarBorrador, leerBorrador, type BorradorBici } from '../lib/enCurso'
+import { borrarBorrador, guardarBorrador, leerBorrador, nombreBorrador, type BorradorBici } from '../lib/enCurso'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
 import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -39,24 +40,29 @@ export function BiciGuiadaPagina() {
   const [buscar] = useSearchParams()
   const db = useDatos()
   const b = biciGuiada(id)
-  // «Seguir» desde Hoy: la sesión que iOS cerró a medias, si es esta
-  const [borrador] = useState(() => {
-    const x = buscar.get('seguir') === '1' ? leerBorrador() : null
+  // «Seguir» desde Hoy o desde el aviso de la pantalla de inicio: la sesión que iOS cerró a medias, si es esta
+  const seguir = buscar.get('seguir') === '1'
+  const borrador = useMemo(() => {
+    const x = seguir ? leerBorrador() : null
     return x?.tipo === 'bici' && x.bici === id ? x : null
-  })
+  }, [seguir, id])
   if (!b || !db.perfil) return <Navigate to="/" replace />
-  return <Reproductor key={id} bici={b} perfil={db.perfil} borrador={borrador} />
+  return <Reproductor key={`${id}${seguir ? '-seguir' : ''}`} bici={b} perfil={db.perfil} borrador={borrador} />
 }
 
 type Fase_ = 'inicio' | 'marcha' | 'fin'
 
 function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Perfil; borrador: BorradorBici | null }) {
-  const navegar = useNavigate()
+  const cerrar = useCerrar()
   const { avisar, confirmar } = useInterfaz()
+  // Otra sesión (o esta) a medias: se avisa en la pantalla de inicio y al empezar se confirma (v0.7.1)
+  const [aMedias] = useState(() => (borrador ? null : leerBorrador()))
   const ref = perfil.vatios_comodos
   const total = duracionBici(bici)
   // Con borrador, la cuenta sigue con la hora real desde que se empezó: el pedaleo siguió aunque la app se cerrara
   const [fase, setFase] = useState<Fase_>(borrador ? (borrador.hecho !== null ? 'fin' : 'marcha') : 'inicio')
+  const faseRef = useRef(fase)
+  faseRef.current = fase
   const [ahora, setAhora] = useState(() => Date.now())
   const [pausado, setPausado] = useState(borrador?.pausaDesde != null && borrador.hecho === null)
   const inicio = useRef(borrador?.inicioMs ?? 0)
@@ -122,9 +128,14 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
 
   useEffect(() => () => pantallaEncendida(false), [])
 
-  const empezar = () => {
+  const empezar = async () => {
     prepararAudio()
     vibrar()
+    if (aMedias) {
+      const ok = await confirmar({ titulo: 'Empezar de nuevo', texto: `Lo que tienes a medias de «${nombreBorrador(aMedias)}» se descarta.`, aceptar: 'Empezar', peligro: true })
+      if (!ok) return
+      registrar('info', 'Entreno a medias descartado al empezar otro', { tipo: aMedias.tipo })
+    }
     pantallaEncendida(true)
     inicio.current = Date.now()
     inicioIso.current = new Date().toISOString()
@@ -154,7 +165,10 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
 
   const terminarAntes = async () => {
     const ok = await confirmar({ titulo: 'Terminar la sesión', texto: 'Se apunta el tiempo que llevas.', aceptar: 'Terminar' })
-    if (ok) terminar(transcurrido)
+    // Con la hora del toque en «Terminar», no la de antes de abrir la confirmación; si terminó sola, ya está apuntada
+    if (!ok || faseRef.current !== 'marcha') return
+    const t = pausado && pausaDesde.current ? pausaDesde.current : Date.now()
+    terminar(Math.min(total, Math.max(0, (t - inicio.current) / 1000)))
   }
 
   const base = 'fixed inset-0 z-30 flex flex-col bg-[#F2F2F7] px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-black'
@@ -163,11 +177,12 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
     return (
       <div className={`${base} overflow-y-auto`}>
         <div className="mx-auto w-full max-w-lg flex-1">
-          <button className="-ml-2 flex min-h-11 items-center text-[17px] text-marca-700 dark:text-marca-500" onClick={() => navegar(-1)}>
+          <button className="-ml-2 flex min-h-11 items-center text-[17px] text-marca-700 dark:text-marca-500" onClick={cerrar}>
             <ChevronDown className="size-7" /> Cerrar
           </button>
           <h1 className="mt-2 text-[28px] leading-tight font-bold tracking-tight">{bici.nombre}</h1>
           <p className="text-[17px] text-zinc-500">{bici.descripcion}</p>
+          {aMedias && <AvisoAMedias borrador={aMedias} mismo={aMedias.tipo === 'bici' && aMedias.bici === bici.id} />}
           <div className="tarjeta mt-5">
             <PerfilFases fases={bici.fases} />
           </div>
@@ -197,7 +212,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
         </div>
         <div className="mx-auto mt-4 w-full max-w-lg space-y-3">
           <BotonMusica tipo="bici" />
-          <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={empezar}>
+          <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => void empezar()}>
             <Play className="size-6 fill-current" /> Empezar
           </button>
         </div>
@@ -250,10 +265,11 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
 function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: string; bici: BiciGuiada; perfil: Perfil; segundos: number; inicioIso: string; onAviso: (t: string) => void }) {
   const navegar = useNavigate()
   const ref = perfil.vatios_comodos
-  // Prueba de ritmo completa: se apuntan los vatios del tramo a ritmo cómodo y pasan a ser la referencia
-  const esPrueba = !!bici.prueba && segundos >= duracionBici(bici) - 30
+  // Prueba de ritmo completa: se apuntan los vatios del tramo a ritmo cómodo y pasan a ser la referencia. Vale
+  // también si se para en la vuelta a la calma, con lo que se mide ya hecho (v0.7.1)
+  const esPrueba = !!bici.prueba && pruebaCompleta(bici, segundos)
   // Prueba FTP completa (v0.7.0): se apuntan los vatios de los 20 minutos; el FTP es el 95 %
-  const esFtp = !!bici.ftp && segundos >= duracionBici(bici) - 30
+  const esFtp = !!bici.ftp && pruebaCompleta(bici, segundos)
   const [vatios, setVatios] = useState(() => (esPrueba ? ref : esFtp ? vatiosObjetivo('maximo', ref, perfil.ftp) : vatiosMediosObjetivo(bici.fases, ref, segundos) || ref))
   const [usarPrueba, setUsarPrueba] = useState(true)
   const ftp = esFtp ? ftpDe(vatios) : null
@@ -299,9 +315,10 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
       bici: { minutos, vatios_medios: vatiosSesion, guiada: bici.id, kcal_bici: leerNumero(kcalMaquina) },
       kcal,
       esfuerzo,
-      incompleta: segundos < duracionBici(bici) - 30,
+      incompleta: !esPrueba && !esFtp && segundos < duracionBici(bici) - 30,
     }
-    const referencia = refPrueba ?? nuevaRef
+    // La subida o bajada del ritmo cómodo solo vale si sigue a la vista: cambiar el esfuerzo la anula (v0.7.1)
+    const referencia = refPrueba ?? (nuevaRef !== null && nuevaRef === sugerida ? nuevaRef : null)
     const cambio = (d: BaseDatos) => {
       const conSesion = guardarSesion(d, s)
       if (ftp) return guardarFtp(conSesion, ftp, usarFtp ? comodoFtp : null)

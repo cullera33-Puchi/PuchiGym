@@ -8,7 +8,7 @@ import { HojaMancuerna, OPCIONES_MATERIAL, textoMancuerna, useCambiarMaterial } 
 import { abrirMusica } from '../componentes/Musica'
 import { describirEnlace, listaPara, normalizarEnlace, NOMBRE_TIPO_MUSICA, TIPOS_MUSICA, type TipoMusica } from '../lib/musica'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
-import { useFotos } from '../componentes/Fotos'
+import { useNumeroFotos } from '../componentes/Fotos'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, borrarDatosPrueba, empezarDeCero, empezarDescarga, guardarMancuerna, guardarMusica, hayDatosPrueba, quitarDescarga } from '../datos/operaciones'
@@ -396,7 +396,10 @@ function useCopias(): MetaCopia[] {
   const [lista, setLista] = useState<MetaCopia[]>([])
   useEffect(() => {
     let vivo = true
-    const cargar = () => void listarCopias().then((l) => vivo && setLista(l))
+    const cargar = () =>
+      void listarCopias()
+        .then((l) => vivo && setLista(l))
+        .catch((e) => registrar('error', `No se pudieron listar las copias: ${(e as Error)?.message ?? e}`))
     cargar()
     const fuera = suscribirCopias(cargar)
     return () => {
@@ -413,6 +416,7 @@ const TEXTO_COPIA: Record<MetaCopia['tipo'], string> = {
   'antes de restaurar': 'Antes de restaurar',
   'antes de importar': 'Antes de importar',
   'antes de borrar': 'Antes de borrar',
+  'antes de actualizar': 'Antes de actualizar',
 }
 
 function Datos() {
@@ -421,7 +425,7 @@ function Datos() {
   const copias = useCopias()
   const entrada = useRef<HTMLInputElement>(null)
   const exportada = ultimaExportacion()
-  const fotos = useFotos()
+  const nFotos = useNumeroFotos() ?? 0
   const [conFotos, setConFotos] = useState(false)
 
   const exportar = async () => {
@@ -464,13 +468,14 @@ function Datos() {
       peligro: true,
     })
     if (!ok) return
-    const archivo = await leerCopia(m.clave)
-    if (!archivo) return avisar('No se encuentra la copia')
     try {
+      const archivo = await leerCopia(m.clave)
+      if (!archivo) return avisar('No se encuentra la copia')
       await restaurar(archivo, 'antes de restaurar')
       avisar('Copia restaurada')
     } catch (e) {
-      avisar((e as Error).message)
+      registrar('error', `Restauración fallida: ${(e as Error)?.message ?? e}`)
+      avisar((e as Error)?.message || 'No se ha podido restaurar la copia')
     }
   }
 
@@ -482,23 +487,29 @@ function Datos() {
       >
         <Fila
           texto="Exportar archivo"
-          detalle={`${plural(db.sesiones.length, 'sesión', 'sesiones')} y ${plural(db.pesadas.length, 'pesada', 'pesadas')}${conFotos && fotos?.length ? `, con ${plural(fotos.length, 'foto', 'fotos')}` : ''}`}
+          detalle={`${plural(db.sesiones.length, 'sesión', 'sesiones')} y ${plural(db.pesadas.length, 'pesada', 'pesadas')}${conFotos && nFotos ? `, con ${plural(nFotos, 'foto', 'fotos')}` : ''}`}
           onClick={() => void exportar()}
         />
-        {!!fotos?.length && <FilaInterruptor texto="Incluir las fotos" nota={`${plural(fotos.length, 'foto de progreso', 'fotos de progreso')}. El archivo pesa más; sin ellas, las fotos se quedan solo en este iPhone.`} activo={conFotos} onCambio={setConFotos} />}
+        {!!nFotos && <FilaInterruptor texto="Incluir las fotos" nota={`${plural(nFotos, 'foto de progreso', 'fotos de progreso')}. El archivo pesa más; sin ellas, las fotos se quedan solo en este iPhone.`} activo={conFotos} onCambio={setConFotos} />}
         <Fila texto="Importar archivo" detalle="Sustituye todo lo de este iPhone" onClick={() => entrada.current?.click()} />
         <input ref={entrada} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void importar(e.target.files?.[0])} />
       </Grupo>
-      <Grupo titulo="Copias en el iPhone" pie="Una al día al abrir la app, y antes de importar, restaurar o borrar. Se guardan las de los 3 últimos días y las anteriores se borran solas. Toca una copia para volver a ella.">
+      <Grupo titulo="Copias en el iPhone" pie="Una al día al abrir la app, y antes de importar, restaurar, borrar o adaptar los datos a una versión nueva. Se guardan las de los 3 últimos días y las anteriores se borran solas. Toca una copia para volver a ella.">
         {copias.map((m) => (
           <Fila key={m.clave} texto={`${TEXTO_COPIA[m.tipo]}, ${diaLargo(m.dia)} a las ${hora(m.creada)}`} detalle={`${plural(m.sesiones, 'sesión', 'sesiones')} y ${plural(m.pesadas, 'pesada', 'pesadas')}. Versión ${m.version}`} onClick={() => void volverA(m)} />
         ))}
         <Fila
           texto="Hacer copia ahora"
           onClick={() =>
-            void hacerCopia('manual').then((m) => {
-              if (m) avisar('Copia guardada')
-            })
+            void hacerCopia('manual').then(
+              (m) => {
+                if (m) avisar('Copia guardada')
+              },
+              (e) => {
+                registrar('error', `Copia manual fallida: ${(e as Error)?.message ?? e}`)
+                avisar('No se ha podido guardar la copia')
+              },
+            )
           }
         />
       </Grupo>

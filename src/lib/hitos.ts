@@ -3,6 +3,7 @@
  * con la media de 7 días, no con una pesada suelta: un día de menos agua no cuenta como hito. Del siguiente se da
  * la fecha prevista con la tendencia de las últimas semanas.
  */
+import { guardadoConClave } from './cache'
 import { sumarDias } from './fechas'
 import { formatearKg } from './formato'
 import { mediaMovil, porDia, proyectar, tendencia } from './peso'
@@ -44,7 +45,14 @@ export function pesoInicio(pesadas: Pesada[]): number | null {
  * Hitos conseguidos y el siguiente. Sin objetivo o con un objetivo por debajo del inicio; con un objetivo por
  * encima (ganar peso), no hay hitos de bajada. Se para en el objetivo: no hay hitos por debajo de él
  */
+const hitosGuardados = guardadoConClave<Pesada[], Hitos | null>()
+
 export function hitosPeso(pesadas: Pesada[], objetivo: number | null, hoy: string): Hitos | null {
+  // Guardados por pesadas, objetivo y día: Hoy, Peso y los logros piden los mismos (v0.7.1)
+  return hitosGuardados(pesadas, `${objetivo}|${hoy}`, () => calcularHitos(pesadas, objetivo, hoy))
+}
+
+function calcularHitos(pesadas: Pesada[], objetivo: number | null, hoy: string): Hitos | null {
   const inicio = pesoInicio(pesadas)
   if (inicio === null || (objetivo !== null && objetivo >= inicio)) return null
   const suelo = objetivo ?? inicio * 0.7

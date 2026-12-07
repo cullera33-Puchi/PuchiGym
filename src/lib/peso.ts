@@ -5,6 +5,7 @@
  * con la última pesada. Referencia de energía: unas 7.700 kcal por kilo de grasa (aproximación: a la larga
  * la pérdida real es algo más lenta que la que da la cuenta).
  */
+import { guardado } from './cache'
 import { lunesDe, sumarDias } from './fechas'
 import type { Pesada } from './tipos'
 
@@ -17,21 +18,32 @@ export const MIN_DIAS = 10
 
 const dias = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
 
-/** Pesadas ordenadas, con una por día (si hay varias el mismo día, la media) */
-export function porDia(pesadas: Pesada[]): { fecha: string; kg: number }[] {
+/** Pesadas ordenadas, con una por día (si hay varias el mismo día, la media). Guardado por lista de pesadas */
+export const porDia: (pesadas: Pesada[]) => { fecha: string; kg: number }[] = guardado((pesadas: Pesada[]) => {
   const mapa = new Map<string, number[]>()
-  for (const p of pesadas) mapa.set(p.fecha, [...(mapa.get(p.fecha) ?? []), p.kg])
+  for (const p of pesadas) {
+    const v = mapa.get(p.fecha)
+    if (v) v.push(p.kg)
+    else mapa.set(p.fecha, [p.kg])
+  }
   return [...mapa.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([fecha, v]) => ({ fecha, kg: v.reduce((s, x) => s + x, 0) / v.length }))
-}
+})
 
-/** Cada pesada con la media de las pesadas de sus últimos 7 días */
-export function mediaMovil(pesadas: Pesada[]): { fecha: string; kg: number; media: number }[] {
+/**
+ * Cada pesada con la media de las pesadas de sus últimos 7 días. Con una ventana que avanza (v0.7.1: antes
+ * recorría todas las pesadas por cada una) y guardada por lista de pesadas
+ */
+export const mediaMovil: (pesadas: Pesada[]) => { fecha: string; kg: number; media: number }[] = guardado((pesadas: Pesada[]) => {
   const lista = porDia(pesadas)
-  return lista.map((p) => {
-    const ventana = lista.filter((q) => q.fecha <= p.fecha && dias(q.fecha, p.fecha) < 7)
-    return { ...p, media: ventana.reduce((s, q) => s + q.kg, 0) / ventana.length }
+  let desde = 0
+  return lista.map((p, j) => {
+    while (dias(lista[desde].fecha, p.fecha) >= 7) desde++
+    // Una pesada por día: la ventana tiene como mucho 7 y se suma en el mismo orden que antes
+    let suma = 0
+    for (let k = desde; k <= j; k++) suma += lista[k].kg
+    return { ...p, media: suma / (j - desde + 1) }
   })
-}
+})
 
 export interface Tendencia {
   /** kg por día (negativo: bajando) */
@@ -131,15 +143,20 @@ export interface MediaSemana {
   n: number
 }
 
-/** Media de las pesadas de cada semana (lunes a domingo) */
-export function mediasSemanales(pesadas: Pesada[]): MediaSemana[] {
+/** Media de las pesadas de cada semana (lunes a domingo). Guardada por lista de pesadas */
+export const mediasSemanales: (pesadas: Pesada[]) => MediaSemana[] = guardado((pesadas: Pesada[]) => {
   const mapa = new Map<string, number[]>()
   for (const p of porDia(pesadas)) {
     const l = lunesDe(p.fecha)
-    mapa.set(l, [...(mapa.get(l) ?? []), p.kg])
+    const v = mapa.get(l)
+    if (v) v.push(p.kg)
+    else mapa.set(l, [p.kg])
   }
   return [...mapa.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([lunes, v]) => ({ lunes, media: v.reduce((s, x) => s + x, 0) / v.length, n: v.length }))
-}
+})
+
+/** La media de cada semana por su lunes, para buscarla sin recorrer la lista */
+export const mediasPorLunes: (pesadas: Pesada[]) => Map<string, MediaSemana> = guardado((pesadas: Pesada[]) => new Map(mediasSemanales(pesadas).map((m) => [m.lunes, m])))
 
 export type AvisoPeso = { tipo: 'rapido'; pct: number } | { tipo: 'estancado'; semanas: number }
 

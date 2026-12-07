@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useLocation } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { esperarGuardado } from '../datos/almacen'
+import { esperarOperaciones } from '../lib/escriturasEnCurso'
 import { registrar } from '../lib/registro'
 import { APP_VERSION, cargarNovedades, compararVersiones, novedadesPosteriores, type Novedad } from '../lib/version'
 import { Hoja, useInterfaz } from './Interfaz'
@@ -56,10 +57,17 @@ export function ProveedorActualizacion({ children }: { children: ReactNode }) {
   const actualizar = useCallback(async () => {
     if (aplicando.current || entrenandoRef.current) return
     aplicando.current = true
+    // Antes de recargar: lo que se esté importando, las fotos y las copias, y los datos en el disco (v0.7.1)
+    await esperarOperaciones()
+    if (!(await esperarGuardado())) {
+      aplicando.current = false
+      registrar('aviso', 'Actualización aplazada: hay datos sin guardar')
+      avisar('No se ha podido guardar lo último en el iPhone. Vuelve a intentarlo en un momento.')
+      return
+    }
     registrar('info', 'Actualización aplicada por el usuario')
-    await esperarGuardado()
     await updateServiceWorker(true)
-  }, [updateServiceWorker])
+  }, [updateServiceWorker, avisar])
 
   // «Actualizar» en el aviso: las novedades que faltan, o la actualización directa
   const alTocarActualizar = useCallback(async () => {

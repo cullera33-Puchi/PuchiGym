@@ -223,6 +223,28 @@ export function duracionBici(b: BiciGuiada): number {
   return b.fases.reduce((s, f) => s + f.segundos, 0)
 }
 
+/**
+ * En una prueba, el segundo en el que termina lo que se mide (el tramo a ritmo cómodo o los 20 minutos al
+ * máximo). Parar después, en la vuelta a la calma, no la invalida (v0.7.1). Sin prueba, null
+ */
+export function finDeLoMedido(b: BiciGuiada): number | null {
+  const medida = b.ftp ? 'maximo' : b.prueba ? 'moderado' : null
+  if (!medida) return null
+  let t = 0
+  let fin: number | null = null
+  for (const f of b.fases) {
+    t += f.segundos
+    if (f.intensidad === medida) fin = t
+  }
+  return fin
+}
+
+/** La prueba se ha hecho entera: hasta el final de lo que se mide o casi hasta el final de la sesión */
+export function pruebaCompleta(b: BiciGuiada, segundos: number): boolean {
+  const fin = finDeLoMedido(b)
+  return fin !== null && segundos >= Math.min(fin, duracionBici(b) - 30)
+}
+
 /** Vatios medios que se piden en toda la sesión (para proponer el dato al terminar) */
 export function vatiosMediosObjetivo(fases: Fase[], referencia: number, hastaSegundos?: number): number {
   let total = 0

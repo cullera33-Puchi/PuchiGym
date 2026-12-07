@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.7.1",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "La parte de arriba de la pantalla ya no se ve difuminada al desplazarte.",
+      "En los ejercicios de cada minuto, «Siguiente minuto» apunta tus repeticiones.",
+      "Si tienes una sesión a medias, al abrirla otra vez puedes seguir donde la dejaste.",
+      "La prueba FTP y la de ritmo valen aunque pares en la vuelta a la calma.",
+      "La app va más fluida con muchos datos y no pierde lo apuntado si el iPhone falla al guardar."
+    ]
+  },
+  {
     "version": "0.7.0",
     "fecha": "2026-12-07",
     "cambios": [

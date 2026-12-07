@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { biciGuiada, COMODO_FTP, duracionBici, FACTOR, ftpDe, PRUEBA_FTP, siguienteBici, vatiosMediosFtp, vatiosObjetivo, zonaDe, zonasFtp } from './bici'
+import { biciGuiada, COMODO_FTP, duracionBici, FACTOR, finDeLoMedido, ftpDe, PRUEBA_BICI, PRUEBA_FTP, pruebaCompleta, siguienteBici, vatiosMediosFtp, vatiosObjetivo, zonaDe, zonasFtp } from './bici'
 import { sesionPrueba } from './perfilPrueba'
 
 describe('prueba FTP y zonas de potencia', () => {
@@ -43,5 +43,20 @@ describe('prueba FTP y zonas de potencia', () => {
     const sin = siguienteBici('principiante', [])
     const con = siguienteBici('principiante', [sesionPrueba('2026-12-01', 'bici', { plantilla: 'bici-ftp' })])
     expect(con.id).toBe(sin.id)
+  })
+})
+
+describe('pruebas de bici paradas en la vuelta a la calma (v0.7.1)', () => {
+  it('valen si lo que se mide está hecho', () => {
+    // FTP: 5 + 5 de calentamiento (con arrancadas) y 20 al máximo; termina en el minuto 30 de 35
+    expect(finDeLoMedido(PRUEBA_FTP)).toBe(30 * 60)
+    expect(pruebaCompleta(PRUEBA_FTP, 31 * 60)).toBe(true)
+    expect(pruebaCompleta(PRUEBA_FTP, 29 * 60)).toBe(false)
+    const finRitmo = finDeLoMedido(PRUEBA_BICI)!
+    expect(finRitmo).toBe(duracionBici(PRUEBA_BICI) - 2 * 60)
+    expect(pruebaCompleta(PRUEBA_BICI, finRitmo)).toBe(true)
+    expect(pruebaCompleta(PRUEBA_BICI, finRitmo - 60)).toBe(false)
+    // Una sesión que no es prueba no tiene nada que medir
+    expect(finDeLoMedido(biciGuiada('bici-continua-30')!)).toBeNull()
   })
 })

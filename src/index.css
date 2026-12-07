@@ -18,9 +18,10 @@
 
 @layer base {
   /* Sin zoom por doble toque en ninguna parte (v0.30.0): Safari en el iPhone espera un posible doble toque
-     y, si se pulsa dos veces seguidas, se queda con los dos toques. Desplazar y los gestos propios siguen igual */
+     y, si se pulsa dos veces seguidas, se queda con los dos toques. Desplazar y los gestos propios siguen igual.
+     Sin zoom con dos dedos (v0.7.1): lo hace el CSS, sin escuchar cada movimiento del dedo en JavaScript */
   * {
-    touch-action: manipulation;
+    touch-action: pan-x pan-y;
   }
   html {
     -webkit-text-size-adjust: 100%;
@@ -125,16 +126,22 @@
 }
 
 
-/* Franja fija bajo la barra de estado del iPhone: el contenido no se ve por detrás de la hora ni de la isla */
-body::before {
-  content: '';
+/*
+ * Borde de arriba (v0.7.1). Desde iOS 26, una app web instalada en la pantalla de inicio difumina unos 40 puntos
+ * por debajo de la barra de estado cuando el contenido pasa por ahí. WebKit no lo hace si arriba hay un elemento
+ * fijo, opaco, de casi todo el ancho y de más de 10 px de alto, sin backdrop-filter y que reciba toques (lo busca
+ * con una prueba de toque, así que no lleva pointer-events: none). Es un div de index.html, no un ::before: en la
+ * app instalada la barra de estado no cuenta en env(safe-area-inset-top), que vale 0, y la franja de antes medía 0.
+ * Con la barra translúcida o en Safari, tapa además la zona de la hora.
+ */
+#borde-superior {
   position: fixed;
   inset: 0 0 auto;
-  height: env(safe-area-inset-top);
+  height: max(12px, env(safe-area-inset-top));
   z-index: 30;
   background: #f2f2f7;
 }
-[data-theme='dark'] body::before {
+[data-theme='dark'] #borde-superior {
   background: #000;
 }
 

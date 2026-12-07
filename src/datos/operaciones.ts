@@ -33,7 +33,7 @@ export const PESO_MAX = 300
 /** Cómo se dice cada material en los avisos */
 const CON_MATERIAL: Record<Material, string> = { pesa: 'con pesa rusa', mancuerna: 'con mancuerna', cuerpo: 'sin pesa' }
 
-function comprobarPerfil(p: Perfil): void {
+export function comprobarPerfil(p: Perfil): void {
   if (p.material === 'pesa' && !p.pesas.length) throw new ErrorDatos('Indica al menos una pesa')
   if ((p.material === 'mancuerna' || p.mezclar_mancuerna) && !p.mancuerna.length) throw new ErrorDatos('Indica los pesos de tu mancuerna')
   if (p.pesas.some((k) => !(k > 0 && k <= 64))) throw new ErrorDatos('Revisa los kilos de las pesas')

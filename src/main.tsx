@@ -8,15 +8,9 @@ import { APP_VERSION } from './lib/version'
 
 aplicarTema()
 seguirSistema()
-// Sin zoom con dos dedos: la app se comporta como nativa
+// Sin zoom con dos dedos: la app se comporta como nativa. Lo hacen el CSS (touch-action) y este aviso de Safari;
+// sin escuchar touchmove en todo el documento, que obligaba a esperar a JavaScript en cada desplazamiento (v0.7.1)
 document.addEventListener('gesturestart', (e) => e.preventDefault())
-document.addEventListener(
-  'touchmove',
-  (e) => {
-    if (e.touches.length > 1) e.preventDefault()
-  },
-  { passive: false },
-)
 
 instalarCapturaErrores()
 {

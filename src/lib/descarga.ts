@@ -18,8 +18,8 @@ export const PARTE_DESCARGA = 0.6
 
 const CLAVE_APLAZADA = 'puchigym-descarga-aplazada'
 
-/** Sesión de fuerza del plan: sin pruebas de nivel ni movilidad */
-const esFuerza = (s: Sesion) => s.tipo === 'pesas' && s.plantilla !== PLANTILLA_MOVILIDAD && !esPrueba(s.plantilla)
+/** Sesión de fuerza del plan: sin pruebas de nivel, movilidad ni datos de prueba (v0.7.1) */
+const esFuerza = (s: Sesion) => s.tipo === 'pesas' && !s.prueba && s.plantilla !== PLANTILLA_MOVILIDAD && !esPrueba(s.plantilla)
 
 export function enDescarga(perfil: Pick<Perfil, 'descargas'> | null | undefined, fecha: string): boolean {
   return !!perfil?.descargas?.includes(lunesDe(fecha))

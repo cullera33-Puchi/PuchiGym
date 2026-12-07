@@ -2,7 +2,8 @@
  * Copias de seguridad y paso de datos entre dispositivos.
  *
  * - Copia diaria automática en el dispositivo (IndexedDB "puchigym-copias"), al abrir la app.
- * - Copia manual y copias automáticas antes de restaurar, importar o borrar.
+ * - Copia manual y copias automáticas antes de restaurar, importar o borrar, y antes de adaptar los datos a
+ *   una versión nueva del modelo (v0.7.1), con lo que había tal cual.
  * - Se conservan las de los 3 últimos días (hoy y los dos anteriores), de cualquier tipo, y se borran solas
  *   (decisión del usuario, v0.3.0). Siempre queda al menos la más reciente y nunca más de 10. Antes de
  *   importar no se repite la copia si la última es de hace menos de 15 minutos y tiene los mismos datos.
@@ -10,14 +11,15 @@
  *   en otro dispositivo. Importar sustituye todo por el contenido del archivo, exactamente igual.
  */
 import { esperarGuardado, obtenerDatos, reemplazarDatos } from '../datos/almacen'
-import { crearArchivo, leerArchivo, resumenArchivo, serializar, validarArchivo, type ArchivoPuchiGym } from '../datos/archivo'
+import { crearArchivo, FORMATO_ARCHIVO, leerArchivo, resumenArchivo, serializar, validarArchivo, type ArchivoPuchiGym } from '../datos/archivo'
 import { compartirArchivo, type ResultadoCompartir } from './compartir'
-import { listarFotos, reemplazarFotos } from './fotos'
+import { anotar } from './escriturasEnCurso'
+import { reemplazarFotos, todasLasFotos } from './fotos'
 import { hoyIso, sumarDias } from './fechas'
 import { registrar } from './registro'
 import type { BaseDatos } from './tipos'
 
-export type TipoCopia = 'diaria' | 'manual' | 'antes de restaurar' | 'antes de importar' | 'antes de borrar'
+export type TipoCopia = 'diaria' | 'manual' | 'antes de restaurar' | 'antes de importar' | 'antes de borrar' | 'antes de actualizar'
 
 export interface MetaCopia {
   clave: string
@@ -155,7 +157,11 @@ export async function borrarTodasLasCopias(): Promise<number> {
  * Guarda una copia de los datos actuales en el dispositivo. Antes de importar, si la última copia es de hace
  * menos de 15 minutos y tiene los mismos datos, no se hace otra (devuelve null)
  */
-export async function hacerCopia(tipo: TipoCopia): Promise<MetaCopia | null> {
+export function hacerCopia(tipo: TipoCopia): Promise<MetaCopia | null> {
+  return anotar(hacerCopiaYa(tipo))
+}
+
+async function hacerCopiaYa(tipo: TipoCopia): Promise<MetaCopia | null> {
   await esperarGuardado()
   if (tipo === 'antes de importar') {
     const [ultima] = await listarCopias()
@@ -214,14 +220,55 @@ export function saltarCopiaDeHoy(): void {
   }
 }
 
-/** Sustituye todos los datos por los del archivo. Antes guarda una copia del estado actual */
-export async function restaurar(archivo: ArchivoPuchiGym, tipo: 'antes de restaurar' | 'antes de importar'): Promise<void> {
-  const valido = validarArchivo(archivo)
-  await hacerCopia(tipo)
-  await reemplazarDatos(valido.datos)
-  // Las fotos solo cambian si el archivo las trae (v0.7.0); las copias del iPhone no las llevan
-  if (valido.fotos) await reemplazarFotos(valido.fotos)
-  registrar('info', tipo === 'antes de importar' ? 'Archivo importado' : 'Copia restaurada', { ...resumenArchivo(valido), fotos: valido.fotos?.length ?? 0 })
+/**
+ * Copia de los datos tal como estaban antes de adaptarlos a un esquema nuevo (v0.7.1). Se guarda sin migrar:
+ * al restaurarla, la versión de la app que haya entonces la vuelve a adaptar
+ */
+export async function copiaAntesDeAdaptar(original: unknown, esquema: number): Promise<void> {
+  const datos = original as Partial<BaseDatos>
+  const archivo = { app: 'PuchiGym', formato: FORMATO_ARCHIVO, esquema, version_app: `esquema ${esquema}`, exportado: new Date().toISOString(), datos } as ArchivoPuchiGym
+  const creada = new Date().toISOString()
+  const m: MetaCopia = {
+    clave: `${creada}#antes de actualizar`,
+    tipo: 'antes de actualizar',
+    creada,
+    dia: diaLocal(creada),
+    version: `anterior (esquema ${esquema})`,
+    sesiones: Array.isArray(datos.sesiones) ? datos.sesiones.length : 0,
+    pesadas: Array.isArray(datos.pesadas) ? datos.pesadas.length : 0,
+  }
+  await transaccion('readwrite', (copias, meta) => {
+    copias.put({ clave: m.clave, archivo })
+    meta.put(m)
+  })
+  registrar('info', 'Copia antes de adaptar los datos guardada', { esquema, sesiones: m.sesiones, pesadas: m.pesadas })
+  avisarCambio()
+}
+
+/**
+ * Sustituye todos los datos por los del archivo. Antes guarda una copia del estado actual. Si el archivo trae
+ * fotos y no se pueden guardar, vuelve a dejar los datos como estaban: se importa todo o nada (v0.7.1)
+ */
+export function restaurar(archivo: ArchivoPuchiGym, tipo: 'antes de restaurar' | 'antes de importar'): Promise<void> {
+  return anotar(
+    (async () => {
+      const valido = validarArchivo(archivo)
+      await hacerCopia(tipo)
+      const anterior = obtenerDatos()
+      await reemplazarDatos(valido.datos)
+      // Las fotos solo cambian si el archivo las trae (v0.7.0); las copias del iPhone no las llevan
+      if (valido.fotos) {
+        try {
+          await reemplazarFotos(valido.fotos)
+        } catch (e) {
+          registrar('error', `Fotos del archivo no guardadas: ${(e as Error)?.message ?? e}`)
+          await reemplazarDatos(anterior)
+          throw new Error('No se han podido guardar las fotos del archivo. No se ha importado nada.')
+        }
+      }
+      registrar('info', tipo === 'antes de importar' ? 'Archivo importado' : 'Copia restaurada', { ...resumenArchivo(valido), fotos: valido.fotos?.length ?? 0 })
+    })(),
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -234,7 +281,7 @@ export function nombreArchivoExportacion(fecha = hoyIso()): string {
 
 export async function exportarArchivo(archivo?: ArchivoPuchiGym, conFotos = false): Promise<ResultadoCompartir> {
   await esperarGuardado()
-  const fotos = !archivo && conFotos ? await listarFotos() : []
+  const fotos = !archivo && conFotos ? await todasLasFotos() : []
   const texto = archivo ? JSON.stringify(archivo, null, 1) : fotos.length ? JSON.stringify({ ...crearArchivo(obtenerDatos()), fotos }, null, 1) : serializar(obtenerDatos())
   const r = await compartirArchivo(new Blob([texto], { type: 'application/json' }), nombreArchivoExportacion(), 'Datos de PuchiGym')
   if (r !== 'cancelado' && !archivo) {

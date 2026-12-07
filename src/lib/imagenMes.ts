@@ -37,7 +37,21 @@ export function cifrasImagen(r: ResumenMes, nombreFuerza: string): { valor: stri
   return c
 }
 
-export async function imagenResumenMes(r: ResumenMes, opciones: { conPeso: boolean; nombreFuerza: string }): Promise<Blob> {
+/** La última imagen hecha, por su contenido: volver a Progreso no la dibuja otra vez (v0.7.1) */
+let ultima: { clave: string; blob: Promise<Blob> } | null = null
+
+export function imagenResumenMes(r: ResumenMes, opciones: { conPeso: boolean; nombreFuerza: string }): Promise<Blob> {
+  const clave = JSON.stringify([r, opciones])
+  if (ultima?.clave === clave) return ultima.blob
+  const blob = dibujarResumenMes(r, opciones)
+  ultima = { clave, blob }
+  blob.catch(() => {
+    if (ultima?.blob === blob) ultima = null
+  })
+  return blob
+}
+
+async function dibujarResumenMes(r: ResumenMes, opciones: { conPeso: boolean; nombreFuerza: string }): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = ANCHO
   canvas.height = ALTO
@@ -94,5 +108,13 @@ export async function imagenResumenMes(r: ResumenMes, opciones: { conPeso: boole
   ctx.font = `400 26px ${FUENTE}`
   ctx.fillText('Entreno en casa, sin saltos. Calorías estimadas del ejercicio.', 80, ALTO - 70, ANCHO - 160)
 
-  return new Promise((resolver, rechazar) => canvas.toBlob((b) => (b ? resolver(b) : rechazar(new Error('No se ha podido crear la imagen'))), 'image/png'))
+  return new Promise((resolver, rechazar) =>
+    canvas.toBlob((b) => {
+      // En iOS, un canvas cuenta para el límite de memoria hasta que se libera
+      canvas.width = 0
+      canvas.height = 0
+      if (b) resolver(b)
+      else rechazar(new Error('No se ha podido crear la imagen'))
+    }, 'image/png'),
+  )
 }

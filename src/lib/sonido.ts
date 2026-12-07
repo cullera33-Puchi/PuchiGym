@@ -111,7 +111,8 @@ let quiereCandado = false
 let pidiendo = false
 
 async function pedirCandado() {
-  if (pidiendo) return
+  // Con uno ya activo no se pide otro: el anterior se quedaría sin soltar y la pantalla no se apagaría (v0.7.1)
+  if (pidiendo || (candado && !candado.released)) return
   pidiendo = true
   try {
     if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return

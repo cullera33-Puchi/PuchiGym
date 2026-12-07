@@ -18,15 +18,16 @@ describe('fotos de progreso', () => {
     // Sin miniatura, usa la foto
     expect(validarFotos([{ id: 'a', fecha: '2026-11-01', datos: JPEG }])?.[0].miniatura).toBe(JPEG)
     expect(validarFotos('no')).toBeNull()
-    expect(validarFotos([{ ...foto('a', '2026-11-01'), datos: 'https://ejemplo.com/a.jpg' }])).toBeNull()
-    expect(validarFotos([{ ...foto('a', '1/11/2026') }])).toBeNull()
+    // Las mal formadas se dejan fuera sin bloquear las demás (v0.7.1)
+    expect(validarFotos([{ ...foto('a', '2026-11-01'), datos: 'https://ejemplo.com/a.jpg' }, foto('b', '2026-11-02')])?.map((f) => f.id)).toEqual(['b'])
+    expect(validarFotos([{ ...foto('a', '1/11/2026') }])).toEqual([])
   })
 
-  it('el archivo trae las fotos solo si se eligieron al exportar; si no se pueden leer, no importa', () => {
+  it('el archivo trae las fotos solo si se eligieron al exportar; las que no se pueden leer se quedan fuera', () => {
     const base = crearArchivo(basePrueba())
     expect(validarArchivo(JSON.parse(JSON.stringify(base))).fotos).toBeUndefined()
-    const con = validarArchivo(JSON.parse(JSON.stringify({ ...base, fotos: [foto('a', '2026-11-01')] })))
-    expect(con.fotos).toHaveLength(1)
-    expect(() => validarArchivo({ ...base, fotos: [{ id: 'a' }] })).toThrow(ErrorArchivo)
+    const con = validarArchivo(JSON.parse(JSON.stringify({ ...base, fotos: [foto('a', '2026-11-01'), { id: 'b' }] })))
+    expect(con.fotos?.map((f) => f.id)).toEqual(['a'])
+    expect(() => validarArchivo({ ...base, fotos: 'no' })).toThrow(ErrorArchivo)
   })
 })

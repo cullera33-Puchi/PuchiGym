@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { copiaDiaria } from '../lib/copias'
+import { copiaAntesDeAdaptar, copiaDiaria } from '../lib/copias'
 import { registrar } from '../lib/registro'
 import type { BaseDatos } from '../lib/tipos'
-import { cambiar, iniciarAlmacen, obtenerDatos, suscribirDatos } from './almacen'
+import { cambiar, ErrorGuardado, iniciarAlmacen, obtenerDatos, suscribirDatos } from './almacen'
 import { ErrorDatos } from './operaciones'
 
 /** Carga los datos del dispositivo antes de mostrar la app y hace la copia diaria, al abrirla y al volver a ella */
@@ -15,7 +15,7 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
     const alVolver = () => {
       if (document.visibilityState === 'visible' && obtenerDatos().perfil) void copiaDiaria()
     }
-    iniciarAlmacen().then(
+    iniciarAlmacen(copiaAntesDeAdaptar).then(
       async () => {
         setEstado('listo')
         document.addEventListener('visibilitychange', alVolver)
@@ -59,6 +59,8 @@ export async function intentar(operacion: (db: BaseDatos) => BaseDatos, descripc
     return null
   } catch (e) {
     if (e instanceof ErrorDatos) return e.message
+    // Ya anotado al guardar; lo cambiado sigue en la app y se vuelve a intentar al salir y volver a ella
+    if (e instanceof ErrorGuardado) return 'No se ha podido guardar en el iPhone. Se volverá a intentar al salir de la app y volver a ella.'
     registrar('error', `Operación fallida: ${(e as Error)?.message ?? e}`)
     return 'No se ha podido guardar. Mira el registro en Ajustes.'
   }
