@@ -8,14 +8,15 @@ import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
 import { BotonMusica } from '../componentes/Musica'
 import { FilasMarcas, nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { useHoy } from '../componentes/useHoy'
-import { intentar, useDatos } from '../datos/ProveedorDatos'
+import { cuandoEsteEnDisco } from '../datos/almacen'
+import { AVISO_SIN_DISCO, intentar, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
 import { elegirVariante, marcarMolestia, nuevoId, quitarMolestia, subirKgMancuerna, terminarSesion } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
 import { kcalPesas, PESO_POR_DEFECTO } from '../lib/calorias'
 import { CHEQUEO_INICIAL, consejoChequeo } from '../lib/chequeo'
 import { aligerar, enDescarga } from '../lib/descarga'
 import { ejercicio, nombreConVariante, varianteDe } from '../lib/ejercicios'
-import { borrarBorrador, guardarBorrador, leerBorrador, nombreBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
+import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
 import { diaLocal } from '../lib/fechas'
 import { formatearDuracion, formatearNumero, formatearPesa, formatearReloj } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -120,6 +121,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   // Un solo id por entreno y sin guardar dos veces a la vez: un doble toque no duplica la sesión (v0.5.1)
   const [idSesion] = useState(() => borrador?.sesion.id ?? nuevoId())
   const guardando = useRef(false)
+  const [enCurso, setEnCurso] = useState(false)
 
   // Reloj del paso: cuándo empezó (descontando pausas) y tiempo acumulado por tipo de bloque
   const inicioPaso = useRef(borrador ? ahora : 0)
@@ -461,10 +463,12 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const guardar = async () => {
     if (guardando.current) return
     guardando.current = true
+    setEnCurso(true)
     try {
       await guardarSesionHecha()
     } finally {
       guardando.current = false
+      setEnCurso(false)
     }
   }
 
@@ -499,10 +503,16 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     const s = sesionActual()
     const { cambios } = calcularProgresion(perfil, [...db.sesiones, s], s)
     const nuevos = nuevosCon(db, (d) => terminarSesion(d, s, ajustes.current), hoy)
-    const error = await intentar((d) => terminarSesion(d, s, ajustes.current), 'Sesión de fuerza guardada')
+    const { error, enDisco } = await intentarGuardar((d) => terminarSesion(d, s, ajustes.current), 'Sesión de fuerza guardada')
     if (error) return avisar(error)
-    borrarBorrador()
-    registrar('info', 'Sesión guardada', { plantilla: plantilla.id, series: series.length, min: Math.round(duracionTotal / 60), corta, suave, descarga, subidas: cambios.length, descansos: Object.keys(ajustes.current).length })
+    // Si iOS no ha dejado escribir, la sesión ya está en la app y se guarda sola: la pantalla no se bloquea y el
+    // borrador sigue hasta que llegue al disco (v0.7.2)
+    if (enDisco) borrarBorrador()
+    else {
+      cuandoEsteEnDisco(() => borrarBorradorSiEs(s.id))
+      avisar(AVISO_SIN_DISCO, undefined, 6000)
+    }
+    registrar('info', 'Sesión guardada', { plantilla: plantilla.id, series: series.length, min: Math.round(duracionTotal / 60), corta, suave, descarga, subidas: cambios.length, descansos: Object.keys(ajustes.current).length, ...(enDisco ? {} : { en_disco: false }) })
     setSubidas(cambios)
     setLogros(nuevos)
     setGuardada(s)
@@ -793,8 +803,8 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
               Listo
             </button>
           ) : (
-            <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => void guardar()}>
-              Guardar
+            <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold disabled:opacity-60" disabled={enCurso} onClick={() => void guardar()}>
+              {enCurso ? 'Guardando…' : 'Guardar'}
             </button>
           )}
         </div>

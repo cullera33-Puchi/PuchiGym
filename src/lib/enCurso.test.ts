@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { borradorVigente, HORAS_BORRADOR, sesionDeBorrador, seriesDe, type BorradorBici, type BorradorFuerza } from './enCurso'
+import { afterEach, describe, expect, it } from 'vitest'
+import { borradorVigente, borrarBorradorSiEs, guardarBorrador, HORAS_BORRADOR, idSesionDe, leerBorrador, sesionDeBorrador, seriesDe, type BorradorBici, type BorradorFuerza } from './enCurso'
 import { crearPasos } from './pasos'
 import { perfilPrueba, sesionPrueba } from './perfilPrueba'
 import { plantilla } from './programas'
@@ -33,6 +33,9 @@ describe('entreno en curso', () => {
     const bici: BorradorBici = { tipo: 'bici', bici: 'bici-continua-20', nombre: 'Continua', inicioMs: ahora - 600000, inicioIso: '2026-12-07T09:50:00.000Z', pausaDesde: null, hecho: null, guardado: ahora }
     expect(borradorVigente(bici, ahora)).toBe(true)
     expect(borradorVigente({ ...bici, inicioMs: 'ayer' }, ahora)).toBe(false)
+    // v0.7.2: con el id de la sesión, que tiene que ser texto
+    expect(borradorVigente({ ...bici, sesion_id: 's1' }, ahora)).toBe(true)
+    expect(borradorVigente({ ...bici, sesion_id: 3 }, ahora)).toBe(false)
   })
 
   it('guardar lo hecho: a medias si no llegó al final y faltan series', () => {
@@ -41,5 +44,33 @@ describe('entreno en curso', () => {
     expect(sesionDeBorrador(fuerza({ fin: true })).incompleta).toBe(false)
     const b = fuerza()
     expect(sesionDeBorrador(b).id).toBe(b.sesion.id)
+  })
+})
+
+describe('borrador de una sesión guardada en la app y pendiente del disco (v0.7.2)', () => {
+  // localStorage mínimo para node
+  const almacen = new Map<string, string>()
+  globalThis.localStorage ??= {
+    getItem: (k: string) => almacen.get(k) ?? null,
+    setItem: (k: string, v: string) => void almacen.set(k, v),
+    removeItem: (k: string) => void almacen.delete(k),
+  } as Storage
+  afterEach(() => almacen.clear())
+
+  const bici: BorradorBici = { tipo: 'bici', bici: 'bici-continua-20', nombre: 'Continua', inicioMs: Date.now() - 600000, inicioIso: new Date().toISOString(), pausaDesde: null, hecho: 1200, sesion_id: 'b1', guardado: Date.now() }
+
+  it('identifica la sesión de cada tipo de borrador', () => {
+    const f = fuerza()
+    expect(idSesionDe(f)).toBe(f.sesion.id)
+    expect(idSesionDe(bici)).toBe('b1')
+    expect(idSesionDe({ ...bici, sesion_id: undefined })).toBeNull()
+  })
+
+  it('solo borra el borrador si sigue siendo el de esa sesión', () => {
+    guardarBorrador(bici)
+    borrarBorradorSiEs('otra')
+    expect(leerBorrador()).not.toBeNull()
+    borrarBorradorSiEs('b1')
+    expect(leerBorrador()).toBeNull()
   })
 })

@@ -54,17 +54,34 @@ export function useDatos(): BaseDatos {
 /** Aplica una operación y devuelve el mensaje de error, o null si ha ido bien */
 // oxlint-disable-next-line react/only-export-components
 export async function intentar(operacion: (db: BaseDatos) => BaseDatos, descripcion?: string): Promise<string | null> {
+  const { error, enDisco } = await intentarGuardar(operacion, descripcion)
+  // Ya anotado al guardar; lo cambiado sigue en la app y se vuelve a intentar solo
+  return error ?? (enDisco ? null : 'No se ha podido guardar en el iPhone. Se volverá a intentar solo.')
+}
+
+/**
+ * Como intentar, pero distingue lo que queda en la app sin llegar todavía al disco del iPhone (v0.7.2): iOS a
+ * veces no deja escribir al volver de segundo plano. Lo cambiado sigue en la app y se guarda solo en cuanto
+ * iOS lo deja; quien llama puede darlo por guardado y no bloquear la pantalla
+ */
+// oxlint-disable-next-line react/only-export-components
+export async function intentarGuardar(operacion: (db: BaseDatos) => BaseDatos, descripcion?: string): Promise<{ error: string | null; enDisco: boolean }> {
   try {
     await cambiar(operacion, descripcion)
-    return null
+    return { error: null, enDisco: true }
   } catch (e) {
-    if (e instanceof ErrorDatos) return e.message
-    // Ya anotado al guardar; lo cambiado sigue en la app y se vuelve a intentar al salir y volver a ella
-    if (e instanceof ErrorGuardado) return 'No se ha podido guardar en el iPhone. Se volverá a intentar al salir de la app y volver a ella.'
+    if (e instanceof ErrorDatos) return { error: e.message, enDisco: false }
+    if (e instanceof ErrorGuardado) {
+      if (descripcion) registrar('aviso', `${descripcion} en la app, pendiente de escribir en el iPhone`)
+      return { error: null, enDisco: false }
+    }
     registrar('error', `Operación fallida: ${(e as Error)?.message ?? e}`)
-    return 'No se ha podido guardar. Mira el registro en Ajustes.'
+    return { error: 'No se ha podido guardar. Mira el registro en Ajustes.', enDisco: false }
   }
 }
+
+/** Aviso cuando lo guardado se queda en la app a la espera de iOS */
+export const AVISO_SIN_DISCO = 'Guardada en la app. iOS no ha dejado escribir en el iPhone ahora: se guardará sola en cuanto lo deje.'
 
 /** Como intentar, y además devuelve cómo deshacerlo si no ha habido otros cambios entre medias */
 // oxlint-disable-next-line react/only-export-components

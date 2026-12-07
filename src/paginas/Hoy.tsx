@@ -7,14 +7,15 @@ import { iconoFuerza } from '../componentes/iconos'
 import { nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { Hoja, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
-import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
+import { cuandoEsteEnDisco } from '../datos/almacen'
+import { AVISO_SIN_DISCO, intentarDeshacible, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
 import { empezarDescarga, fijarDiaPlan, hayDatosPrueba, quitarDescarga, terminarSesion } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
 import { siguienteBici, duracionBici, vatiosMediosObjetivo } from '../lib/bici'
 import { avisoExportarPospuesto, exportarArchivo, posponerAvisoExportar, suscribirCopias, tocaAvisoExportar, ultimaExportacion } from '../lib/copias'
 import { aplazarDescarga, descargaAplazada, enDescarga, estadoDescarga } from '../lib/descarga'
 import { ejercicio } from '../lib/ejercicios'
-import { borrarBorrador, leerBorrador, sesionDeBorrador, seriesDe } from '../lib/enCurso'
+import { borrarBorrador, borrarBorradorSiEs, idSesionDe, leerBorrador, sesionDeBorrador, seriesDe } from '../lib/enCurso'
 import { fechaLarga, INICIALES, NOMBRES_DIA, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
@@ -460,7 +461,15 @@ function AvisoEnCurso() {
   const navegar = useNavigate()
   const { avisar, confirmar } = useInterfaz()
   const [b, setB] = useState(() => leerBorrador())
-  if (!b) return null
+  const db = useDatos()
+  // La sesión ya está guardada en la app, aunque iOS aún no la haya escrito en el iPhone: no se ofrece seguirla
+  // (se duplicaría). El borrador se borra cuando llegue al disco (v0.7.2)
+  const id = b ? idSesionDe(b) : null
+  const yaGuardada = !!id && db.sesiones.some((s) => s.id === id)
+  useEffect(() => {
+    if (yaGuardada && id) cuandoEsteEnDisco(() => borrarBorradorSiEs(id))
+  }, [yaGuardada, id])
+  if (!b || yaGuardada) return null
   const seguir = () => {
     // Dentro del toque: iOS solo deja sonar tras un toque. La pantalla encendida la pide el entreno al seguir
     // (v0.7.1: si se pedía aquí y el entreno no llegaba a abrirse, nadie la soltaba)
@@ -470,10 +479,14 @@ function AvisoEnCurso() {
   }
   const guardarLoHecho = async () => {
     if (b.tipo !== 'pesas') return
-    const error = await intentar((d) => terminarSesion(d, sesionDeBorrador(b), b.ajustes), 'Entreno a medias guardado')
+    const { error, enDisco } = await intentarGuardar((d) => terminarSesion(d, sesionDeBorrador(b), b.ajustes), 'Entreno a medias guardado')
     if (error) return avisar(error)
-    borrarBorrador()
     setB(null)
+    if (!enDisco) {
+      cuandoEsteEnDisco(() => borrarBorradorSiEs(b.sesion.id))
+      return avisar(AVISO_SIN_DISCO, undefined, 6000)
+    }
+    borrarBorrador()
     avisar(`Guardado: ${plural(b.series.length, 'serie', 'series')}`)
   }
   const descartar = async () => {

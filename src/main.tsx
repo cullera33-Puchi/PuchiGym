@@ -4,6 +4,7 @@ import { App } from './App'
 import './index.css'
 import { instalarCapturaErrores, registrar } from './lib/registro'
 import { aplicarTema, seguirSistema } from './lib/tema'
+import { vigilarBloqueos } from './lib/vigilancia'
 import { APP_VERSION } from './lib/version'
 
 aplicarTema()
@@ -22,6 +23,8 @@ instalarCapturaErrores()
   }
   registrar('info', `Inicio v${APP_VERSION} (${modo})`)
 }
+// Si la pantalla se congela, el registro dirá cuánto y en qué pantalla (v0.7.2)
+vigilarBloqueos(() => window.location.pathname.replace(import.meta.env.BASE_URL, '/'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.7.2 (07/12/2026)
+
+Pantalla congelada al volver a la app durante la bici, informada por el usuario con su registro (sin errores anotados). Causa probable: en una app instalada en la pantalla de inicio, iOS deja a veces sin respuesta la primera escritura en IndexedDB al volver de segundo plano, sin avisar ni de que termina ni de que falla, a veces durante media hora (WebKit, fallo 315804). «Guardar» esperaba esa escritura sin fin y el final de la bici no tiene otra salida. Sin cambio de esquema.
+
+- Tiempo máximo en la base del iPhone (`src/lib/idb.ts`: `abrirBase`, `ejecutar`, `ErrorTiempo`): 4 s para los datos, 10 s para las copias y 20 s para las fotos. Si iOS no contesta, la transacción se anula (para que no escriba tarde encima de algo más nuevo) y se cierra la conexión. Lo que tarda más de 1,5 s queda en el registro como «Base del iPhone lenta».
+- Datos (`almacen.ts`): la lectura al arrancar se reintenta una vez; un guardado sin respuesta se reintenta con una conexión nueva y, si sigue sin respuesta, lo cambiado se queda en la app y se reintenta solo a los 15, 30, 60 y 120 s, además de al salir y volver (`programarReintento`). `cuandoEsteEnDisco` ejecuta lo que espera a que todo esté en el disco.
+- Prueba al volver a la app (`latido`): tras más de 20 s fuera, una escritura pequeña en la misma cola, aparte de los datos. Si iOS deja colgada la primera escritura, le pasa a esta y no al «Guardar» del usuario; si no contesta, queda en el registro.
+- Guardar la bici, la bici apuntada y el entreno (`intentarGuardar`): el botón dice «Guardando…» y no admite otro toque. Si iOS no deja escribir, la sesión se da por guardada en la app con el aviso «Guardada en la app…» y la pantalla sigue; el borrador se conserva hasta que llega al disco (`borrarBorradorSiEs`), por si iOS cierra la app antes. Hoy no ofrece seguir una sesión que ya está guardada en la app.
+- Bici: el borrador lleva el id de la sesión (`BorradorBici.sesion_id`), así que guardarla otra vez al recuperarla no la duplica. Al volver a la app, la pantalla se pone al día enseguida y el registro anota «Vuelta a la app durante la bici» con los minutos fuera.
+- Vigilancia de bloqueos (`src/lib/vigilancia.ts`): si la app se queda parada 5 s o más estando a la vista, el registro anota cuánto y en qué pantalla, sin más datos.
+- Pruebas: 282 unitarias (nuevas: `src/lib/idb.test.ts`, escrituras sin respuesta en `almacen.test.ts`, borrador con id en `enCurso.test.ts`) y 12 recorridos de navegador (nuevo: bici con la escritura colgada, que se guarda en la app, no ofrece seguir en Hoy y se escribe sola después).
+
 ## 0.7.1 (07/12/2026)
 
 Difuminado de la parte de arriba, revisión del comportamiento general y optimización, pedidas por el usuario. Dos revisiones independientes (entreno y bici, y datos y almacenamiento) y una de rendimiento; sus hallazgos, corregidos con su prueba. Sin cambio de esquema.

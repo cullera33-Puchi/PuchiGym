@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { basePrueba, perfilPrueba } from '../lib/perfilPrueba'
 import { VERSION_ESQUEMA } from '../lib/tipos'
-import { cambiar, esperarGuardado, iniciarAlmacen, obtenerDatos, reiniciarParaPruebas } from './almacen'
+import { fijarEsperaParaPruebas } from '../lib/idb'
+import { cambiar, cuandoEsteEnDisco, ErrorGuardado, esperarGuardado, iniciarAlmacen, obtenerDatos, reiniciarParaPruebas } from './almacen'
 import { crearArchivo, problemaDeForma, validarArchivo, ErrorArchivo } from './archivo'
 import { ErrorDatos, fijarDiaPlan } from './operaciones'
 
@@ -61,5 +62,59 @@ describe('importar un archivo: forma mínima (v0.7.1)', () => {
     expect(() => validarArchivo({ ...base, datos: { ...base.datos, pesadas: [{ id: 'p', fecha: '2026-12-01', kg: '80' }] } })).toThrow(/pesada incompleta/)
     // Un perfil con la forma bien pero valores que la app no admite tampoco entra
     expect(() => validarArchivo({ ...base, datos: { ...base.datos, perfil: perfilPrueba({ vatios_comodos: 5 }) } })).toThrow(/vatios/)
+  })
+})
+
+describe('iOS deja la escritura sin respuesta al volver a la app (v0.7.2)', () => {
+  const original = IDBDatabase.prototype.transaction
+  /** Las próximas n escrituras no avisan nunca de que terminan, como en el iPhone */
+  function colgarEscrituras(n: number) {
+    let quedan = n
+    IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>) {
+      const tx = original.apply(this, args)
+      if (quedan > 0 && args[1] === 'readwrite') {
+        quedan--
+        for (const ev of ['oncomplete', 'onerror', 'onabort']) Object.defineProperty(tx, ev, { set() {}, get: () => null, configurable: true })
+      }
+      return tx
+    } as IDBDatabase['transaction']
+  }
+
+  beforeEach(() => {
+    reiniciarParaPruebas()
+    fijarEsperaParaPruebas(40)
+  })
+  afterEach(() => {
+    IDBDatabase.prototype.transaction = original
+    fijarEsperaParaPruebas(4000)
+    reiniciarParaPruebas()
+  })
+
+  it('guardar no se queda esperando: el cambio sigue en la app y llega al disco en el siguiente intento', async () => {
+    await escribirComoOtraVersion(basePrueba())
+    await iniciarAlmacen()
+    colgarEscrituras(2)
+    const op = (d: ReturnType<typeof obtenerDatos>) => fijarDiaPlan(d, '2026-12-08', 'descanso', '2026-12-07')
+    await expect(cambiar(op)).rejects.toThrow(ErrorGuardado)
+    // Lo cambiado se ve en la app
+    expect(obtenerDatos().cambios_plan.length).toBe(1)
+    let enDisco = false
+    cuandoEsteEnDisco(() => (enDisco = true))
+    expect(enDisco).toBe(false)
+    // El siguiente intento (al volver a la app o al reintentar solo) lo deja en el disco
+    expect(await esperarGuardado()).toBe(true)
+    expect(enDisco).toBe(true)
+    // Y al arrancar otra vez, está
+    reiniciarParaPruebas()
+    await iniciarAlmacen()
+    expect(obtenerDatos().cambios_plan.length).toBe(1)
+  })
+
+  it('con todo guardado, lo que espera al disco se hace enseguida', async () => {
+    await escribirComoOtraVersion(basePrueba())
+    await iniciarAlmacen()
+    let hecho = false
+    cuandoEsteEnDisco(() => (hecho = true))
+    expect(hecho).toBe(true)
   })
 })

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.2",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Arreglada la pantalla que se quedaba parada al guardar la bici después de volver a la app.",
+      "Si el iPhone no deja guardar en ese momento, la sesión queda guardada en la app y se escribe sola en cuanto puede.",
+      "Mientras guarda, el botón dice «Guardando…».",
+      "Si algo se vuelve a quedar parado, el registro lo anota para poder arreglarlo."
+    ]
+  },
+  {
     "version": "0.7.1",
     "fecha": "2026-12-07",
     "cambios": [

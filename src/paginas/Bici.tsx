@@ -6,11 +6,12 @@ import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
 import { BotonMusica } from '../componentes/Musica'
-import { intentar, useDatos } from '../datos/ProveedorDatos'
+import { cuandoEsteEnDisco } from '../datos/almacen'
+import { AVISO_SIN_DISCO, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, guardarFtp, guardarSesion, nuevoId } from '../datos/operaciones'
 import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, pruebaCompleta, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
 import { kcalBici } from '../lib/calorias'
-import { borrarBorrador, guardarBorrador, leerBorrador, nombreBorrador, type BorradorBici } from '../lib/enCurso'
+import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, type BorradorBici } from '../lib/enCurso'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
 import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -70,12 +71,24 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
   const pausaDesde = useRef<number | null>(borrador?.pausaDesde ?? null)
   const avisado = useRef(new Set<string>())
   const [hecho, setHecho] = useState(borrador?.hecho ?? 0)
+  // Un solo id por sesión, también en el borrador: si se guarda dos veces (al recuperarla), no se duplica (v0.7.2)
+  const [idSesion] = useState(() => borrador?.sesion_id ?? nuevoId())
 
   /** Borrador en el iPhone: si iOS cierra la app, Hoy ofrece seguir (v0.5.1) */
   const apuntarBorrador = useCallback(
     (segundosHechos: number | null) =>
-      guardarBorrador({ tipo: 'bici', bici: bici.id, nombre: bici.nombre, inicioMs: inicio.current, inicioIso: inicioIso.current, pausaDesde: pausaDesde.current, hecho: segundosHechos, guardado: Date.now() }),
-    [bici.id, bici.nombre],
+      guardarBorrador({
+        tipo: 'bici',
+        bici: bici.id,
+        nombre: bici.nombre,
+        inicioMs: inicio.current,
+        inicioIso: inicioIso.current,
+        pausaDesde: pausaDesde.current,
+        hecho: segundosHechos,
+        sesion_id: idSesion,
+        guardado: Date.now(),
+      }),
+    [bici.id, bici.nombre, idSesion],
   )
 
   const transcurrido = fase === 'marcha' ? Math.max(0, ((pausado && pausaDesde.current ? pausaDesde.current : ahora) - inicio.current) / 1000) : hecho
@@ -127,6 +140,24 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
   }, [ahora, fase, pausado])
 
   useEffect(() => () => pantallaEncendida(false), [])
+
+  // Al volver a la app (por ejemplo, desde la serie), la pantalla se pone al día enseguida, sin esperar al
+  // reloj, y la vuelta queda en el registro para saber qué pasa si algo se queda parado (v0.7.2)
+  useEffect(() => {
+    if (fase !== 'marcha') return
+    let fueraDesde = 0
+    const cambio = () => {
+      if (document.visibilityState === 'hidden') {
+        fueraDesde = Date.now()
+        return
+      }
+      setAhora(Date.now())
+      if (fueraDesde && Date.now() - fueraDesde > 20000) registrar('info', 'Vuelta a la app durante la bici', { fuera_min: Math.round((Date.now() - fueraDesde) / 60000) })
+      fueraDesde = 0
+    }
+    document.addEventListener('visibilitychange', cambio)
+    return () => document.removeEventListener('visibilitychange', cambio)
+  }, [fase])
 
   const empezar = async () => {
     prepararAudio()
@@ -219,7 +250,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
       </div>
     )
 
-  if (fase === 'fin') return <FinBici base={base} bici={bici} perfil={perfil} segundos={hecho} inicioIso={inicioIso.current} onAviso={avisar} />
+  if (fase === 'fin') return <FinBici base={base} bici={bici} perfil={perfil} segundos={hecho} inicioIso={inicioIso.current} idSesion={idSesion} onAviso={avisar} />
 
   const vatios = vatiosObjetivo(actual.intensidad, ref, perfil.ftp)
   // Con FTP, la zona de potencia de cada fase (v0.7.0)
@@ -262,7 +293,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
 }
 
 /** Final de una sesión de bici, guiada o apuntada: vatios medios, calorías y cómo ha ido */
-function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: string; bici: BiciGuiada; perfil: Perfil; segundos: number; inicioIso: string; onAviso: (t: string) => void }) {
+function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }: { base: string; bici: BiciGuiada; perfil: Perfil; segundos: number; inicioIso: string; idSesion: string; onAviso: (t: string, accion?: undefined, duracion?: number) => void }) {
   const navegar = useNavigate()
   const ref = perfil.vatios_comodos
   // Prueba de ritmo completa: se apuntan los vatios del tramo a ritmo cómodo y pasan a ser la referencia. Vale
@@ -281,9 +312,9 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
   const [guardada, setGuardada] = useState(false)
   const [logros, setLogros] = useState<Logro[]>([])
   const [nuevaRef, setNuevaRef] = useState<number | null>(null)
-  // Un solo id por sesión y sin guardar dos veces a la vez: un doble toque no la duplica (v0.5.1)
-  const [idSesion] = useState(nuevoId)
+  // Sin guardar dos veces a la vez: un doble toque no la duplica (v0.5.1). El id llega de la sesión (v0.7.2)
   const guardando = useRef(false)
+  const [enCurso, setEnCurso] = useState(false)
   const vatiosSesion = esPrueba ? vatiosMediosPrueba(vatios, ref) : esFtp ? vatiosMediosFtp(vatios, ref) : vatios
   const kcal = kcalBici(vatiosSesion, segundos)
   const minutos = Math.max(1, Math.round(segundos / 60))
@@ -293,10 +324,12 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
   const guardar = async () => {
     if (guardando.current) return
     guardando.current = true
+    setEnCurso(true)
     try {
       await guardarHecha()
     } finally {
       guardando.current = false
+      setEnCurso(false)
     }
   }
 
@@ -325,10 +358,16 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
       return referencia ? actualizarPerfil(conSesion, { vatios_comodos: referencia }) : conSesion
     }
     const nuevos = nuevosCon(db, cambio, hoyIso())
-    const error = await intentar(cambio, 'Sesión de bici guardada')
+    const { error, enDisco } = await intentarGuardar(cambio, 'Sesión de bici guardada')
     if (error) return onAviso(error)
-    borrarBorrador()
-    registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba, ftp: esFtp })
+    // Si iOS no ha dejado escribir, la sesión ya está en la app y se guarda sola en cuanto lo deje: no se
+    // bloquea la pantalla. El borrador sigue hasta entonces, por si iOS cierra la app antes (v0.7.2)
+    if (enDisco) borrarBorrador()
+    else {
+      cuandoEsteEnDisco(() => borrarBorradorSiEs(idSesion))
+      onAviso(AVISO_SIN_DISCO, undefined, 6000)
+    }
+    registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba, ftp: esFtp, ...(enDisco ? {} : { en_disco: false }) })
     setLogros(nuevos)
     setGuardada(true)
   }
@@ -402,8 +441,8 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
         )}
       </div>
       <div className="mx-auto mt-4 w-full max-w-lg">
-        <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => (guardada ? navegar('/', { replace: true }) : void guardar())}>
-          {guardada ? 'Listo' : 'Guardar'}
+        <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold disabled:opacity-60" disabled={enCurso} onClick={() => (guardada ? navegar('/', { replace: true }) : void guardar())}>
+          {guardada ? 'Listo' : enCurso ? 'Guardando…' : 'Guardar'}
         </button>
       </div>
     </div>
@@ -471,16 +510,19 @@ export function BiciApuntar() {
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
   const [idSesion] = useState(nuevoId)
   const guardando = useRef(false)
+  const [enCurso, setEnCurso] = useState(false)
   if (!db.perfil) return <Navigate to="/" replace />
   const kcal = kcalBici(vatios, minutos * 60)
 
   const guardar = async () => {
     if (guardando.current) return
     guardando.current = true
+    setEnCurso(true)
     try {
       await guardarHecha()
     } finally {
       guardando.current = false
+      setEnCurso(false)
     }
   }
 
@@ -506,10 +548,12 @@ export function BiciApuntar() {
       incompleta: false,
     }
     const nuevos = nuevosCon(db, (d) => guardarSesion(d, s), hoyIso())
-    const error = await intentar((d) => guardarSesion(d, s), 'Bici apuntada')
+    const { error, enDisco } = await intentarGuardar((d) => guardarSesion(d, s), 'Bici apuntada')
     if (error) return avisar(error)
-    registrar('info', 'Bici guardada', { min: minutos, guiada: false })
-    avisar(`Bici apuntada: ${minutos} min y ${formatearNumero(kcal)} kcal${nuevos.length ? `. Logro: ${nuevos[0].titulo.toLowerCase()}` : ''}`, undefined, nuevos.length ? 6000 : undefined)
+    registrar('info', 'Bici guardada', { min: minutos, guiada: false, ...(enDisco ? {} : { en_disco: false }) })
+    // Si iOS no deja escribir ahora, queda en la app y se guarda sola (v0.7.2)
+    if (!enDisco) avisar(AVISO_SIN_DISCO, undefined, 6000)
+    else avisar(`Bici apuntada: ${minutos} min y ${formatearNumero(kcal)} kcal${nuevos.length ? `. Logro: ${nuevos[0].titulo.toLowerCase()}` : ''}`, undefined, nuevos.length ? 6000 : undefined)
     navegar(-1)
   }
 
@@ -548,8 +592,8 @@ export function BiciApuntar() {
           <p className="text-[13px] text-zinc-500">Estimadas con los vatios: cada kilojulio en los pedales es aproximadamente una kilocaloría gastada</p>
         </div>
         <ElegirEsfuerzo valor={esfuerzo} onCambio={setEsfuerzo} />
-        <button className="boton-primario boton-grande h-14 w-full rounded-2xl text-[18px] font-semibold" onClick={() => void guardar()}>
-          Guardar
+        <button className="boton-primario boton-grande h-14 w-full rounded-2xl text-[18px] font-semibold disabled:opacity-60" disabled={enCurso} onClick={() => void guardar()}>
+          {enCurso ? 'Guardando…' : 'Guardar'}
         </button>
       </div>
     </div>

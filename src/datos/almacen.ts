@@ -6,6 +6,7 @@
  * los nombres de la base y de las claves de localStorage llevan siempre el prefijo de la app. Cada cambio pasa por cambiar(), que aplica una operación pura, avisa a la interfaz y
  * guarda enseguida. Nada sale del dispositivo: para llevar los datos a otro, se exporta un archivo.
  */
+import { abrirBase, ejecutar, ErrorTiempo } from '../lib/idb'
 import { registrar } from '../lib/registro'
 import { VERSION_ESQUEMA, type BaseDatos } from '../lib/tipos'
 import { migrar } from './archivo'
@@ -14,6 +15,10 @@ import { ErrorDatos, comprobarBaseDatos, datosIniciales } from './operaciones'
 const BASE = 'puchigym'
 const ALMACEN = 'estado'
 const CLAVE = 'datos'
+/** Prueba de escritura al volver a la app (v0.7.2): un número, aparte de los datos */
+const LATIDO = 'latido'
+/** Fuera de la app más de esto, al volver se prueba la base del iPhone */
+const FUERA_PARA_PROBAR_MS = 20000
 
 let actual: BaseDatos | null = null
 const oyentes = new Set<() => void>()
@@ -27,62 +32,89 @@ let sinGuardar = false
 let bloqueo: string | null = null
 const avisar = () => oyentes.forEach((f) => f())
 
-function abrir(): Promise<IDBDatabase> {
-  return new Promise((resolver, rechazar) => {
-    const r = indexedDB.open(BASE, 1)
-    r.onupgradeneeded = () => r.result.createObjectStore(ALMACEN)
-    r.onsuccess = () => resolver(r.result)
-    r.onerror = () => rechazar(r.error)
-  })
+// Cada apertura y cada transacción tiene un tiempo máximo (src/lib/idb.ts): si iOS deja una escritura sin
+// respuesta al volver de segundo plano, la app no se queda esperando (v0.7.2)
+const abrir = () => abrirBase(BASE, 1, (r) => r.result.createObjectStore(ALMACEN))
+const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const mensaje = (e: unknown) => (e as Error)?.message ?? String(e)
+
+async function leerUnaVez(): Promise<unknown> {
+  return ejecutar(await abrir(), ALMACEN, 'readonly', (tx) => tx.objectStore(ALMACEN).get(CLAVE), { que: 'leer los datos' })
 }
 
+/** Lee los datos; si iOS no contesta o falla, lo intenta una vez más con una conexión nueva (v0.7.2) */
 async function leerDisco(): Promise<unknown> {
-  const db = await abrir()
-  return new Promise((resolver, rechazar) => {
-    const r = db.transaction(ALMACEN, 'readonly').objectStore(ALMACEN).get(CLAVE)
-    r.onsuccess = () => {
-      db.close()
-      resolver(r.result)
-    }
-    r.onerror = () => {
-      db.close()
-      rechazar(r.error)
-    }
-  })
+  try {
+    return await leerUnaVez()
+  } catch (e) {
+    registrar('aviso', `Lectura fallida, se reintenta: ${mensaje(e)}`)
+    await pausa(300)
+    return leerUnaVez()
+  }
 }
 
 async function escribirDisco(datos: BaseDatos): Promise<void> {
-  const db = await abrir()
-  return new Promise((resolver, rechazar) => {
-    const tx = db.transaction(ALMACEN, 'readwrite')
-    tx.objectStore(ALMACEN).put(datos, CLAVE)
-    tx.oncomplete = () => {
-      db.close()
-      resolver()
-    }
-    tx.onerror = () => {
-      db.close()
-      rechazar(tx.error)
-    }
-    // Un aborto sin error (por ejemplo, sin espacio al confirmar) también termina la espera
-    tx.onabort = () => {
-      db.close()
-      rechazar(tx.error ?? new Error('Transacción abortada'))
-    }
-  })
+  await ejecutar(
+    await abrir(),
+    ALMACEN,
+    'readwrite',
+    (tx) => {
+      tx.objectStore(ALMACEN).put(datos, CLAVE)
+    },
+    { que: 'guardar los datos' },
+  )
 }
 
 /**
- * Escribe y, si falla, lo intenta una vez más con una conexión nueva: en iOS, «Connection to Indexed Database
- * server lost» se suele arreglar así (v0.7.1)
+ * Escribe y, si falla o iOS no contesta a tiempo, lo intenta una vez más con una conexión nueva: en iOS,
+ * «Connection to Indexed Database server lost» se suele arreglar así (v0.7.1)
  */
 async function escribirConReintento(datos: BaseDatos): Promise<void> {
   try {
     await escribirDisco(datos)
   } catch (e) {
-    registrar('aviso', `Escritura fallida, se reintenta: ${(e as Error)?.message ?? e}`)
-    await new Promise((r) => setTimeout(r, 300))
+    registrar('aviso', `Escritura fallida, se reintenta: ${mensaje(e)}`)
+    await pausa(300)
     await escribirDisco(datos)
+  }
+}
+
+/** Lo que espera a que lo que se ve esté en el disco (por ejemplo, borrar el borrador de un entreno guardado) */
+const alEstarEnDisco = new Set<() => void>()
+/** Reintento programado mientras haya algo sin guardar, cada vez más espaciado (v0.7.2) */
+let reintento: ReturnType<typeof setTimeout> | undefined
+let fallosSeguidos = 0
+
+function programarReintento(): void {
+  if (reintento !== undefined || bloqueo) return
+  const espera = Math.min(120000, 15000 * 2 ** Math.min(fallosSeguidos - 1, 3))
+  reintento = setTimeout(() => {
+    reintento = undefined
+    if (sinGuardar && actual && !bloqueo) void guardar(actual).catch(() => undefined)
+  }, espera)
+}
+
+/** Ejecuta f cuando todo lo que se ve esté en el disco del iPhone (enseguida, si ya lo está) */
+export function cuandoEsteEnDisco(f: () => void): void {
+  if (!sinGuardar) f()
+  else alEstarEnDisco.add(f)
+}
+
+function enDisco(): void {
+  sinGuardar = false
+  fallosSeguidos = 0
+  if (reintento !== undefined) {
+    clearTimeout(reintento)
+    reintento = undefined
+  }
+  const pendientes = [...alEstarEnDisco]
+  alEstarEnDisco.clear()
+  for (const f of pendientes) {
+    try {
+      f()
+    } catch (e) {
+      registrar('error', `Tras guardar: ${mensaje(e)}`)
+    }
   }
 }
 
@@ -97,19 +129,55 @@ function guardar(datos: BaseDatos): Promise<void> {
     .then(() => escribirConReintento(datos))
   cola = esta.then(
     () => {
-      if (actual === datos) sinGuardar = false
+      if (actual === datos) enDisco()
     },
     (e) => {
       sinGuardar = true
-      registrar('error', `No se pudieron guardar los datos: ${(e as Error)?.message ?? e}`)
+      fallosSeguidos++
+      registrar('error', `No se pudieron guardar los datos: ${mensaje(e)}`)
+      programarReintento()
     },
   )
   return esta
 }
 
-/** Lo que quedó sin guardar se vuelve a intentar al salir de la app y al volver a ella */
+/**
+ * Prueba de escritura al volver a la app tras un rato fuera (v0.7.2), en la misma cola que los guardados: si iOS
+ * deja sin respuesta la primera escritura, le pasa a esta y no al «Guardar» del usuario. Lo que tarde de más
+ * queda en el registro
+ */
+function latido(fueraMs: number): void {
+  const esta = cola
+    .catch(() => {})
+    .then(async () => {
+      await ejecutar(
+        await abrir(),
+        ALMACEN,
+        'readwrite',
+        (tx) => {
+          tx.objectStore(ALMACEN).put(Date.now(), LATIDO)
+        },
+        { que: 'prueba al volver a la app' },
+      )
+    })
+  cola = esta.then(
+    () => undefined,
+    (e) => registrar('aviso', e instanceof ErrorTiempo ? 'Base del iPhone sin respuesta al volver a la app' : `Prueba de la base al volver fallida: ${mensaje(e)}`, { fuera_min: Math.round(fueraMs / 60000) }),
+  )
+}
+
+let ocultaDesde = 0
+/** Lo que quedó sin guardar se vuelve a intentar al salir de la app y al volver a ella; al volver, se prueba la base */
 function reintentarAlCambiarDeVista(): void {
-  if (sinGuardar && actual && !bloqueo) void guardar(actual).catch(() => undefined)
+  if (!actual || bloqueo) return
+  const oculta = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  if (oculta) ocultaDesde = Date.now()
+  if (sinGuardar) {
+    void guardar(actual).catch(() => undefined)
+  } else if (!oculta && ocultaDesde && Date.now() - ocultaDesde > FUERA_PARA_PROBAR_MS) {
+    latido(Date.now() - ocultaDesde)
+  }
+  if (!oculta) ocultaDesde = 0
 }
 
 /**
@@ -223,5 +291,10 @@ export function reiniciarParaPruebas(): void {
   sinGuardar = false
   bloqueo = null
   oyentes.clear()
+  alEstarEnDisco.clear()
+  if (reintento !== undefined) clearTimeout(reintento)
+  reintento = undefined
+  fallosSeguidos = 0
+  ocultaDesde = 0
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', reintentarAlCambiarDeVista)
 }

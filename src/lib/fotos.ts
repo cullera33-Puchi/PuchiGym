@@ -9,6 +9,7 @@
  */
 import { nuevoId } from '../datos/operaciones'
 import { anotar } from './escriturasEnCurso'
+import { abrirBase, ejecutar } from './idb'
 import { registrar } from './registro'
 
 export interface Foto {
@@ -78,10 +79,14 @@ const miniaturaDe = (f: Foto): Miniatura => ({ id: f.id, fecha: f.fecha, miniatu
 // IndexedDB
 // ---------------------------------------------------------------------------
 
+/** Las fotos pesan: más margen que los datos antes de dar a iOS por colgado (v0.7.2) */
+const ESPERA_FOTOS = 20000
+
 function abrir(): Promise<IDBDatabase> {
-  return new Promise((resolver, rechazar) => {
-    const r = indexedDB.open(BASE, 2)
-    r.onupgradeneeded = () => {
+  return abrirBase(
+    BASE,
+    2,
+    (r) => {
       const db = r.result
       if (!db.objectStoreNames.contains(FOTOS)) db.createObjectStore(FOTOS, { keyPath: 'id' })
       if (!db.objectStoreNames.contains(MINIATURAS)) {
@@ -95,30 +100,13 @@ function abrir(): Promise<IDBDatabase> {
           c.continue()
         }
       }
-    }
-    r.onsuccess = () => resolver(r.result)
-    r.onerror = () => rechazar(r.error)
-  })
+    },
+    ESPERA_FOTOS,
+  )
 }
 
 async function transaccion<T>(modo: IDBTransactionMode, fn: (fotos: IDBObjectStore, miniaturas: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-  const db = await abrir()
-  return new Promise((resolver, rechazar) => {
-    const tx = db.transaction([FOTOS, MINIATURAS], modo)
-    const peticion = fn(tx.objectStore(FOTOS), tx.objectStore(MINIATURAS))
-    tx.oncomplete = () => {
-      db.close()
-      resolver(peticion ? peticion.result : undefined)
-    }
-    tx.onerror = () => {
-      db.close()
-      rechazar(tx.error)
-    }
-    tx.onabort = () => {
-      db.close()
-      rechazar(tx.error ?? new Error('Transacción abortada'))
-    }
-  })
+  return ejecutar(await abrir(), [FOTOS, MINIATURAS], modo, (tx) => fn(tx.objectStore(FOTOS), tx.objectStore(MINIATURAS)), { espera: ESPERA_FOTOS, que: 'fotos' })
 }
 
 /** Las miniaturas, de la más reciente a la más antigua, sin leer las fotos grandes */

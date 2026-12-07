@@ -39,6 +39,8 @@ export interface BorradorBici {
   pausaDesde: number | null
   /** Segundos apuntados si ya terminó y falta guardar */
   hecho: number | null
+  /** Identificador con el que se guarda la sesión (v0.7.2): guardarla dos veces no la duplica */
+  sesion_id?: string
   guardado: number
 }
 
@@ -54,6 +56,11 @@ export function rutaSeguir(b: Borrador): string {
   return b.tipo === 'pesas' ? `/entreno/${b.plantilla}?seguir=1` : `/bici/${b.bici}?seguir=1`
 }
 
+/** Identificador de la sesión del borrador, si lo tiene */
+export function idSesionDe(b: Borrador): string | null {
+  return b.tipo === 'pesas' ? b.sesion.id : (b.sesion_id ?? null)
+}
+
 /** El borrador sirve: tiene la forma esperada y no ha caducado */
 export function borradorVigente(b: unknown, ahora: number): b is Borrador {
   if (!b || typeof b !== 'object') return false
@@ -65,7 +72,7 @@ export function borradorVigente(b: unknown, ahora: number): b is Borrador {
   }
   if (x.tipo === 'bici') {
     const k = x as Partial<BorradorBici>
-    return typeof k.bici === 'string' && typeof k.inicioMs === 'number' && typeof k.inicioIso === 'string'
+    return typeof k.bici === 'string' && typeof k.inicioMs === 'number' && typeof k.inicioIso === 'string' && (k.sesion_id === undefined || typeof k.sesion_id === 'string')
   }
   return false
 }
@@ -93,6 +100,15 @@ export function leerBorrador(ahora = Date.now()): Borrador | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Borra el borrador solo si sigue siendo el de esa sesión (v0.7.2): cuando el guardado llega al disco más
+ * tarde, puede haberse empezado ya otro entreno
+ */
+export function borrarBorradorSiEs(idSesion: string): void {
+  const b = leerBorrador()
+  if (b && idSesionDe(b) === idSesion) borrarBorrador()
 }
 
 export function borrarBorrador(): void {

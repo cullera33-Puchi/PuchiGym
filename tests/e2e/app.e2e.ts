@@ -473,3 +473,48 @@ test('prueba FTP de 20 minutos: FTP, zonas y ritmo cómodo', async ({ page }) =>
   await expect(page.getByText('Resistencia').first()).toBeVisible()
   expect(e).toEqual([])
 })
+
+test('bici: si iOS no deja guardar al volver a la app, no se queda colgada y se guarda sola después (v0.7.2)', async ({ page }) => {
+  const e = errores(page)
+  // Fallo de iOS en apps de la pantalla de inicio: la escritura no avisa nunca de que ha terminado
+  await page.addInitScript(() => {
+    const w = window as unknown as { __colgar: number }
+    w.__colgar = 0
+    const original = IDBDatabase.prototype.transaction
+    IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>) {
+      const tx = original.apply(this, args)
+      const tiendas = Array.isArray(args[0]) ? args[0] : [args[0]]
+      if (w.__colgar > 0 && args[1] === 'readwrite' && tiendas.includes('estado')) {
+        w.__colgar--
+        for (const ev of ['oncomplete', 'onerror', 'onabort']) Object.defineProperty(tx, ev, { set() {}, get: () => null, configurable: true })
+      }
+      return tx
+    } as IDBDatabase['transaction']
+  })
+  await primerUso(page)
+  await page.goto('/entrenar')
+  await page.getByRole('radio', { name: 'Bici' }).tap()
+  await page.getByRole('link', { name: /^Continua, 20 minutos/ }).tap()
+  await page.getByRole('button', { name: 'Empezar', exact: true }).tap()
+  await page.clock.fastForward('21:00')
+  await expect(page.getByRole('heading', { name: 'Bici terminada' })).toBeVisible()
+  await page.evaluate(() => ((window as unknown as { __colgar: number }).__colgar = 2))
+  await page.getByRole('button', { name: 'Guardar', exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Guardando…' })).toBeVisible()
+  // Tras el tiempo máximo y un reintento, la sesión queda guardada en la app y la pantalla no se bloquea
+  await expect(page.getByRole('heading', { name: 'Guardada' })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText(/^Guardada en la app\. iOS no ha dejado escribir/)).toBeVisible()
+  const borrador = () => page.evaluate(() => localStorage.getItem('puchigym-entreno-en-curso'))
+  expect(await borrador()).not.toBeNull()
+  await page.getByRole('button', { name: 'Listo' }).tap()
+  // En Hoy no se ofrece seguir una bici que ya está guardada
+  await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible()
+  await expect(page.getByText('Tienes una bici a medias')).toHaveCount(0)
+  // El reintento solo la escribe en el iPhone y el borrador desaparece
+  await page.clock.fastForward('00:20')
+  await expect.poll(borrador, { timeout: 10000 }).toBeNull()
+  // Y sigue guardada al abrir la app otra vez
+  await page.goto('/progreso')
+  await expect(page.getByText(/Bici: continua, 20 minutos/).first()).toBeVisible()
+  expect(e).toEqual([])
+})

@@ -14,6 +14,7 @@ import { esperarGuardado, obtenerDatos, reemplazarDatos } from '../datos/almacen
 import { crearArchivo, FORMATO_ARCHIVO, leerArchivo, resumenArchivo, serializar, validarArchivo, type ArchivoPuchiGym } from '../datos/archivo'
 import { compartirArchivo, type ResultadoCompartir } from './compartir'
 import { anotar } from './escriturasEnCurso'
+import { abrirBase, ejecutar } from './idb'
 import { reemplazarFotos, todasLasFotos } from './fotos'
 import { hoyIso, sumarDias } from './fechas'
 import { registrar } from './registro'
@@ -89,36 +90,23 @@ export function copiaRepetida(ultima: MetaCopia | undefined, archivo: ArchivoPuc
 // IndexedDB: 'copias' guarda el archivo completo y 'meta' un resumen para listarlas sin leerlas
 // ---------------------------------------------------------------------------
 
+/** Una copia lleva los datos enteros: algo más de margen que un guardado normal (v0.7.2) */
+const ESPERA_COPIAS = 10000
+
 function abrir(): Promise<IDBDatabase> {
-  return new Promise((resolver, rechazar) => {
-    const r = indexedDB.open(BASE, 1)
-    r.onupgradeneeded = () => {
+  return abrirBase(
+    BASE,
+    1,
+    (r) => {
       r.result.createObjectStore('copias', { keyPath: 'clave' })
       r.result.createObjectStore('meta', { keyPath: 'clave' })
-    }
-    r.onsuccess = () => resolver(r.result)
-    r.onerror = () => rechazar(r.error)
-  })
+    },
+    ESPERA_COPIAS,
+  )
 }
 
 async function transaccion<T>(modo: IDBTransactionMode, fn: (copias: IDBObjectStore, meta: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-  const db = await abrir()
-  return new Promise((resolver, rechazar) => {
-    const tx = db.transaction(['copias', 'meta'], modo)
-    const peticion = fn(tx.objectStore('copias'), tx.objectStore('meta'))
-    tx.oncomplete = () => {
-      db.close()
-      resolver(peticion ? peticion.result : undefined)
-    }
-    tx.onerror = () => {
-      db.close()
-      rechazar(tx.error)
-    }
-    tx.onabort = () => {
-      db.close()
-      rechazar(tx.error ?? new Error('Transacción abortada'))
-    }
-  })
+  return ejecutar(await abrir(), ['copias', 'meta'], modo, (tx) => fn(tx.objectStore('copias'), tx.objectStore('meta')), { espera: ESPERA_COPIAS, que: 'copias' })
 }
 
 export async function listarCopias(): Promise<MetaCopia[]> {
