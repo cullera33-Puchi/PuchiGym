@@ -1,0 +1,52 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { ProveedorActualizacion } from './componentes/Actualizacion'
+import { Estructura } from './componentes/Estructura'
+import { ProveedorInterfaz } from './componentes/Interfaz'
+import { ProveedorDatos, useDatos } from './datos/ProveedorDatos'
+import { Ajustes } from './paginas/Ajustes'
+import { BiciApuntar, BiciGuiadaPagina } from './paginas/Bici'
+import { EjercicioDetalle, Ejercicios, Entrenar, ProgramaDetalle, Programas } from './paginas/Entrenar'
+import { Entreno } from './paginas/Entreno'
+import { Hoy } from './paginas/Hoy'
+import { Peso } from './paginas/Peso'
+import { PrimerUso } from './paginas/PrimerUso'
+import { Progreso } from './paginas/Progreso'
+
+function Rutas() {
+  const db = useDatos()
+  if (!db.perfil) return <PrimerUso />
+  return (
+    <Routes>
+      {/* Pantalla completa, sin barra de pestañas */}
+      <Route path="entreno/:id" element={<Entreno />} />
+      <Route path="bici/:id" element={<BiciGuiadaPagina />} />
+      <Route element={<Estructura />}>
+        <Route index element={<Hoy />} />
+        <Route path="entrenar" element={<Entrenar />} />
+        <Route path="entrenar/programas" element={<Programas />} />
+        <Route path="entrenar/programa/:id" element={<ProgramaDetalle />} />
+        <Route path="entrenar/ejercicios" element={<Ejercicios />} />
+        <Route path="entrenar/ejercicio/:id" element={<EjercicioDetalle />} />
+        <Route path="bici-apuntar" element={<BiciApuntar />} />
+        <Route path="peso" element={<Peso />} />
+        <Route path="progreso" element={<Progreso />} />
+        <Route path="ajustes" element={<Ajustes />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+export function App() {
+  return (
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
+      <ProveedorInterfaz>
+        <ProveedorActualizacion>
+          <ProveedorDatos>
+            <Rutas />
+          </ProveedorDatos>
+        </ProveedorActualizacion>
+      </ProveedorInterfaz>
+    </BrowserRouter>
+  )
+}

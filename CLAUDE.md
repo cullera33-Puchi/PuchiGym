@@ -1,0 +1,119 @@
+# PuchiGym: instrucciones y especificación para Claude Code
+
+Versión del 7 de diciembre de 2026.
+
+# Parte 1. Instrucciones
+
+## Qué es
+
+App web privada de entrenamiento en casa para un único usuario, que se usa solo en el iPhone (optimizada para el iPhone 17). Rutinas con una pesa rusa alternadas con ejercicios sin pesa y sin saltos, sesiones de bici estática por vatios, seguimiento semanal, calorías del ejercicio y control del peso con proyección.
+
+Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo iOS. Lo que en PuchiFin ya está resuelto (almacén, copias, registro, actualización, hojas, interruptores, gestos) se reutiliza tal cual.
+
+## Stack
+
+- Frontal: React, TypeScript y Vite. PWA instalable en el iPhone, diseñada solo para móvil (en un ordenador se ve como una columna de móvil).
+- Estilos: Tailwind CSS. Tema claro y oscuro, según el sistema o elegido en Ajustes (atributo `data-theme`). Color de la marca: naranja (`marca`).
+- Datos: solo en el iPhone (IndexedDB), sin backend. Exportar un archivo JSON es la copia fuera del móvil; importarlo lo recupera todo exactamente igual.
+- Gráficos: SVG propio (`src/componentes/graficos.tsx`), sin librerías.
+- Figuras de los ejercicios: dibujadas por la app (`src/figuras`), sin imágenes ni servicios externos.
+- Despliegue: GitHub Pages en `https://cullera33-puchi.github.io/PuchiGym/`, publicado por `.github/workflows/publicar.yml` en cada envío a `main` (tests, build con la ruta `/PuchiGym/`, pruebas de navegador y publicación).
+- Todos los servicios deben ser gratuitos.
+
+## Reglas que no se pueden saltar
+
+1. Los datos no salen del iPhone salvo por una exportación que pide el usuario. Sin servidores, cuentas ni bases de datos externas.
+2. El registro nunca guarda pesos, medidas ni datos personales: solo recuentos e identificadores internos.
+3. Nada de saltos ni ejercicios de impacto (decisión del usuario): el catálogo se hace en casa sin ruido. `src/lib/catalogo.test.ts` lo comprueba.
+4. Las calorías son solo las del ejercicio (decisión del usuario): no hay registro de comida.
+5. Interfaz en español. Números y fechas en formato español.
+6. GitHub Pages comparte origen con PuchiFin (`cullera33-puchi.github.io`): todo nombre de IndexedDB y clave de `localStorage` empieza por `puchigym`.
+
+## Cómo trabajar
+
+- Todo cambio de datos pasa por una función pura de `src/datos/operaciones.ts`, aplicada con `intentar()` o `intentarDeshacible()` (aviso con «Deshacer»). Ahí van las comprobaciones, con sus tests.
+- Si cambia el modelo de datos: subir `VERSION_ESQUEMA` en `src/lib/tipos.ts` y añadir la adaptación en `migrar()` de `src/datos/archivo.ts`, para que los archivos antiguos se sigan importando.
+- Cada versión publicada sube `version` en `package.json`, añade su entrada a `CHANGELOG.md` y de 3 a 5 líneas para el usuario en `public/novedades.json` (la más reciente arriba).
+- `registrar()` de `src/lib/registro.ts` anota errores y operaciones relevantes (sesión guardada, copia, restauración, exportación).
+- Tests unitarios para el plan de la semana, los pasos del entreno, las calorías, el peso, la semana, el catálogo y el archivo. Las pruebas de navegador (`npm run build` y después `npm run e2e`) recorren la app en un iPhone 17 simulado; toda pantalla o gesto nuevo importante se añade a `tests/e2e/app.e2e.ts`.
+- Figuras: `npm run figuras -- salida.png [ids]` genera una hoja con la postura inicial, la intermedia y la final de cada ejercicio. Todo ejercicio nuevo necesita su figura en `src/figuras/poses.ts` (el test del catálogo lo exige).
+- Estilo iOS: hojas con `Hoja`, confirmaciones con `confirmar()`, listas agrupadas (`Grupo`, `Fila`), interruptores, controles segmentados, barra de pestañas flotante de cristal y vuelta atrás deslizando en las pantallas secundarias. Nada de emojis como iconos.
+- iPhone 17: pantalla de 402 por 874 puntos, @3x, con isla dinámica. Respetar las zonas seguras (`env(safe-area-inset-*)`), campos de 16 px o más (sin zoom al escribir) y zonas táctiles de 44 puntos o más. En el entreno, botones de 56 a 64 puntos.
+- Si una decisión no está en la especificación, pregunta antes de asumir.
+- Mantén actualizado el apartado de estado de este fichero.
+
+## Estado
+
+- v0.1.0 (07/12/2026): primera versión, pendiente de validar por el usuario. Detalle en `CHANGELOG.md`.
+
+# Parte 2. Especificación funcional
+
+## 1. Usuario y material
+
+- Nivel bajo al empezar, una pesa rusa de 16 kg. Puede añadir más pesas en Ajustes; con varias, la app usa la ligera para hombros y brazos y la pesada para piernas y cadera.
+- Bici estática que marca vatios y tiempo.
+- Sin ruido ni saltos: la pesa siempre se deja apoyada en la esterilla.
+
+## 2. Primer uso
+
+Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas y flexiones que salen), semana (sesiones y días preferidos; por defecto 3 de pesa los lunes, miércoles y viernes, y 2 de bici los martes y sábados; un día marcado en los dos es de pesa y bici), peso de hoy, objetivo opcional y vatios a ritmo cómodo (80 por defecto), y consejos antes de empezar.
+
+## 3. Plan de la semana y replanificación
+
+- El plan no se guarda: se calcula con el objetivo semanal, los días preferidos, lo hecho y los cambios a mano (`src/lib/plan.ts`).
+- Si un día no se entrena, el resto de la semana se recoloca sola. Los días de pesa se reparten sin ir seguidos cuando se puede.
+- «Hoy no puedo» deja hoy de descanso y recoloca. Tocando un día se fija en pesa, bici, pesa y bici, o descanso, o se deja automático. Todo con «Deshacer».
+- Días de pesa y bici (petición del usuario del 07/12/2026): un día marcado en los dos tipos de días preferidos, o fijado como «Pesa y bici», lleva las dos sesiones, primero la pesa y después la bici. Hoy enseña las dos; hecha una, queda la otra. Si se hizo otra cosa distinta de lo que tocaba, el día se cierra.
+- Caben 7 sesiones a la semana más una por cada día de pesa y bici (`sesionesQueCaben`). La app no junta por su cuenta dos sesiones en un día que no lo pide.
+- Si ya no caben todas las sesiones, la app lo dice.
+- Los programas avanzan por sesiones hechas, no por fechas: si un día no se entrena, la siguiente sesión espera.
+
+## 4. Pesa rusa y ejercicios sin pesa
+
+- 32 ejercicios (con pesa, sin pesa y movilidad) con técnica, errores habituales, variantes y figura animada (`src/lib/ejercicios.ts`).
+- Los ejercicios sin pesa tienen una escalera de variantes (por ejemplo, flexiones en la pared, en una mesa, de rodillas, completas y con pausa); la elegida se recuerda.
+- Programas por nivel (`src/lib/programas.ts`): «Primeras 4 semanas» (principiante), «Fuerza y fondo» (intermedio) y «Una pesa, nivel alto». Sesiones de unos 20 a 30 minutos con calentamiento y estiramientos. Series alternas de pesa y sin pesa, circuitos y cada minuto.
+- Prueba de nivel al empezar y al terminar cada programa. Sesiones sueltas: exprés de 12 minutos, sin pesa y movilidad.
+
+## 5. Entreno guiado
+
+- Pantalla completa, una cosa cada vez, con la figura animada, la técnica a un toque, cuenta atrás con pitidos, voz en español y la pantalla encendida.
+- Repeticiones: se ajustan antes de pulsar «Hecho». Por tiempo: 3 segundos para prepararse, cuenta atrás y aviso para cambiar de lado a la mitad. Pruebas: el máximo o cronómetro.
+- Pausa, saltar paso, terminar antes guardando lo hecho y salir sin guardar.
+- Al terminar: tiempo, calorías estimadas, kilos movidos y cómo ha ido (fácil, bien o duro).
+
+## 6. Bici estática
+
+- Sesiones guiadas por fases con vatios objetivo a partir del ritmo cómodo: suave 75 %, moderado 100 % y fuerte 135 %.
+- Al terminar se apuntan los vatios medios (propuestos con la sesión) y, si se quiere, las calorías que marca la bici. Si ha resultado fácil o dura, la app propone subir o bajar el ritmo cómodo 5 W.
+- También se puede apuntar una sesión sin guía: minutos y vatios medios.
+
+## 7. Calorías
+
+- Bici: kilojulios en los pedales (vatios por segundos entre mil), que equivalen aproximadamente a las kilocalorías gastadas.
+- Pesa y sin pesa: MET por el peso y el tiempo de cada tipo de bloque (fuerza 5, circuito 6, calentamiento y estiramientos 2,8).
+- Siempre se presentan como estimaciones.
+
+## 8. Peso y proyecciones
+
+- Pesadas con fecha (una por día) y cintura opcional.
+- Media de 7 días y tendencia con las 4 últimas semanas (al menos 4 pesadas en 10 días o más).
+- Fecha estimada para llegar al objetivo, con horquilla, y ritmo necesario si se pone fecha.
+- Lo que aporta el ejercicio (kcal por semana y kilos al mes, con 7.700 kcal por kilo) y simulador de calorías extra a la semana.
+- Avisos: bajar más del 1 % del peso por semana tres semanas seguidas, o tres semanas sin bajar.
+
+## 9. Progreso
+
+- Racha de semanas cumplidas, gráfico de las últimas 12 semanas (calorías o minutos, pesa y bici), resumen de cada semana, pruebas de nivel, mejores marcas e historial con detalle, cambio del esfuerzo y borrado.
+
+## 10. Datos
+
+- Copia diaria en el iPhone, copia antes de importar, restaurar o borrar, y se conservan las 3 más recientes.
+- Exportar e importar un archivo JSON. Importar sustituye todo y antes guarda una copia.
+- Datos de prueba (4 semanas inventadas) que se borran de una vez sin tocar lo real.
+
+## Fuera de esta versión
+
+- Rutinas propias y varios usuarios (decisión del usuario).
+- Leer el Apple Watch, Salud o la bici por Bluetooth: una app web no puede.
+- Registro de comida.

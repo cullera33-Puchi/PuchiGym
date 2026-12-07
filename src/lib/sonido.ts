@@ -1,0 +1,114 @@
+/**
+ * Avisos del entreno guiado: pitidos, voz y pantalla encendida.
+ *
+ * En el iPhone una app web no puede vibrar con navigator.vibrate (se usa el toque háptico de haptica.ts al
+ * pulsar), así que los avisos son con sonido. Safari solo deja sonar audio después de un toque: el contexto
+ * de audio se prepara al pulsar «Empezar».
+ */
+import { registrar } from './registro'
+
+let contexto: AudioContext | null = null
+
+/** Prepara el audio dentro de un toque del usuario (requisito de iOS) */
+export function prepararAudio(): void {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return
+    contexto ??= new Ctx()
+    if (contexto.state === 'suspended') void contexto.resume()
+    // Un sonido vacío desbloquea el audio en iOS
+    const o = contexto.createOscillator()
+    const g = contexto.createGain()
+    g.gain.value = 0
+    o.connect(g).connect(contexto.destination)
+    o.start()
+    o.stop(contexto.currentTime + 0.01)
+    // La voz también se desbloquea con un primer mensaje vacío
+    if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(''))
+  } catch (e) {
+    registrar('aviso', `Audio no disponible: ${(e as Error)?.message ?? e}`)
+  }
+}
+
+/** Pitido corto (cuenta atrás) o largo (cambio) */
+export function pitar(tipo: 'corto' | 'largo' = 'corto'): void {
+  try {
+    if (!contexto) return
+    if (contexto.state === 'suspended') void contexto.resume()
+    const o = contexto.createOscillator()
+    const g = contexto.createGain()
+    o.type = 'sine'
+    o.frequency.value = tipo === 'largo' ? 1046 : 880
+    const t = contexto.currentTime
+    const dur = tipo === 'largo' ? 0.45 : 0.12
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.01)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    o.connect(g).connect(contexto.destination)
+    o.start(t)
+    o.stop(t + dur + 0.02)
+  } catch {
+    // sin sonido
+  }
+}
+
+let vozElegida: SpeechSynthesisVoice | null | undefined
+
+function vozEspanol(): SpeechSynthesisVoice | null {
+  if (vozElegida !== undefined) return vozElegida
+  const voces = window.speechSynthesis.getVoices()
+  if (!voces.length) return null
+  vozElegida = voces.find((v) => v.lang === 'es-ES' && v.localService) ?? voces.find((v) => v.lang === 'es-ES') ?? voces.find((v) => v.lang.startsWith('es')) ?? null
+  return vozElegida
+}
+
+/** Dice un texto en español (sustituye a lo que estuviera diciendo) */
+export function decir(texto: string): void {
+  try {
+    if (!('speechSynthesis' in window)) return
+    const s = window.speechSynthesis
+    s.cancel()
+    const u = new SpeechSynthesisUtterance(texto)
+    u.lang = 'es-ES'
+    const v = vozEspanol()
+    if (v) u.voice = v
+    u.rate = 1.05
+    s.speak(u)
+  } catch {
+    // sin voz
+  }
+}
+
+// ---------------------------------------------------------------------------- Pantalla encendida
+
+let candado: WakeLockSentinel | null = null
+let quiereCandado = false
+
+async function pedirCandado() {
+  try {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return
+    candado = await navigator.wakeLock.request('screen')
+    candado.addEventListener('release', () => {
+      candado = null
+    })
+  } catch (e) {
+    registrar('aviso', `Pantalla encendida no disponible: ${(e as Error)?.message ?? e}`)
+  }
+}
+
+const alVolver = () => {
+  if (quiereCandado && document.visibilityState === 'visible' && !candado) void pedirCandado()
+}
+
+/** Mantiene la pantalla encendida mientras dura el entreno (al volver a la app se pide otra vez) */
+export function pantallaEncendida(si: boolean): void {
+  quiereCandado = si
+  if (si) {
+    document.addEventListener('visibilitychange', alVolver)
+    void pedirCandado()
+  } else {
+    document.removeEventListener('visibilitychange', alVolver)
+    void candado?.release().catch(() => undefined)
+    candado = null
+  }
+}

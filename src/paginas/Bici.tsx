@@ -1,0 +1,417 @@
+import { ChevronDown, Pause, Play } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
+import { Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { intentar, useDatos } from '../datos/ProveedorDatos'
+import { actualizarPerfil, guardarSesion, nuevoId } from '../datos/operaciones'
+import { biciGuiada, duracionBici, faseEn, TEXTO_INTENSIDAD, vatiosMediosObjetivo, vatiosObjetivo, type BiciGuiada, type Fase } from '../lib/bici'
+import { kcalBici } from '../lib/calorias'
+import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
+import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
+import { vibrar } from '../lib/haptica'
+import { registrar } from '../lib/registro'
+import { decir, pantallaEncendida, pitar, prepararAudio } from '../lib/sonido'
+import type { Esfuerzo, Perfil, Sesion } from '../lib/tipos'
+
+const COLOR: Record<Fase['intensidad'], string> = { suave: '#34C759', moderado: '#FF9500', fuerte: '#FF3B30' }
+
+/** Perfil de la sesión: una barra por fase, de alto según la intensidad */
+function PerfilFases({ fases, hasta }: { fases: Fase[]; hasta?: number }) {
+  const total = fases.reduce((s, f) => s + f.segundos, 0)
+  const alto = { suave: 35, moderado: 65, fuerte: 100 }
+  return (
+    <div className="relative flex h-16 items-end gap-px" aria-hidden>
+      {fases.map((f, i) => (
+        <div key={i} className="rounded-t-[3px]" style={{ width: `${(f.segundos / total) * 100}%`, height: `${alto[f.intensidad]}%`, background: COLOR[f.intensidad], opacity: 0.85 }} />
+      ))}
+      {hasta !== undefined && <div className="absolute inset-y-0 w-0.5 rounded bg-zinc-900 dark:bg-white" style={{ left: `${Math.min(100, (hasta / total) * 100)}%` }} />}
+    </div>
+  )
+}
+
+export function BiciGuiadaPagina() {
+  const { id = '' } = useParams()
+  const db = useDatos()
+  const b = biciGuiada(id)
+  if (!b || !db.perfil) return <Navigate to="/" replace />
+  return <Reproductor key={id} bici={b} perfil={db.perfil} />
+}
+
+type Fase_ = 'inicio' | 'marcha' | 'fin'
+
+function Reproductor({ bici, perfil }: { bici: BiciGuiada; perfil: Perfil }) {
+  const navegar = useNavigate()
+  const { avisar, confirmar } = useInterfaz()
+  const ref = perfil.vatios_comodos
+  const total = duracionBici(bici)
+  const [fase, setFase] = useState<Fase_>('inicio')
+  const [ahora, setAhora] = useState(() => Date.now())
+  const [pausado, setPausado] = useState(false)
+  const inicio = useRef(0)
+  const inicioIso = useRef('')
+  const pausaDesde = useRef<number | null>(null)
+  const avisado = useRef(new Set<string>())
+  const [hecho, setHecho] = useState(0)
+
+  const transcurrido = fase === 'marcha' ? Math.max(0, ((pausado && pausaDesde.current ? pausaDesde.current : ahora) - inicio.current) / 1000) : hecho
+  const { indice, restante } = faseEn(bici.fases, transcurrido)
+  const actual = bici.fases[indice]
+  const siguiente = bici.fases[indice + 1]
+
+  const hablar = useCallback((t: string) => perfil.voz && decir(t), [perfil.voz])
+  const sonar = useCallback((t: 'corto' | 'largo') => perfil.sonido && pitar(t), [perfil.sonido])
+
+  const terminar = useCallback(
+    (segundos: number) => {
+      setHecho(Math.round(segundos))
+      setFase('fin')
+      pantallaEncendida(false)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (fase !== 'marcha' || pausado) return
+    const t = window.setInterval(() => setAhora(Date.now()), 250)
+    return () => window.clearInterval(t)
+  }, [fase, pausado])
+
+  // Avisos al cambiar de fase y fin de la sesión
+  useEffect(() => {
+    if (fase !== 'marcha' || pausado) return
+    const una = (k: string, f: () => void) => {
+      if (!avisado.current.has(k)) {
+        avisado.current.add(k)
+        f()
+      }
+    }
+    if (transcurrido >= total) {
+      sonar('largo')
+      hablar('Sesión terminada')
+      terminar(total)
+      return
+    }
+    una(`fase${indice}`, () => {
+      if (indice > 0) sonar('largo')
+      hablar(`${TEXTO_INTENSIDAD[actual.intensidad].nombre}. ${vatiosObjetivo(actual.intensidad, ref)} vatios`)
+    })
+    const s = Math.ceil(restante)
+    if (siguiente && s <= 3 && s >= 1) una(`cuenta${indice}-${s}`, () => sonar('corto'))
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahora, fase, pausado])
+
+  useEffect(() => () => pantallaEncendida(false), [])
+
+  const empezar = () => {
+    prepararAudio()
+    vibrar()
+    pantallaEncendida(true)
+    inicio.current = Date.now()
+    inicioIso.current = new Date().toISOString()
+    avisado.current = new Set()
+    setAhora(Date.now())
+    setFase('marcha')
+    registrar('info', 'Bici guiada empezada', { sesion: bici.id })
+  }
+
+  const pausar = () => {
+    vibrar()
+    if (pausado) {
+      inicio.current += Date.now() - (pausaDesde.current ?? Date.now())
+      pausaDesde.current = null
+      setPausado(false)
+      setAhora(Date.now())
+    } else {
+      pausaDesde.current = Date.now()
+      setPausado(true)
+      window.speechSynthesis?.cancel()
+    }
+  }
+
+  const terminarAntes = async () => {
+    const ok = await confirmar({ titulo: 'Terminar la sesión', texto: 'Se apunta el tiempo que llevas.', aceptar: 'Terminar' })
+    if (ok) terminar(transcurrido)
+  }
+
+  const base = 'fixed inset-0 z-30 flex flex-col bg-[#F2F2F7] px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-black'
+
+  if (fase === 'inicio')
+    return (
+      <div className={`${base} overflow-y-auto`}>
+        <div className="mx-auto w-full max-w-lg flex-1">
+          <button className="-ml-2 flex min-h-11 items-center text-[17px] text-marca-700 dark:text-marca-500" onClick={() => navegar(-1)}>
+            <ChevronDown className="size-7" /> Cerrar
+          </button>
+          <h1 className="mt-2 text-[28px] leading-tight font-bold tracking-tight">{bici.nombre}</h1>
+          <p className="text-[17px] text-zinc-500">{bici.descripcion}</p>
+          <div className="tarjeta mt-5">
+            <PerfilFases fases={bici.fases} />
+          </div>
+          <Grupo titulo="Vatios de cada ritmo" pie={`Salen de tu ritmo cómodo, ${ref} W. Lo puedes cambiar en Entrenar, Bici.`} className="mt-5">
+            {(['suave', 'moderado', 'fuerte'] as const)
+              .filter((i) => bici.fases.some((f) => f.intensidad === i))
+              .map((i) => (
+                <div key={i} className="fila">
+                  <span className="size-3 shrink-0 rounded-full" style={{ background: COLOR[i] }} />
+                  <span className="flex-1">
+                    <span className="block text-[17px]">{TEXTO_INTENSIDAD[i].nombre}</span>
+                    <span className="block text-[13px] text-zinc-500">{TEXTO_INTENSIDAD[i].como}</span>
+                  </span>
+                  <span className="cifras text-[17px] font-semibold">{vatiosObjetivo(i, ref)} W</span>
+                </div>
+              ))}
+          </Grupo>
+        </div>
+        <div className="mx-auto mt-4 w-full max-w-lg">
+          <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={empezar}>
+            <Play className="size-6 fill-current" /> Empezar
+          </button>
+        </div>
+      </div>
+    )
+
+  if (fase === 'fin') return <FinBici base={base} bici={bici} perfil={perfil} segundos={hecho} inicioIso={inicioIso.current} onAviso={avisar} />
+
+  const vatios = vatiosObjetivo(actual.intensidad, ref)
+  return (
+    <div className={base}>
+      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
+        <div className="flex min-h-11 items-center justify-between">
+          <span className="cifras text-[15px] text-zinc-500">
+            {formatearReloj(transcurrido)} de {formatearReloj(total)}
+          </span>
+          <button className="boton-texto min-h-11 px-1" onClick={() => void terminarAntes()}>
+            Terminar
+          </button>
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+          <p className="text-[22px] font-bold uppercase" style={{ color: COLOR[actual.intensidad] }}>
+            {TEXTO_INTENSIDAD[actual.intensidad].nombre}
+          </p>
+          <p className="cifras text-[96px] leading-none font-bold">
+            {vatios}
+            <span className="ml-1 text-4xl font-semibold text-zinc-500">W</span>
+          </p>
+          <p className="text-[17px] text-zinc-500">{TEXTO_INTENSIDAD[actual.intensidad].como}</p>
+          <p className="cifras mt-6 text-6xl font-semibold">{formatearReloj(Math.ceil(restante))}</p>
+          <p className="text-[15px] text-zinc-500">
+            {siguiente ? `Después: ${TEXTO_INTENSIDAD[siguiente.intensidad].nombre.toLowerCase()}, ${vatiosObjetivo(siguiente.intensidad, ref)} W` : 'Última fase'}
+          </p>
+        </div>
+        <div className="tarjeta mb-4">
+          <PerfilFases fases={bici.fases} hasta={transcurrido} />
+        </div>
+        <button className="boton-secundario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={pausar}>
+          {pausado ? <Play className="size-6 fill-current" /> : <Pause className="size-6 fill-current" />} {pausado ? 'Seguir' : 'Pausa'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Final de una sesión de bici, guiada o apuntada: vatios medios, calorías y cómo ha ido */
+function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: string; bici: BiciGuiada; perfil: Perfil; segundos: number; inicioIso: string; onAviso: (t: string) => void }) {
+  const navegar = useNavigate()
+  const ref = perfil.vatios_comodos
+  const [vatios, setVatios] = useState(() => vatiosMediosObjetivo(bici.fases, ref, segundos) || ref)
+  const [kcalMaquina, setKcalMaquina] = useState('')
+  const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
+  const [guardada, setGuardada] = useState(false)
+  const [nuevaRef, setNuevaRef] = useState<number | null>(null)
+  const kcal = kcalBici(vatios, segundos)
+  const minutos = Math.max(1, Math.round(segundos / 60))
+  const sugerida = esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
+
+  const guardar = async () => {
+    const s: Sesion = {
+      id: nuevoId(),
+      fecha: diaLocal(new Date(inicioIso)),
+      inicio: inicioIso,
+      duracion_s: segundos,
+      tipo: 'bici',
+      programa_id: null,
+      plantilla: bici.id,
+      titulo: `Bici: ${bici.nombre.charAt(0).toLowerCase()}${bici.nombre.slice(1)}`,
+      series: [],
+      tiempos: null,
+      bici: { minutos, vatios_medios: vatios, guiada: bici.id, kcal_bici: leerNumero(kcalMaquina) },
+      kcal,
+      esfuerzo,
+      incompleta: segundos < duracionBici(bici) - 30,
+    }
+    const error = await intentar((d) => {
+      const conSesion = guardarSesion(d, s)
+      return nuevaRef ? actualizarPerfil(conSesion, { vatios_comodos: nuevaRef }) : conSesion
+    }, 'Sesión de bici guardada')
+    if (error) return onAviso(error)
+    registrar('info', 'Bici guardada', { min: minutos, guiada: true })
+    setGuardada(true)
+  }
+
+  return (
+    <div className={`${base} overflow-y-auto`}>
+      <div className="mx-auto w-full max-w-lg flex-1 space-y-5 pt-6">
+        <h1 className="text-[34px] leading-tight font-bold tracking-tight">{guardada ? 'Guardada' : 'Bici terminada'}</h1>
+        <div className="tarjeta grid grid-cols-2 gap-3">
+          <div>
+            <p className="cifras text-[22px] font-semibold">{minutos} min</p>
+            <p className="text-[13px] text-zinc-500">tiempo</p>
+          </div>
+          <div>
+            <p className="cifras text-[22px] font-semibold">{formatearNumero(kcal)} kcal</p>
+            <p className="text-[13px] text-zinc-500">estimadas con los vatios</p>
+          </div>
+        </div>
+        <Grupo titulo="Lo que marca la bici" pie="Los vatios medios están propuestos con la sesión; cámbialos por los de la pantalla de la bici.">
+          <div className="fila">
+            <span className="flex-1 text-[17px]">Vatios medios</span>
+          </div>
+          <div className="px-4 pb-3">
+            <Contador valor={vatios} onCambio={setVatios} min={10} max={600} paso={5} etiqueta="vatios medios" unidad="W" />
+          </div>
+          <label className="fila">
+            <span className="flex-1">
+              <span className="block text-[17px]">Calorías de la bici</span>
+              <span className="block text-[13px] text-zinc-500">Opcional, solo como referencia</span>
+            </span>
+            <input inputMode="numeric" value={kcalMaquina} onChange={(e) => setKcalMaquina(e.target.value)} placeholder="kcal" disabled={guardada} className="w-20 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Calorías que marca la bici" />
+          </label>
+        </Grupo>
+        <ElegirEsfuerzo valor={esfuerzo} onCambio={setEsfuerzo} disabled={guardada} />
+        {sugerida && !guardada && (
+          <div className="tarjeta flex items-center gap-3">
+            <p className="flex-1 text-[15px]">{esfuerzo === 'facil' ? `Si te ha resultado fácil, sube tu ritmo cómodo a ${sugerida} W.` : `Si te ha costado, baja tu ritmo cómodo a ${sugerida} W.`}</p>
+            <button
+              aria-pressed={nuevaRef === sugerida}
+              onClick={() => setNuevaRef(nuevaRef === sugerida ? null : sugerida)}
+              className={`h-10 shrink-0 rounded-full px-4 text-[15px] font-semibold ${nuevaRef === sugerida ? 'bg-marca-600 text-white dark:bg-marca-500' : 'bg-zinc-200/80 dark:bg-zinc-800'}`}
+            >
+              {nuevaRef === sugerida ? 'Hecho' : esfuerzo === 'facil' ? 'Subir' : 'Bajar'}
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="mx-auto mt-4 w-full max-w-lg">
+        <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => (guardada ? navegar('/', { replace: true }) : void guardar())}>
+          {guardada ? 'Listo' : 'Guardar'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function ElegirEsfuerzo({ valor, onCambio, disabled }: { valor: Esfuerzo | null; onCambio: (e: Esfuerzo) => void; disabled?: boolean }) {
+  return (
+    <div>
+      <p className="mb-2 px-1 text-[17px] font-semibold">¿Cómo ha ido?</p>
+      <div className="grid grid-cols-3 gap-2">
+        {(
+          [
+            ['facil', 'Fácil'],
+            ['bien', 'Bien'],
+            ['duro', 'Duro'],
+          ] as const
+        ).map(([v, t]) => (
+          <button
+            key={v}
+            aria-pressed={valor === v}
+            disabled={disabled}
+            onClick={() => {
+              vibrar()
+              onCambio(v)
+            }}
+            className={`h-14 rounded-2xl text-[17px] font-semibold ${valor === v ? 'bg-marca-600 text-white dark:bg-marca-500' : 'bg-white dark:bg-zinc-900'}`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Apuntar a mano una sesión de bici hecha sin guía: minutos y vatios medios */
+export function BiciApuntar() {
+  const db = useDatos()
+  const navegar = useNavigate()
+  const { avisar } = useInterfaz()
+  const ref = db.perfil?.vatios_comodos ?? 80
+  const [dia, setDia] = useState<'hoy' | 'ayer'>('hoy')
+  const [minutos, setMinutos] = useState(30)
+  const [vatios, setVatios] = useState(ref)
+  const [kcalMaquina, setKcalMaquina] = useState('')
+  const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
+  if (!db.perfil) return <Navigate to="/" replace />
+  const kcal = kcalBici(vatios, minutos * 60)
+
+  const guardar = async () => {
+    const fecha = dia === 'hoy' ? hoyIso() : sumarDias(hoyIso(), -1)
+    const ahora = new Date()
+    // La hora de inicio: hace los minutos de la sesión (hoy) o a la misma hora de ayer
+    const inicio = new Date(ahora.getTime() - minutos * 60000 - (dia === 'ayer' ? 86400000 : 0))
+    const s: Sesion = {
+      id: nuevoId(),
+      fecha,
+      inicio: inicio.toISOString(),
+      duracion_s: minutos * 60,
+      tipo: 'bici',
+      programa_id: null,
+      plantilla: 'bici-libre',
+      titulo: 'Bici a mi aire',
+      series: [],
+      tiempos: null,
+      bici: { minutos, vatios_medios: vatios, guiada: null, kcal_bici: leerNumero(kcalMaquina) },
+      kcal,
+      esfuerzo,
+      incompleta: false,
+    }
+    const error = await intentar((d) => guardarSesion(d, s), 'Bici apuntada')
+    if (error) return avisar(error)
+    registrar('info', 'Bici guardada', { min: minutos, guiada: false })
+    avisar(`Bici apuntada: ${minutos} min y ${formatearNumero(kcal)} kcal`)
+    navegar(-1)
+  }
+
+  return (
+    <div className="mx-auto max-w-lg">
+      <BarraNavegacion titulo="Apuntar bici" />
+      <div className="space-y-5">
+        <Segmentado
+          etiqueta="Día"
+          valor={dia}
+          onCambio={setDia}
+          opciones={[
+            ['hoy', 'Hoy'],
+            ['ayer', 'Ayer'],
+          ]}
+        />
+        <Grupo titulo="Tiempo">
+          <div className="px-4 py-3">
+            <Contador valor={minutos} onCambio={setMinutos} min={5} max={180} paso={5} etiqueta="minutos" unidad="min" />
+          </div>
+        </Grupo>
+        <Grupo titulo="Vatios medios" pie="El dato de vatios medios que marca la bici al terminar.">
+          <div className="px-4 py-3">
+            <Contador valor={vatios} onCambio={setVatios} min={10} max={600} paso={5} etiqueta="vatios medios" unidad="W" />
+          </div>
+          <label className="fila">
+            <span className="flex-1">
+              <span className="block text-[17px]">Calorías de la bici</span>
+              <span className="block text-[13px] text-zinc-500">Opcional, solo como referencia</span>
+            </span>
+            <input inputMode="numeric" value={kcalMaquina} onChange={(e) => setKcalMaquina(e.target.value)} placeholder="kcal" className="w-20 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Calorías que marca la bici" />
+          </label>
+        </Grupo>
+        <div className="tarjeta text-center">
+          <p className="cifras text-[34px] font-semibold">{formatearNumero(kcal)} kcal</p>
+          <p className="text-[13px] text-zinc-500">Estimadas con los vatios: cada kilojulio en los pedales es aproximadamente una kilocaloría gastada</p>
+        </div>
+        <ElegirEsfuerzo valor={esfuerzo} onCambio={setEsfuerzo} />
+        <button className="boton-primario boton-grande h-14 w-full rounded-2xl text-[18px] font-semibold" onClick={() => void guardar()}>
+          Guardar
+        </button>
+      </div>
+    </div>
+  )
+}

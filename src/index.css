@@ -1,0 +1,326 @@
+@import 'tailwindcss';
+
+/* Modo oscuro según el tema elegido (data-theme en <html>), no solo el del sistema */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Acento naranja (el de la pesa); en oscuro se usa el 500 */
+  --color-marca-50: #fff7ed;
+  --color-marca-100: #ffedd5;
+  --color-marca-300: #fdba74;
+  --color-marca-400: #fb923c;
+  --color-marca-500: #f97316;
+  --color-marca-600: #ea580c;
+  --color-marca-700: #c2410c;
+  --color-marca-900: #7c2d12;
+}
+
+@layer base {
+  /* Sin zoom por doble toque en ninguna parte (v0.30.0): Safari en el iPhone espera un posible doble toque
+     y, si se pulsa dos veces seguidas, se queda con los dos toques. Desplazar y los gestos propios siguen igual */
+  * {
+    touch-action: manipulation;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  /* Como una app nativa: sin selección de texto ni menú de copiar en la interfaz */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  input,
+  textarea,
+  [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  body {
+    /* Fondo agrupado de iOS (systemGroupedBackground) */
+    @apply bg-[#F2F2F7] text-zinc-900 antialiased dark:bg-black dark:text-zinc-100;
+  }
+  input,
+  select,
+  textarea {
+    /* 16px evita el zoom automático de Safari al enfocar un campo */
+    font-size: 16px;
+  }
+}
+
+@utility tarjeta {
+  @apply rounded-xl bg-white p-4 dark:bg-zinc-900;
+}
+
+@utility campo {
+  @apply w-full rounded-[10px] border border-zinc-200 bg-white px-3 py-2 text-zinc-900 outline-none focus:border-marca-600 focus:ring-2 focus:ring-marca-600/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100;
+}
+
+@utility boton {
+  @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-3.5 py-2 text-[15px] font-medium transition-colors active:opacity-70 disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+@utility boton-primario {
+  @apply boton bg-marca-700 text-white hover:bg-marca-600;
+}
+
+@utility boton-secundario {
+  @apply boton bg-zinc-200/70 text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700;
+}
+
+@utility etiqueta {
+  @apply mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400;
+}
+
+/* Estilo iOS: botón de icono sin marco, en el color de acento */
+@utility boton-icono {
+  @apply inline-grid size-9 place-items-center rounded-full text-marca-700 transition-colors hover:bg-zinc-100 active:bg-zinc-200 disabled:opacity-40 dark:text-marca-500 dark:hover:bg-zinc-800;
+}
+
+/* Botón de texto en el color de acento (Editar, Añadir…) */
+@utility boton-texto {
+  @apply text-sm font-medium text-marca-700 hover:opacity-70 disabled:opacity-40 dark:text-marca-500;
+}
+
+/* Cabecera de grupo fija al desplazarse, con material translúcido */
+@utility cabecera-grupo {
+  /* Fondo sólido: el desenfoque en una cabecera fija parpadea en iOS con el scroll rápido.
+     Se para debajo de la barra de estado y, si la pantalla tiene barra de filtros fija, debajo de ella */
+  @apply sticky z-10 -mx-4 mb-1.5 flex items-baseline justify-between bg-[#F2F2F7] px-8 py-1.5 text-[13px] font-medium text-zinc-500 uppercase dark:bg-black;
+  top: calc(env(safe-area-inset-top) + var(--alto-fijo, 0px));
+  /* Capa propia: Safari no la repinta a trozos durante el scroll por inercia */
+  transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
+}
+
+/* Lista agrupada (inset grouped) */
+@utility lista {
+  @apply overflow-hidden rounded-xl bg-white dark:bg-zinc-900;
+}
+
+@utility fila {
+  @apply flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left;
+}
+
+/* Gráficos: colores de las series (claro y oscuro) */
+:root {
+  --serie-pesas: #ea580c;
+  --serie-bici: #2a78d6;
+  --serie-peso: #16a06e;
+  --graf-texto: #71717a;
+  --graf-rejilla: #e4e4e7;
+}
+[data-theme='dark'] {
+  & {
+    --serie-pesas: #ee6a1c;
+    --serie-bici: #3987e5;
+    --serie-peso: #199e70;
+    --graf-texto: #a1a1aa;
+    --graf-rejilla: #3f3f46;
+  }
+}
+
+
+/* Franja fija bajo la barra de estado del iPhone: el contenido no se ve por detrás de la hora ni de la isla */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  z-index: 30;
+  background: #f2f2f7;
+}
+[data-theme='dark'] body::before {
+  background: #000;
+}
+
+/* Curva única de las animaciones (guía de usabilidad) */
+:root {
+  --curva: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/*
+ * Barra de pestañas flotante (iOS 26 y posteriores): cápsula de cristal de 62 px separada del borde.
+ * --alto-pestanas es lo que ocupa desde abajo; avisos, barras flotantes y el final del contenido se
+ * colocan por encima.
+ */
+:root {
+  --separacion-pestanas: max(0.5rem, calc(env(safe-area-inset-bottom) - 0.75rem));
+  --alto-pestanas: calc(var(--separacion-pestanas) + 62px);
+}
+.barra-pestanas {
+  padding-bottom: var(--separacion-pestanas);
+}
+.cristal-pestanas {
+  background: rgba(250, 250, 252, 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14), inset 0 0.5px 0 rgba(255, 255, 255, 0.7);
+}
+[data-theme='dark'] .cristal-pestanas {
+  background: rgba(36, 36, 40, 0.72);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+}
+/* Resalte de la pestaña activa: se desliza de una a otra */
+.pestana-marca {
+  background: rgba(0, 0, 0, 0.07);
+  transition: transform 0.35s var(--curva);
+}
+[data-theme='dark'] .pestana-marca {
+  background: rgba(255, 255, 255, 0.13);
+}
+/* Toque inmediato (sin espera de doble toque) y respuesta al pulsar */
+.pestana {
+  touch-action: manipulation;
+  transition: transform 0.15s ease-out, opacity 0.15s ease-out;
+}
+.pestana:active {
+  transform: scale(0.92);
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pestana-marca,
+  .pestana {
+    transition: none;
+  }
+}
+
+/* Hoja inferior y hoja de acciones: suben desde abajo; el fondo se oscurece */
+@keyframes hoja-entra {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes velo-entra {
+  from {
+    opacity: 0;
+  }
+}
+.hoja-panel {
+  animation: hoja-entra 0.5s var(--curva);
+}
+.hoja-velo {
+  animation: velo-entra 0.45s var(--curva);
+}
+.hoja-panel.saliendo {
+  transform: translate3d(0, 100%, 0) !important;
+  transition: transform 0.45s var(--curva) !important;
+}
+.hoja-velo.saliendo {
+  opacity: 0 !important;
+  transition: opacity 0.45s var(--curva) !important;
+}
+
+/* Con una hoja abierta, la pantalla de detrás se encoge un poco */
+#contenido {
+  transition: transform 0.5s var(--curva);
+}
+html.con-hoja #contenido {
+  transform: scale(0.96);
+}
+
+/* Reducir movimiento: fundidos cortos y sin encoger la pantalla de detrás */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.2s !important;
+    transition-duration: 0.2s !important;
+  }
+  .hoja-panel {
+    animation-name: velo-entra;
+  }
+  html.con-hoja #contenido {
+    transform: none;
+  }
+}
+
+/* Interruptor Liquid Glass (ver Interruptor en src/componentes/Interfaz.tsx) */
+.interruptor-carril {
+  width: 64px;
+  height: 28px;
+  border-radius: 999px;
+  background: #e9e9ea;
+  transition: background-color 0.25s var(--curva);
+}
+[data-theme='dark'] .interruptor-carril {
+  background: #39393d;
+}
+.interruptor[data-activo='true'] .interruptor-carril {
+  background: #34c759;
+}
+[data-theme='dark'] .interruptor[data-activo='true'] .interruptor-carril {
+  background: #30d158;
+}
+.interruptor-boton {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 38px;
+  height: 24px;
+  margin-top: -12px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.16),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  transform: translateX(2px);
+  transition:
+    transform 0.38s cubic-bezier(0.34, 1.45, 0.64, 1),
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.interruptor[data-activo='true'] .interruptor-boton {
+  transform: translateX(24px);
+}
+/* Mientras se pulsa: lente de cristal, más grande y translúcida */
+.interruptor[data-pulsado='true'] .interruptor-boton {
+  background: rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(1.5px) saturate(180%);
+  backdrop-filter: blur(1.5px) saturate(180%);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.9),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.55),
+    0 6px 16px rgba(0, 0, 0, 0.2);
+  transform: translateX(2px) scale(1.28, 1.42);
+}
+.interruptor[data-pulsado='true'][data-activo='true'] .interruptor-boton {
+  transform: translateX(24px) scale(1.28, 1.42);
+}
+@media (prefers-reduced-motion: reduce) {
+  .interruptor[data-pulsado='true'] .interruptor-boton {
+    transform: translateX(2px);
+  }
+  .interruptor[data-pulsado='true'][data-activo='true'] .interruptor-boton {
+    transform: translateX(24px);
+  }
+}
+
+/* Entreno guiado: pantalla completa, sin barra de pestañas, con los números en cifras de ancho fijo */
+.cifras {
+  font-variant-numeric: tabular-nums;
+}
+/* Botón grande de «Hecho»: respuesta inmediata al pulsar */
+.boton-grande {
+  transition: transform 0.12s ease-out, opacity 0.12s ease-out;
+}
+.boton-grande:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+/* Anillo de la cuenta atrás */
+.anillo {
+  transition: stroke-dashoffset 0.25s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anillo {
+    transition: none;
+  }
+}
