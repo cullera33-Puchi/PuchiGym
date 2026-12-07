@@ -1,6 +1,6 @@
 import { Bike, BookOpen, Check, Lock, Play, Timer, TrendingUp } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Barra, BarraNavegacion, Chip, Contador, Encabezado, Fila, Grupo } from '../componentes/comunes'
 import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
@@ -489,6 +489,8 @@ export function Ejercicios() {
 
 export function EjercicioDetalle() {
   const { id = '' } = useParams()
+  // También se abre desde las marcas de Progreso (v0.10.0): vuelve allí
+  const desdeMarcas = useLocation().pathname.startsWith('/progreso')
   const db = useDatos()
   const hoy = useHoy()
   const { avisar } = useInterfaz()
@@ -539,7 +541,7 @@ export function EjercicioDetalle() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <BarraNavegacion titulo={e.nombre} atras="Ejercicios" inicio="/entrenar/ejercicios" />
+      <BarraNavegacion titulo={e.nombre} atras={desdeMarcas ? 'Marcas' : 'Ejercicios'} inicio={desdeMarcas ? '/progreso/marcas' : '/entrenar/ejercicios'} />
       <div className="tarjeta mb-5 p-2">
         <Figura id={e.id} animar className="mx-auto aspect-square w-full max-w-[300px]" etiqueta={e.nombre} />
       </div>

@@ -54,6 +54,35 @@ export function Grupo({ titulo, pie, children, className = '' }: { titulo?: Reac
   )
 }
 
+/**
+ * Tarjeta de resumen con su cabecera en versalitas (v0.10.0), como en Salud del iPhone. La cabecera lleva a la
+ * pantalla de detalle; el contenido no, para que los gráficos se puedan tocar
+ */
+export function Tarjeta({ titulo, a, extra, children, className = '' }: { titulo: string; a?: string; extra?: ReactNode; children: ReactNode; className?: string }) {
+  const cabecera = (
+    <>
+      <span>{titulo}</span>
+      <span className="flex items-center gap-1 font-normal tracking-normal normal-case">
+        {extra}
+        {a && <ChevronRight className="size-5 text-zinc-400 dark:text-zinc-500" strokeWidth={2.25} />}
+      </span>
+    </>
+  )
+  const clase = 'flex min-h-11 items-center justify-between gap-2 text-[13px] font-semibold tracking-wide text-zinc-500 uppercase'
+  return (
+    <section className={`tarjeta mb-4 pt-1 ${className}`}>
+      {a ? (
+        <Link to={a} className={`${clase} -mx-4 px-4 active:opacity-60`}>
+          {cabecera}
+        </Link>
+      ) : (
+        <h2 className={clase}>{cabecera}</h2>
+      )}
+      {children}
+    </section>
+  )
+}
+
 /** Fila con chevrón que lleva a otra pantalla o ejecuta una acción */
 export function Fila({ a, onClick, icono, texto, detalle, valor, peligro }: { a?: string; onClick?: () => void; icono?: ReactNode; texto: ReactNode; detalle?: ReactNode; valor?: ReactNode; peligro?: boolean }) {
   const contenido = (

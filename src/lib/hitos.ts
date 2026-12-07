@@ -29,6 +29,8 @@ export interface Hitos {
   siguiente: Hito | null
   /** Fecha prevista del siguiente con la tendencia; null si no hay tendencia o no se va bajando */
   prevista: string | null
+  /** Todos, del primero al último (v0.10.0, para la pantalla de hitos) */
+  todos: Hito[]
 }
 
 const dias = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
@@ -69,7 +71,7 @@ function calcularHitos(pesadas: Pesada[], objetivo: number | null, hoy: string):
   const siguiente = hitos.find((h) => h.fecha === null) ?? null
   const t = tendencia(pesadas, hoy)
   const proy = siguiente && t ? proyectar(t, siguiente.kg, 0, hoy) : null
-  return { inicio, conseguidos, siguiente, prevista: proy && proy.fecha > hoy ? proy.fecha : null }
+  return { inicio, conseguidos, siguiente, prevista: proy && proy.fecha > hoy ? proy.fecha : null, todos: hitos }
 }
 
 /** Hito conseguido en los últimos días (para celebrarlo en Hoy) */

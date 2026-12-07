@@ -77,6 +77,42 @@ export function comparativaPruebas(sesiones: Sesion[]): ComparativaPrueba[] {
 
 export const textoValor = (valor: number, segundos: boolean): string => (segundos ? `${formatearNumero(valor)} s` : formatearNumero(valor))
 
+// ---------------------------------------------------------------------------- Mejores marcas
+
+export interface Marca {
+  ejercicio: string
+  variante: number | null
+  kg: number | null
+  /** Repeticiones o segundos */
+  valor: number
+  segundos: boolean
+  /** Día de la mejor serie */
+  fecha: string
+  /** Mejoró una marca anterior en los últimos días (v0.10.0) */
+  nueva: boolean
+}
+
+/**
+ * La mejor serie de cada ejercicio, variante y peso. «Nueva» si en los últimos `dias` días superó lo mejor de
+ * antes con la misma variante y el mismo peso (la primera vez que se hace no cuenta). Primero las nuevas y
+ * después el resto, de la más reciente a la más antigua
+ */
+export function mejoresMarcas(sesiones: Sesion[], hoy: string, dias = 28): Marca[] {
+  const desde = sumarDias(hoy, -dias)
+  const mejores = new Map<string, Marca>()
+  for (const s of [...sesiones].sort((a, b) => a.inicio.localeCompare(b.inicio))) {
+    for (const x of s.series) {
+      if (!existeEjercicio(x.ejercicio)) continue
+      const valor = x.reps ?? x.segundos ?? 0
+      const k = `${x.ejercicio}|${x.variante ?? ''}|${x.kg ?? ''}`
+      const actual = mejores.get(k)
+      if (actual && valor <= actual.valor) continue
+      mejores.set(k, { ejercicio: x.ejercicio, variante: x.variante, kg: x.kg, valor, segundos: x.reps === null, fecha: s.fecha, nueva: !!actual && s.fecha >= desde })
+    }
+  }
+  return [...mejores.values()].sort((a, b) => Number(b.nueva) - Number(a.nueva) || b.fecha.localeCompare(a.fecha))
+}
+
 // ---------------------------------------------------------------------------- Resumen del mes
 
 export interface Mejora {

@@ -10,11 +10,12 @@ import { EjercicioDetalle, Ejercicios, Entrenar, Habilidades, ProgramaDetalle, P
 import { Entreno } from './paginas/Entreno'
 import { Comida } from './paginas/Comida'
 import { Hoy } from './paginas/Hoy'
-import { Peso } from './paginas/Peso'
+import { PrevisionDetalle } from './componentes/Prevision'
+import { Peso, PesoFotos, PesoHitos, PesoMedidas, PesoPesadas, PesoSemanas } from './paginas/Peso'
 import { PrimerUso } from './paginas/PrimerUso'
 import { HabitualFicha, Habituales, PegarClaude, ProductoFicha, Productos } from './paginas/Productos'
 import { RevisarClaude } from './paginas/Revisar'
-import { Logros, Progreso } from './paginas/Progreso'
+import { Logros, Progreso, ProgresoCalorias, ProgresoHistorial, ProgresoMarcas, ProgresoSemanas } from './paginas/Progreso'
 
 function Rutas() {
   const db = useDatos()
@@ -41,7 +42,19 @@ function Rutas() {
         <Route path="comida/habituales" element={<Habituales />} />
         <Route path="comida/habitual/:id" element={<HabitualFicha />} />
         <Route path="peso" element={<Peso />} />
+        <Route path="peso/prevision" element={<PrevisionDetalle />} />
+        <Route path="peso/hitos" element={<PesoHitos />} />
+        <Route path="peso/medidas" element={<PesoMedidas />} />
+        <Route path="peso/fotos" element={<PesoFotos />} />
+        <Route path="peso/semanas" element={<PesoSemanas />} />
+        <Route path="peso/pesadas" element={<PesoPesadas />} />
         <Route path="progreso" element={<Progreso />} />
+        <Route path="progreso/prevision" element={<PrevisionDetalle />} />
+        <Route path="progreso/calorias" element={<ProgresoCalorias />} />
+        <Route path="progreso/semanas" element={<ProgresoSemanas />} />
+        <Route path="progreso/historial" element={<ProgresoHistorial />} />
+        <Route path="progreso/marcas" element={<ProgresoMarcas />} />
+        <Route path="progreso/ejercicio/:id" element={<EjercicioDetalle />} />
         <Route path="progreso/logros" element={<Logros />} />
         <Route path="ajustes" element={<Ajustes />} />
         <Route path="ajustes/:apartado" element={<ApartadoAjustes />} />

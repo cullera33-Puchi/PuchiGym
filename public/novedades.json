@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.10.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Nueva previsión del peso: cuándo llegas a tu objetivo con lo que comes y lo que entrenas, y cuánto aporta cada cosa.",
+      "«¿Y si…?»: prueba a comer algo menos o a sumar sesiones de bici o de fuerza y mira cuánto antes llegarías.",
+      "Progreso más limpio, en tarjetas: previsión, calorías por semana, entreno, fuerza y logros. El detalle, tocando cada una.",
+      "Peso con la previsión en el gráfico y lo demás (medidas, fotos y pesadas) en su propia pantalla.",
+      "Analizar con Claude junta entrenos, comida y peso en un solo texto. El resumen del mes está en el icono de compartir."
+    ]
+  },
+  {
     "version": "0.9.1",
     "fecha": "2026-12-07",
     "cambios": [

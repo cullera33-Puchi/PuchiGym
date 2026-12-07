@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DIAS_PRUEBA_BICI, PRUEBA_BICI, siguienteBici, tocaPruebaBici, vatiosMediosPrueba } from './bici'
 import { tocaAvisoExportar } from './copias'
-import { comparativaPruebas, evolucionEjercicio, resumenMes, textoAnalisis } from './evolucion'
+import { comparativaPruebas, evolucionEjercicio, mejoresMarcas, resumenMes, textoAnalisis } from './evolucion'
 import { sumarDias } from './fechas'
 import { estadoObjetivo, proyectar, type Tendencia } from './peso'
 import { basePrueba, perfilPrueba, sesionPrueba } from './perfilPrueba'
@@ -37,6 +37,22 @@ describe('evolución por ejercicio', () => {
       { ejercicio: 'plancha', primera: 20, ultima: 45, fechaPrimera: '2026-11-01', fechaUltima: '2026-12-01', segundos: true },
     ])
     expect(comparativaPruebas([a])).toEqual([])
+  })
+
+  it('mejores marcas: nuevas si mejoran una anterior en las últimas 4 semanas (v0.10.0)', () => {
+    const sesiones = [
+      sesionPrueba('2026-10-20', 'pesas', { plantilla: 'cal-a', series: [serie('sentadilla', 10), serie('flexiones', 6)] }),
+      sesionPrueba('2026-11-20', 'pesas', { plantilla: 'cal-a', series: [serie('sentadilla', 12), serie('flexiones', 5)] }),
+      sesionPrueba('2026-12-01', 'pesas', { plantilla: 'cal-b', series: [serie('plancha', null, null, 40)] }),
+    ]
+    const m = mejoresMarcas(sesiones, '2026-12-07')
+    expect(m.map((x) => [x.ejercicio, x.valor, x.fecha, x.nueva])).toEqual([
+      ['sentadilla', 12, '2026-11-20', true],
+      // La primera vez no es marca nueva; empeorar no cambia la marca
+      ['plancha', 40, '2026-12-01', false],
+      ['flexiones', 6, '2026-10-20', false],
+    ])
+    expect(m[1].segundos).toBe(true)
   })
 })
 

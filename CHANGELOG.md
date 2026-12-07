@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.10.0 (07/12/2026)
+
+Progreso de las calorías, previsión del peso con lo que se come y lo que se entrena, y Progreso y Peso más limpios, pedidos por el usuario. Diseño propuesto con maquetas tras revisar apps del mercado y aprobado por el usuario. Sin cambio de esquema.
+
+- Previsión del peso (`src/lib/prevision.ts`, opción A): kilos a la semana con lo comido (media de los días enteros de los 14 últimos, al menos 5), el gasto sin entrenar (el medido menos los entrenos o, sin él, el de la fórmula) y lo que se entrena (media de 4 semanas; con menos de 14 días de historial, el plan de la semana). 7.700 kcal por kilo, con la adaptación del gasto al bajar (12 kcal al día por kilo perdido). Horquilla con la variación de lo comido semana a semana, más ancha si el gasto sale de la fórmula. Se contrasta con la báscula y avisa si difieren más de 0,2 kg por semana; sin días de comida suficientes, usa la tendencia de la báscula.
+- Progreso en tarjetas (`Tarjeta` en `src/componentes/comunes.tsx`): Previsión, Calorías (comido frente a gasto sin entrenar y entrenos, por semana, con la proteína y los ayunos), Entreno (minutos de 8 semanas con el objetivo), Fuerza (las tres mejores marcas de 4 semanas, `mejoresMarcas`) y Logros. El detalle de cada una en su pantalla: `/progreso/prevision`, `/progreso/calorias`, `/progreso/semanas`, `/progreso/historial` y `/progreso/marcas`, con el detalle del ejercicio en `/progreso/ejercicio/:id`.
+- Pantalla de la previsión (`src/componentes/Prevision.tsx`): fecha de llegada con horquilla, avance hacia el objetivo, reparto entre comida y entrenos, de dónde sale el balance, objetivo y ritmo necesario, y cómo se calcula. «¿Y si…?» con la comida al día, la bici y la fuerza (`simular`); «Añadir a mi semana» si las sesiones caben.
+- Peso: media de 7 días arriba con el cambio por semana, gráfico con la previsión y su banda («1 mes», «3 meses» y «Objetivo»; `GraficoPeso` con `prevision`), tarjeta de la previsión, siguiente hito y una lista con Medidas, Fotos de progreso, Medias por semana y Todas las pesadas, cada una en su pantalla (`/peso/*`). Lo de antes («Con lo que comes», «Lo que aporta el ejercicio», «¿Y si gastara más?» y el plan para llegar) queda en la previsión y en «¿Y si…?».
+- Gráfico nuevo `GraficoBalance` (`src/componentes/graficos.tsx`): barras por semana, comido al lado del gasto sin entrenar más los entrenos, con su detalle al tocar. Color nuevo `--serie-base` y etiquetas con halo (`.halo`) sobre las líneas.
+- «Analizar con Claude» en una sola hoja: Entrenos, Comida o Todo junto (`textoTodo`, con la previsión del peso si se incluye el peso).
+- El resumen del mes como imagen pasa al icono de compartir de la cabecera de Progreso.
+- Pruebas: 374 unitarias (nueva: `src/lib/prevision.test.ts`) y 22 recorridos de navegador (nuevo: previsión, «¿Y si…?», calorías, marcas e hitos).
+
 ## 0.9.1 (07/12/2026)
 
 Comida que a veces no se guardaba, informada por el usuario con su registro. El registro no tenía ningún fallo: cada «Comida apuntada» llegó a los datos y al disco, y no se deshizo nada. Lo que faltaba no se había llegado a apuntar: con el teclado abierto para escribir la cantidad, «Añadir» quedaba debajo del teclado y lo único a la vista era «Listo», que cerraba la hoja sin apuntar el producto. Comprobado en el simulador con la altura de la pantalla del usuario. Sin cambio de esquema.

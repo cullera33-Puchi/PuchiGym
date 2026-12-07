@@ -107,11 +107,24 @@
   @apply flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left;
 }
 
+/* Texto sobre un gráfico con un contorno del color de la tarjeta, para que las líneas no lo tapen (v0.10.0) */
+.halo {
+  paint-order: stroke;
+  stroke: white;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+[data-theme='dark'] .halo {
+  stroke: #18181b;
+}
+
 /* Gráficos: colores de las series (claro y oscuro) */
 :root {
   --serie-pesas: #ea580c;
   --serie-bici: #2a78d6;
   --serie-peso: #16a06e;
+  /* Gasto sin entrenar en el gráfico de calorías: neutro, con leyenda y globo (v0.10.0) */
+  --serie-base: #a1a1aa;
   --graf-texto: #71717a;
   --graf-rejilla: #e4e4e7;
 }
@@ -120,6 +133,7 @@
     --serie-pesas: #ee6a1c;
     --serie-bici: #3987e5;
     --serie-peso: #199e70;
+    --serie-base: #71717a;
     --graf-texto: #a1a1aa;
     --graf-rejilla: #3f3f46;
   }
