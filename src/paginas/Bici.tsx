@@ -1,6 +1,7 @@
 import { ChevronDown, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useVolver } from '../componentes/navegacion'
 import { AvisoAMedias, useCerrar } from '../componentes/AMedias'
 import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
@@ -500,7 +501,7 @@ export function ElegirEsfuerzo({ valor, onCambio, disabled }: { valor: Esfuerzo 
 /** Apuntar a mano una sesión de bici hecha sin guía: minutos y vatios medios */
 export function BiciApuntar() {
   const db = useDatos()
-  const navegar = useNavigate()
+  const volver = useVolver()
   const { avisar } = useInterfaz()
   const ref = db.perfil?.vatios_comodos ?? 80
   const [dia, setDia] = useState<'hoy' | 'ayer'>('hoy')
@@ -554,7 +555,7 @@ export function BiciApuntar() {
     // Si iOS no deja escribir ahora, queda en la app y se guarda sola (v0.7.2)
     if (!enDisco) avisar(AVISO_SIN_DISCO, undefined, 6000)
     else avisar(`Bici apuntada: ${minutos} min y ${formatearNumero(kcal)} kcal${nuevos.length ? `. Logro: ${nuevos[0].titulo.toLowerCase()}` : ''}`, undefined, nuevos.length ? 6000 : undefined)
-    navegar(-1)
+    volver()
   }
 
   return (

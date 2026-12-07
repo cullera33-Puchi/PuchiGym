@@ -151,13 +151,13 @@
 }
 
 /*
- * Barra de pestañas flotante (iOS 26 y posteriores): cápsula de cristal de 62 px separada del borde.
+ * Barra de pestañas flotante (iOS 26 y posteriores): cápsula de cristal de 64 px separada del borde.
  * --alto-pestanas es lo que ocupa desde abajo; avisos, barras flotantes y el final del contenido se
  * colocan por encima.
  */
 :root {
   --separacion-pestanas: max(0.5rem, calc(env(safe-area-inset-bottom) - 0.75rem));
-  --alto-pestanas: calc(var(--separacion-pestanas) + 62px);
+  --alto-pestanas: calc(var(--separacion-pestanas) + 64px);
 }
 .barra-pestanas {
   padding-bottom: var(--separacion-pestanas);
@@ -174,12 +174,11 @@
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
 }
-/* Resalte de la pestaña activa: se desliza de una a otra */
-.pestana-marca {
+/* Pestaña activa (v0.8.0): su cápsula aparece al momento, sin deslizarse de una a otra */
+.pestana-activa {
   background: rgba(0, 0, 0, 0.07);
-  transition: transform 0.35s var(--curva);
 }
-[data-theme='dark'] .pestana-marca {
+[data-theme='dark'] .pestana-activa {
   background: rgba(255, 255, 255, 0.13);
 }
 /* Toque inmediato (sin espera de doble toque) y respuesta al pulsar */
@@ -192,7 +191,6 @@
   opacity: 0.7;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pestana-marca,
   .pestana {
     transition: none;
   }

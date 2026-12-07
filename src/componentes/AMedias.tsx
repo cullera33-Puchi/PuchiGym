@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useVolver } from './navegacion'
 import { nombreBorrador, rutaSeguir, type Borrador } from '../lib/enCurso'
 import { prepararAudio } from '../lib/sonido'
 
@@ -28,11 +29,8 @@ export function AvisoAMedias({ borrador, mismo }: { borrador: Borrador; mismo: b
   )
 }
 
-/** Cerrar una pantalla a pantalla completa: atrás si hay historial y, si no (la app se recargó ahí), a Hoy */
+/** Cerrar una pantalla a pantalla completa: a lo último de la pestaña desde la que se abrió (v0.8.0) */
 export function useCerrar(): () => void {
-  const navegar = useNavigate()
-  return useCallback(() => {
-    if ((window.history.state as { idx?: number } | null)?.idx) navegar(-1)
-    else navegar('/', { replace: true })
-  }, [navegar])
+  const volver = useVolver()
+  return useCallback(() => volver(), [volver])
 }

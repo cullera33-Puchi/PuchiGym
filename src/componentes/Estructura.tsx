@@ -1,48 +1,54 @@
-import { CalendarCheck, ChartColumn } from 'lucide-react'
+import { CalendarCheck, ChartColumn, Utensils } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, type ComponentType } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { alNavegar, conAltura, destinoPestana, estadoInicial, estadoPestanas, fijarEstadoPestanas, RAIZ, type IdPestana } from '../lib/pestanas'
 import { registrar } from '../lib/registro'
 import { useVolverDesdeBorde } from './gestos'
 import { IconoBascula, IconoPesa } from './iconos'
 
 /**
  * Estructura de la app del iPhone: contenido en una columna y barra de pestañas flotante de cristal
- * (iOS 26), con cuatro secciones. El entreno guiado va fuera de esta estructura, a pantalla completa.
+ * (iOS 26), con cinco secciones. El entreno guiado va fuera de esta estructura, a pantalla completa.
+ *
+ * Pestañas con memoria (v0.8.0): cada una vuelve a la pantalla y a la altura en que se dejó; tocar la activa
+ * lleva a su raíz y, en la raíz, sube al principio. Volver no cambia de pestaña (src/lib/pestanas.ts).
  */
-const SECCIONES: { a: string; texto: string; icono: ComponentType<{ className?: string; strokeWidth?: number }>; fin: boolean }[] = [
-  { a: '/', texto: 'Hoy', icono: CalendarCheck, fin: true },
-  { a: '/entrenar', texto: 'Entrenar', icono: IconoPesa, fin: false },
-  { a: '/peso', texto: 'Peso', icono: IconoBascula, fin: false },
-  { a: '/progreso', texto: 'Progreso', icono: ChartColumn, fin: false },
+const SECCIONES: { id: IdPestana; texto: string; icono: ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
+  { id: 'hoy', texto: 'Hoy', icono: CalendarCheck },
+  { id: 'entrenar', texto: 'Entrenar', icono: IconoPesa },
+  { id: 'comida', texto: 'Comida', icono: Utensils },
+  { id: 'peso', texto: 'Peso', icono: IconoBascula },
+  { id: 'progreso', texto: 'Progreso', icono: ChartColumn },
 ]
 
 const DOS_HORAS = 2 * 60 * 60 * 1000
-
-/** Dónde se quedó cada pantalla del historial, para volver al mismo sitio al ir atrás */
-const posiciones = new Map<string, number>()
 
 export function Estructura() {
   const pantalla = useRef<HTMLElement>(null)
   const sombra = useRef<HTMLDivElement>(null)
   useVolverDesdeBorde(pantalla, sombra)
-  const { pathname, key } = useLocation()
+  const { pathname, search, key, state } = useLocation()
+  const ruta = pathname + search
   const tipoNavegacion = useNavigationType()
-  // Cada pantalla nueva empieza arriba; al volver atrás, donde se dejó (v0.3.0: antes, el detalle de un
-  // ejercicio se abría a la altura en la que estaba la lista)
-  const actual = useRef(key)
+  // Cada pantalla nueva empieza arriba; al volver a una pantalla de la pila (atrás o al cambiar de pestaña),
+  // donde se dejó
   useLayoutEffect(() => {
     window.history.scrollRestoration = 'manual'
-    const guardar = () => posiciones.set(actual.current, window.scrollY)
+    const guardar = () => fijarEstadoPestanas(conAltura(estadoPestanas(ruta), window.scrollY))
     window.addEventListener('scroll', guardar, { passive: true })
     return () => window.removeEventListener('scroll', guardar)
+    // La ruta solo sirve para crear el estado la primera vez
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useLayoutEffect(() => {
-    actual.current = key
-    const y = tipoNavegacion === 'POP' ? (posiciones.get(key) ?? 0) : 0
+    const { estado, y } = alNavegar(estadoPestanas(ruta), ruta, tipoNavegacion, state)
+    fijarEstadoPestanas(estado)
     window.scrollTo(0, y)
     // La lista puede tardar un fotograma en tener toda su altura
     if (y) requestAnimationFrame(() => window.scrollTo(0, y))
-  }, [key, tipoNavegacion])
+    // Una vez por navegación
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
   // Cada pantalla nueva empieza en su sitio, aunque un gesto la dejara movida (como en PuchiFin)
   useLayoutEffect(() => {
     const p = pantalla.current
@@ -59,8 +65,10 @@ export function Estructura() {
     }
   }, [pathname])
   const navegar = useNavigate()
-  // Ajustes se abre desde Hoy y desde Progreso: no marca ninguna pestaña
-  const activa = pathname === '/' ? 0 : SECCIONES.findIndex((s, i) => i > 0 && pathname.startsWith(s.a))
+  // Las pantallas compartidas (Ajustes, apuntar la bici) se quedan en la pestaña desde la que se abren.
+  // La pila tal como queda con esta pantalla (el efecto de arriba la guarda después de pintar)
+  const vista = alNavegar(estadoPestanas(ruta), ruta, tipoNavegacion, state).estado
+  const activa = vista.activa
 
   // Al volver tras más de dos horas fuera, la app vuelve a Hoy (salvo con una hoja abierta)
   useEffect(() => {
@@ -68,7 +76,11 @@ export function Estructura() {
     const cambio = () => {
       if (document.visibilityState === 'hidden') oculta = Date.now()
       else if (oculta && Date.now() - oculta > DOS_HORAS) {
-        if (!document.documentElement.classList.contains('con-hoja') && window.location.pathname.replace(import.meta.env.BASE_URL, '/') !== '/') navegar('/', { replace: true })
+        if (!document.documentElement.classList.contains('con-hoja')) {
+          // Cada pestaña vuelve a su raíz, como al abrir la app
+          fijarEstadoPestanas(estadoInicial('/'))
+          if (window.location.pathname.replace(import.meta.env.BASE_URL, '/') !== '/') navegar('/', { replace: true })
+        }
         oculta = 0
       }
     }
@@ -85,30 +97,32 @@ export function Estructura() {
         </div>
       </main>
 
-      <nav data-pestanas="" aria-label="Pestañas" className="barra-pestanas pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4">
-        <div className="cristal-pestanas pointer-events-auto relative mx-auto grid h-[62px] max-w-md grid-cols-4 rounded-full p-1">
-          {activa >= 0 && (
-            <span aria-hidden className="pestana-marca absolute inset-y-1 left-1 rounded-full" style={{ width: 'calc((100% - 0.5rem) / 4)', transform: `translateX(${activa * 100}%)` }} />
-          )}
-          {SECCIONES.map(({ a, texto, icono: Icono, fin }, i) => {
-            const esta = i === activa
+      <nav data-pestanas="" aria-label="Pestañas" className="barra-pestanas pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3">
+        <div className="cristal-pestanas pointer-events-auto mx-auto grid h-[64px] max-w-md grid-cols-5 rounded-full p-1">
+          {SECCIONES.map(({ id, texto, icono: Icono }) => {
+            const esta = id === activa
+            const destino = destinoPestana(vista, id, ruta)
             return (
-              <NavLink
-                key={a}
-                to={a}
-                end={fin}
+              <Link
+                key={id}
+                to={destino?.ruta ?? RAIZ[id]}
+                replace
+                state={destino?.estado}
                 aria-current={esta ? 'page' : undefined}
                 onClick={(e) => {
-                  if (pathname === a) {
+                  // En la raíz de la pestaña activa, sube al principio
+                  if (!destino) {
                     e.preventDefault()
                     window.scrollTo({ top: 0, behavior: 'smooth' })
                   }
                 }}
-                className={`pestana relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold ${esta ? 'text-marca-700 dark:text-marca-500' : 'text-zinc-600 dark:text-zinc-300'}`}
+                className={`pestana flex flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] leading-none font-semibold ${
+                  esta ? 'pestana-activa text-marca-700 dark:text-marca-500' : 'text-zinc-600 dark:text-zinc-300'
+                }`}
               >
-                <Icono className="size-6" strokeWidth={esta ? 2 : 1.7} />
+                <Icono className="size-[26px]" strokeWidth={esta ? 2.1 : 1.7} />
                 {texto}
-              </NavLink>
+              </Link>
             )
           })}
         </div>

@@ -10,12 +10,32 @@ import { fijarDia, limpiarCambios, materialDe, sesionesQueCaben } from '../lib/p
 import { calcularProgresion, DIAS_MOLESTIA, sumarDescansos } from '../lib/progresion'
 import { programa, programaDeNivel } from '../lib/programas'
 import { lunesDe, sumarDias } from '../lib/fechas'
-import { VERSION_ESQUEMA, type BaseDatos, type Esfuerzo, type Material, type Pesada, type Perfil, type Sesion, type TipoDia } from '../lib/tipos'
+import { AYUNO_INICIAL, diaDe, msDe } from '../lib/ayuno'
+import { PREFIJO_FRESCOS, productosFrescos } from '../lib/frescos'
+import { apunteDe, MOMENTOS } from '../lib/nutricion'
+import { problemaProducto, type DatosProducto, type ResultadoPegado } from '../lib/pegarProductos'
+import {
+  VERSION_ESQUEMA,
+  type AjustesAyuno,
+  type AjustesComida,
+  type Apunte,
+  type BaseDatos,
+  type Esfuerzo,
+  type Habitual,
+  type Material,
+  type Momento,
+  type OrigenProducto,
+  type Pesada,
+  type Perfil,
+  type Producto,
+  type Sesion,
+  type TipoDia,
+} from '../lib/tipos'
 
 export class ErrorDatos extends Error {}
 
 export function datosIniciales(): BaseDatos {
-  return { esquema: VERSION_ESQUEMA, perfil: null, sesiones: [], pesadas: [], cambios_plan: [] }
+  return { esquema: VERSION_ESQUEMA, perfil: null, sesiones: [], pesadas: [], cambios_plan: [], comida: null, productos: [], apuntes: [], habituales: [], ayuno: AYUNO_INICIAL, marcas_ayuno: [] }
 }
 
 export function nuevoId(): string {
@@ -261,16 +281,249 @@ export function fijarDiaPlan(db: BaseDatos, fecha: string, tipo: TipoDia | null,
 }
 
 export function hayDatosPrueba(db: BaseDatos): boolean {
-  return db.sesiones.some((s) => s.prueba) || db.pesadas.some((p) => p.prueba)
+  return [db.sesiones, db.pesadas, db.apuntes, db.marcas_ayuno, db.productos, db.habituales].some((l: { prueba?: boolean }[]) => l.some((x) => x.prueba))
 }
 
 export function borrarDatosPrueba(db: BaseDatos): BaseDatos {
-  return { ...db, sesiones: db.sesiones.filter((s) => !s.prueba), pesadas: db.pesadas.filter((p) => !p.prueba) }
+  const sinPrueba = <T extends { prueba?: boolean }>(l: T[]) => l.filter((x) => !x.prueba)
+  return {
+    ...db,
+    sesiones: sinPrueba(db.sesiones),
+    pesadas: sinPrueba(db.pesadas),
+    apuntes: sinPrueba(db.apuntes),
+    marcas_ayuno: sinPrueba(db.marcas_ayuno),
+    productos: sinPrueba(db.productos),
+    habituales: sinPrueba(db.habituales),
+  }
 }
 
-/** Borra el historial y el peso; conserva el perfil */
+/** Borra el historial, el peso, lo comido y los ayunos; conserva el perfil, los productos y las comidas habituales */
 export function empezarDeCero(db: BaseDatos): BaseDatos {
-  return { ...db, sesiones: [], pesadas: [], cambios_plan: [] }
+  return { ...db, sesiones: [], pesadas: [], cambios_plan: [], apuntes: [], marcas_ayuno: [] }
+}
+
+/* ---------- Comida (v0.8.0) ---------- */
+
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export function comprobarComida(c: AjustesComida): void {
+  if (c.sexo !== 'hombre' && c.sexo !== 'mujer') throw new ErrorDatos('Indica el sexo para la fórmula')
+  if (!(Number.isInteger(c.nacimiento) && c.nacimiento >= 1920 && c.nacimiento <= 2015)) throw new ErrorDatos('Revisa la edad')
+  if (!(c.altura_cm >= 120 && c.altura_cm <= 230)) throw new ErrorDatos('La altura va de 120 a 230 cm')
+  if (!['sedentaria', 'ligera', 'moderada', 'alta'].includes(c.actividad)) throw new ErrorDatos('Elige la actividad')
+  if (!(c.ritmo_kg >= 0 && c.ritmo_kg <= 1)) throw new ErrorDatos('El ritmo va de 0 a 1 kg por semana')
+  if (!(c.proteina_g_kg >= 1.2 && c.proteina_g_kg <= 2.5)) throw new ErrorDatos('La proteína va de 1,2 a 2,5 g por kilo')
+  if (c.kcal_manual !== null && !(c.kcal_manual >= 1000 && c.kcal_manual <= 5000)) throw new ErrorDatos('El objetivo de calorías va de 1.000 a 5.000')
+  if (!Array.isArray(c.supermercados) || c.supermercados.some((x) => typeof x !== 'string')) throw new ErrorDatos('Revisa los supermercados')
+}
+
+/**
+ * Datos para el objetivo de calorías. La primera vez se cargan también los alimentos frescos (los que falten:
+ * si se han borrado o corregido, no se tocan)
+ */
+export function configurarComida(db: BaseDatos, c: Omit<AjustesComida, 'creado'>, ahora = new Date().toISOString()): BaseDatos {
+  const comida: AjustesComida = { ...c, supermercados: [...new Set(c.supermercados)], creado: db.comida?.creado ?? ahora }
+  comprobarComida(comida)
+  if (db.comida) return { ...db, comida }
+  const hay = new Set(db.productos.map((p) => p.id))
+  const frescos = productosFrescos(ahora).filter((p) => !hay.has(p.id))
+  return { ...db, comida, productos: [...db.productos, ...frescos] }
+}
+
+export function actualizarComida(db: BaseDatos, cambios: Partial<AjustesComida>): BaseDatos {
+  if (!db.comida) throw new ErrorDatos('Falta configurar la comida')
+  const comida = { ...db.comida, ...cambios }
+  comprobarComida(comida)
+  return { ...db, comida }
+}
+
+export const esFresco = (p: Producto): boolean => p.id.startsWith(PREFIJO_FRESCOS)
+
+/** Producto nuevo con los datos de un formulario o de lo pegado */
+export function crearProducto(d: DatosProducto, origen: OrigenProducto, ahora: string, id = nuevoId()): Producto {
+  return { ...d, id, origen, revisado: origen === 'etiqueta', favorito: false, archivado: false, actualizado: ahora }
+}
+
+/** Lo apuntado de un producto, con sus valores de ahora (lo demás no cambia) */
+function recalcularApuntes(apuntes: Apunte[], productos: Producto[]): Apunte[] {
+  const porId = new Map(productos.map((p) => [p.id, p]))
+  return apuntes.map((a) => {
+    const p = a.producto_id ? porId.get(a.producto_id) : undefined
+    return p ? apunteDe(p, a.cantidad, { id: a.id, fecha: a.fecha, hora: a.hora, momento: a.momento, prueba: a.prueba }) : a
+  })
+}
+
+function comprobarProducto(db: BaseDatos, p: Producto): void {
+  const problema = problemaProducto(p)
+  if (problema) throw new ErrorDatos(problema.charAt(0).toUpperCase() + problema.slice(1))
+  const otro = p.codigo ? db.productos.find((x) => x.codigo === p.codigo && x.id !== p.id) : null
+  if (otro) throw new ErrorDatos(`Ya hay un producto con ese código: ${otro.nombre}`)
+}
+
+/**
+ * Guarda un producto nuevo o corregido. Con `recalcular`, lo ya apuntado de ese producto pasa a los valores
+ * nuevos; sin él, el historial se queda como estaba
+ */
+export function guardarProducto(db: BaseDatos, p: Producto, { recalcular = false }: { recalcular?: boolean } = {}): BaseDatos {
+  const limpio: Producto = { ...p, nombre: p.nombre.trim(), marca: p.marca?.trim() || null, supermercado: p.supermercado?.trim() || null, codigo: p.codigo?.trim() || null }
+  comprobarProducto(db, limpio)
+  const productos = db.productos.some((x) => x.id === p.id) ? db.productos.map((x) => (x.id === p.id ? limpio : x)) : [...db.productos, limpio]
+  if (!recalcular) return { ...db, productos }
+  const solo = productos.filter((x) => x.id === p.id)
+  return { ...db, productos, apuntes: db.apuntes.map((a) => (a.producto_id === p.id ? recalcularApuntes([a], solo)[0] : a)) }
+}
+
+export function alternarFavorito(db: BaseDatos, id: string): BaseDatos {
+  return { ...db, productos: db.productos.map((p) => (p.id === id ? { ...p, favorito: !p.favorito } : p)) }
+}
+
+/**
+ * Quita un producto. Si hay algo apuntado con él, se archiva (sale de las listas, pero el historial lo
+ * conserva). Sale también de las comidas habituales; una habitual que se queda vacía se borra
+ */
+export function quitarProducto(db: BaseDatos, id: string): BaseDatos {
+  const usado = db.apuntes.some((a) => a.producto_id === id)
+  const productos = usado ? db.productos.map((p) => (p.id === id ? { ...p, archivado: true, favorito: false } : p)) : db.productos.filter((p) => p.id !== id)
+  const habituales = db.habituales.map((h) => ({ ...h, items: h.items.filter((i) => i.producto_id !== id) })).filter((h) => h.items.length)
+  return { ...db, productos, habituales }
+}
+
+/** Aplica lo pegado de Claude: altas y correcciones. Con `recalcular`, también lo ya apuntado de lo corregido */
+export function importarProductos(db: BaseDatos, r: ResultadoPegado, ahora: string, { recalcular = false }: { recalcular?: boolean } = {}): BaseDatos {
+  let d = db
+  for (const n of r.nuevos) d = guardarProducto(d, crearProducto(n.datos, 'claude', ahora))
+  for (const c of r.cambios) {
+    const actual = d.productos.find((p) => p.id === c.producto.id)
+    if (!actual) continue
+    d = guardarProducto(d, { ...actual, ...c.datos, origen: 'claude', revisado: false, archivado: false, actualizado: ahora }, { recalcular })
+  }
+  return d
+}
+
+const FECHA_HORA = (a: Pick<Apunte, 'fecha' | 'hora'>) => FECHA.test(a.fecha) && HORA.test(a.hora)
+
+function comprobarApunte(db: BaseDatos, a: Apunte): void {
+  if (!FECHA_HORA(a)) throw new ErrorDatos('Revisa el día y la hora')
+  if (!MOMENTOS.includes(a.momento)) throw new ErrorDatos('Momento del día no válido')
+  if (!(a.cantidad > 0 && a.cantidad <= 5000)) throw new ErrorDatos('La cantidad va de 1 a 5.000')
+  if (!(a.kcal >= 0 && a.kcal <= 10000)) throw new ErrorDatos('Revisa las calorías')
+  if (!a.nombre.trim()) throw new ErrorDatos('Falta el nombre')
+  if (a.producto_id && !db.productos.some((p) => p.id === a.producto_id)) throw new ErrorDatos('Ese producto ya no existe')
+}
+
+/** Apunta lo comido (uno o varios a la vez) */
+export function apuntar(db: BaseDatos, nuevos: Apunte[]): BaseDatos {
+  for (const a of nuevos) comprobarApunte(db, a)
+  const ids = new Set(nuevos.map((a) => a.id))
+  return { ...db, apuntes: [...db.apuntes.filter((a) => !ids.has(a.id)), ...nuevos] }
+}
+
+/** Cambia la cantidad, la hora o el momento de algo apuntado. La cantidad recalcula sus valores */
+export function cambiarApunte(db: BaseDatos, id: string, cambios: { cantidad?: number; hora?: string; momento?: Momento; fecha?: string }): BaseDatos {
+  const a = db.apuntes.find((x) => x.id === id)
+  if (!a) throw new ErrorDatos('Ese apunte ya no existe')
+  let nuevo: Apunte = { ...a, ...cambios }
+  if (cambios.cantidad !== undefined && cambios.cantidad !== a.cantidad) {
+    const p = a.producto_id ? db.productos.find((x) => x.id === a.producto_id) : undefined
+    if (p) nuevo = apunteDe(p, cambios.cantidad, nuevo)
+    else {
+      // Apunte rápido: sus valores cambian en proporción
+      const f = a.cantidad ? cambios.cantidad / a.cantidad : 1
+      nuevo = { ...nuevo, kcal: Math.round(a.kcal * f), proteinas: Math.round(a.proteinas * f * 10) / 10, hidratos: Math.round(a.hidratos * f * 10) / 10, grasas: Math.round(a.grasas * f * 10) / 10 }
+    }
+    // El nombre que tenía al apuntarlo se conserva
+    nuevo = { ...nuevo, nombre: a.nombre }
+  }
+  comprobarApunte(db, nuevo)
+  return { ...db, apuntes: db.apuntes.map((x) => (x.id === id ? nuevo : x)) }
+}
+
+export function borrarApuntes(db: BaseDatos, ids: string[]): BaseDatos {
+  const quitar = new Set(ids)
+  return { ...db, apuntes: db.apuntes.filter((a) => !quitar.has(a.id)) }
+}
+
+/** Repite lo apuntado otro día en una fecha («Igual que ayer»), a las mismas horas */
+export function copiarApuntes(db: BaseDatos, origen: Apunte[], fecha: string): BaseDatos {
+  if (!FECHA.test(fecha)) throw new ErrorDatos('Fecha no válida')
+  return apuntar(
+    db,
+    origen.map((a) => {
+      const { prueba: _prueba, ...resto } = a
+      return { ...resto, id: nuevoId(), fecha }
+    }),
+  )
+}
+
+export function guardarHabitual(db: BaseDatos, h: Habitual): BaseDatos {
+  const nombre = h.nombre.trim()
+  if (!nombre) throw new ErrorDatos('Ponle un nombre')
+  if (nombre.length > 60) throw new ErrorDatos('El nombre es demasiado largo')
+  if (!h.items.length) throw new ErrorDatos('Añade al menos un producto')
+  if (h.momento !== null && !MOMENTOS.includes(h.momento)) throw new ErrorDatos('Momento del día no válido')
+  const ids = new Set(db.productos.map((p) => p.id))
+  for (const i of h.items) {
+    if (!ids.has(i.producto_id)) throw new ErrorDatos('Hay un producto que ya no existe')
+    if (!(i.cantidad > 0 && i.cantidad <= 5000)) throw new ErrorDatos('Las cantidades van de 1 a 5.000')
+  }
+  const limpio = { ...h, nombre }
+  return { ...db, habituales: db.habituales.some((x) => x.id === h.id) ? db.habituales.map((x) => (x.id === h.id ? limpio : x)) : [...db.habituales, limpio] }
+}
+
+export function borrarHabitual(db: BaseDatos, id: string): BaseDatos {
+  return { ...db, habituales: db.habituales.filter((h) => h.id !== id) }
+}
+
+/* ---------- Ayuno (v0.8.0) ---------- */
+
+export function comprobarAyuno(a: AjustesAyuno): void {
+  if (!(Number.isInteger(a.horas) && a.horas >= 10 && a.horas <= 23)) throw new ErrorDatos('Las horas de ayuno van de 10 a 23')
+  if (a.cambio && (!FECHA.test(a.cambio.desde) || !(Number.isInteger(a.cambio.horas) && a.cambio.horas >= 10 && a.cambio.horas <= 23))) throw new ErrorDatos('Revisa el cambio de protocolo')
+  if (!HORA.test(a.ventana_hasta)) throw new ErrorDatos('Revisa la hora de la última comida')
+  if (!Array.isArray(a.dias) || a.dias.some((d) => !(Number.isInteger(d) && d >= 0 && d <= 6))) throw new ErrorDatos('Revisa los días')
+  if (a.activo && !a.dias.length) throw new ErrorDatos('Marca al menos un día')
+}
+
+export function guardarAyuno(db: BaseDatos, a: AjustesAyuno): BaseDatos {
+  const limpio = { ...a, dias: [...new Set(a.dias)].sort((x, y) => x - y) }
+  comprobarAyuno(limpio)
+  return { ...db, ayuno: limpio }
+}
+
+/** Una marca a mano en el futuro no tiene sentido: como mucho, 5 minutos por delante (relojes) */
+function comprobarMomento(momento: string, ahora: number): number {
+  const t = Date.parse(momento)
+  if (!Number.isFinite(t)) throw new ErrorDatos('Revisa la hora')
+  if (t > ahora + 5 * 60 * 1000) throw new ErrorDatos('Esa hora todavía no ha llegado')
+  return t
+}
+
+/** Empieza o termina el ayuno a mano */
+export function marcarAyuno(db: BaseDatos, tipo: 'inicio' | 'fin', momento: string, ahora = Date.now(), id = nuevoId()): BaseDatos {
+  comprobarMomento(momento, ahora)
+  return { ...db, marcas_ayuno: [...db.marcas_ayuno, { id, tipo, momento: new Date(Date.parse(momento)).toISOString() }] }
+}
+
+export function quitarMarcasAyuno(db: BaseDatos, ids: string[]): BaseDatos {
+  const quitar = new Set(ids)
+  return { ...db, marcas_ayuno: db.marcas_ayuno.filter((m) => !quitar.has(m.id)) }
+}
+
+/**
+ * Corrige las horas de un ayuno: sus marcas a mano se sustituyen por un inicio y, si ha terminado, un final.
+ * No puede haber una comida apuntada en medio (se cambia o se borra la comida)
+ */
+export function corregirAyuno(db: BaseDatos, marcasViejas: string[], inicio: string, fin: string | null, ahora = Date.now()): BaseDatos {
+  const ti = comprobarMomento(inicio, ahora)
+  const tf = fin === null ? ahora : comprobarMomento(fin, ahora)
+  if (tf <= ti) throw new ErrorDatos('El final tiene que ser después del inicio')
+  if (tf - ti > 72 * 3600 * 1000) throw new ErrorDatos('Un ayuno de más de 72 horas no se puede apuntar')
+  const comida = db.apuntes.find((a) => a.rompe_ayuno && msDe(a.fecha, a.hora) > ti && msDe(a.fecha, a.hora) < tf)
+  if (comida) throw new ErrorDatos(`Hay una comida apuntada el ${diaDe(msDe(comida.fecha, comida.hora)).slice(8, 10)} a las ${comida.hora}: cámbiale la hora o bórrala`)
+  let d = quitarMarcasAyuno(db, marcasViejas)
+  d = marcarAyuno(d, 'inicio', inicio, ahora)
+  if (fin !== null) d = marcarAyuno(d, 'fin', fin, ahora)
+  return d
 }
 
 /** Comprobaciones de integridad al cargar: devuelve los problemas encontrados */
@@ -284,5 +537,15 @@ export function comprobarBaseDatos(db: BaseDatos): string[] {
   }
   for (const p of db.pesadas) if (!(p.kg >= PESO_MIN && p.kg <= PESO_MAX)) problemas.push(`Peso fuera de rango ${p.id}`)
   if (db.perfil && !programa(db.perfil.programa_id)) problemas.push('Programa desconocido en el perfil')
+  const apuntes = new Set<string>()
+  for (const a of db.apuntes) {
+    if (apuntes.has(a.id)) problemas.push(`Apunte repetido ${a.id}`)
+    apuntes.add(a.id)
+  }
+  const productos = new Set<string>()
+  for (const p of db.productos) {
+    if (productos.has(p.id)) problemas.push(`Producto repetido ${p.id}`)
+    productos.add(p.id)
+  }
   return problemas
 }

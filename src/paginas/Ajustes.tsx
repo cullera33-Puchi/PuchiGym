@@ -1,8 +1,8 @@
-import { CalendarDays, DatabaseBackup, FlaskConical, Music, ScrollText, SunMoon, Volume2, X } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { CalendarDays, DatabaseBackup, FlaskConical, Music, ScrollText, SunMoon, Timer, Utensils, Volume2, X } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useActualizacion } from '../componentes/Actualizacion'
-import { BarraNavegacion, Chip, Contador, Fila, Grupo } from '../componentes/comunes'
+import { Baldosa, BarraNavegacion, Chip, Contador, Dias, Fila, Grupo } from '../componentes/comunes'
 import { IconoPesa } from '../componentes/iconos'
 import { HojaMancuerna, OPCIONES_MATERIAL, textoMancuerna, useCambiarMaterial } from '../componentes/Material'
 import { abrirMusica } from '../componentes/Musica'
@@ -17,15 +17,19 @@ import { resumenArchivo } from '../datos/archivo'
 import { compartirTexto, copiarTexto } from '../lib/compartir'
 import { diaLocal, exportarArchivo, hacerCopia, leerArchivoDeUsuario, leerCopia, listarCopias, restaurar, suscribirCopias, ultimaExportacion, type MetaCopia } from '../lib/copias'
 import { crearDatosPrueba } from '../lib/datosPrueba'
-import { diaLargo, hora, hoyIso, INICIALES } from '../lib/fechas'
-import { plural } from '../lib/formato'
+import { diaLargo, hora, hoyIso } from '../lib/fechas'
+import { formatearNumero, plural } from '../lib/formato'
 import { NOMBRE_NIVEL } from '../lib/ejercicios'
 import { diasDobles, nombreFuerza, progresoPrograma, sesionesQueCaben } from '../lib/plan'
 import { borrarRegistro, entradasRegistro, MAX_ENTRADAS, registrar, restaurarRegistro, suscribirRegistro, textoRegistro } from '../lib/registro'
 import { decir, pitar, prepararAudio } from '../lib/sonido'
 import { aplicarTema, guardarTema, leerTema, type Tema } from '../lib/tema'
-import type { DiaSemana, Material, Nivel, Perfil } from '../lib/tipos'
+import type { Material, Nivel, Perfil } from '../lib/tipos'
 import { APP_VERSION } from '../lib/version'
+import { nombreProtocolo, horasObjetivo } from '../lib/ayuno'
+import { objetivoComida } from '../lib/nutricion'
+import { FormAyuno } from './Ayuno'
+import { FormObjetivo } from './Comida'
 
 const PESAS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
 
@@ -35,6 +39,7 @@ const PESAS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
  */
 export function Ajustes() {
   const db = useDatos()
+  const hoy = useHoy()
   const { state } = useLocation()
   const copias = useCopias()
   const entradas = useSyncExternalStore(suscribirRegistro, entradasRegistro)
@@ -45,12 +50,17 @@ export function Ajustes() {
   const total = perfil.sesiones_pesas + perfil.sesiones_bici
   const tema = leerTema()
   const listasMusica = TIPOS_MUSICA.filter((t) => perfil.musica[t]).length
+  const objetivo = objetivoComida(db, hoy)
   return (
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo="Ajustes" atras={(state as { atras?: string } | null)?.atras ?? 'Progreso'} inicio="/" />
       <Grupo titulo="Tú y tu semana">
         <Fila a="/ajustes/perfil" icono={<Baldosa color="#ea580c" icono={IconoPesa} />} texto="Nivel y material" valor={NOMBRE_NIVEL[perfil.nivel]} />
         <Fila a="/ajustes/semana" icono={<Baldosa color="#FF3B30" icono={CalendarDays} />} texto="Tu semana" valor={plural(total, 'sesión', 'sesiones')} />
+      </Grupo>
+      <Grupo titulo="Comida y ayuno">
+        <Fila a="/ajustes/comida" icono={<Baldosa color="#FF9500" icono={Utensils} />} texto="Objetivo de comida" valor={objetivo ? `${formatearNumero(objetivo.kcal)} kcal` : 'Sin configurar'} />
+        <Fila a="/ajustes/ayuno" icono={<Baldosa color="#5AC8FA" icono={Timer} />} texto="Ayuno" valor={db.ayuno.activo ? nombreProtocolo(horasObjetivo(db.ayuno, hoy)) : 'Apagado'} />
       </Grupo>
       <Grupo titulo="App">
         <Fila a="/ajustes/guiado" icono={<Baldosa color="#FF2D55" icono={Volume2} />} texto="Pitidos y voz" valor={perfil.sonido && perfil.voz ? 'Los dos' : perfil.sonido ? 'Pitidos' : perfil.voz ? 'Voz' : 'Sin sonido'} />
@@ -77,18 +87,11 @@ export function Ajustes() {
   )
 }
 
-/** Baldosa de color con un icono blanco, como en los Ajustes del iPhone */
-function Baldosa({ color, icono: Icono }: { color: string; icono: ComponentType<{ className?: string; strokeWidth?: number }> }) {
-  return (
-    <span className="grid size-[30px] shrink-0 place-items-center rounded-[8px] text-white" style={{ background: color }}>
-      <Icono className="size-[19px]" strokeWidth={2} />
-    </span>
-  )
-}
-
 const APARTADOS: Record<string, string> = {
   perfil: 'Nivel y material',
   semana: 'Tu semana',
+  comida: 'Objetivo de comida',
+  ayuno: 'Ayuno',
   guiado: 'Pitidos y voz',
   musica: 'Música',
   apariencia: 'Apariencia',
@@ -100,6 +103,7 @@ const APARTADOS: Record<string, string> = {
 /** Un apartado de Ajustes en su pantalla */
 export function ApartadoAjustes() {
   const { apartado = '' } = useParams()
+  const { state } = useLocation()
   const db = useDatos()
   const { avisar } = useInterfaz()
   const perfil = db.perfil
@@ -110,9 +114,11 @@ export function ApartadoAjustes() {
   }
   return (
     <div className="mx-auto max-w-lg">
-      <BarraNavegacion titulo={APARTADOS[apartado]} atras="Ajustes" inicio="/ajustes" />
+      <BarraNavegacion titulo={APARTADOS[apartado]} atras={(state as { atras?: string } | null)?.atras ?? 'Ajustes'} inicio="/ajustes" />
       {apartado === 'perfil' && <Perfil_ perfil={perfil} cambiar={cambiar} />}
       {apartado === 'semana' && <Semana perfil={perfil} cambiar={cambiar} />}
+      {apartado === 'comida' && <FormObjetivo />}
+      {apartado === 'ayuno' && <FormAyuno />}
       {apartado === 'guiado' && <Guiado perfil={perfil} cambiar={cambiar} />}
       {apartado === 'musica' && <MusicaAjustes perfil={perfil} />}
       {apartado === 'apariencia' && <Apariencia />}
@@ -196,28 +202,6 @@ function Perfil_({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
       <HojaMancuerna abierta={hoja === 'mancuerna' || hoja === 'mezcla'} inicial={perfil.mancuerna} onCerrar={() => setHoja(null)} onGuardar={(p) => void guardarPesos(p)} />
       <HojaMancuerna abierta={hoja === 'cambio'} inicial={perfil.mancuerna} boton="Seguir" onCerrar={() => setHoja(null)} onGuardar={async (mancuerna) => (await cambiarMaterial('mancuerna', { mancuerna })) && setHoja(null)} />
     </>
-  )
-}
-
-function Dias({ valor, onCambio, otros, etiqueta }: { valor: DiaSemana[]; onCambio: (d: DiaSemana[]) => void; otros: DiaSemana[]; etiqueta: string }) {
-  return (
-    <div className="flex justify-between gap-1 px-4 pb-3" role="group" aria-label={etiqueta}>
-      {INICIALES.map((l, i) => {
-        const d = i as DiaSemana
-        const activo = valor.includes(d)
-        return (
-          <button
-            key={l}
-            aria-pressed={activo}
-            aria-label={`${etiqueta}: ${l}`}
-            onClick={() => onCambio(activo ? valor.filter((x) => x !== d) : [...valor, d].sort())}
-            className={`grid size-10 place-items-center rounded-full text-[15px] font-semibold ${activo ? 'bg-marca-600 text-white dark:bg-marca-500' : otros.includes(d) ? 'bg-zinc-200/80 ring-2 ring-marca-300 ring-inset dark:bg-zinc-800 dark:ring-marca-900' : 'bg-zinc-200/80 dark:bg-zinc-800'}`}
-          >
-            {l}
-          </button>
-        )
-      })}
-    </div>
   )
 }
 
@@ -445,7 +429,7 @@ function Datos() {
       const r = resumenArchivo(archivo)
       const ok = await confirmar({
         titulo: 'Importar archivo',
-        texto: `Sustituye todo lo de este iPhone por ${plural(r.sesiones, 'sesión', 'sesiones')} y ${plural(r.pesadas, 'pesada', 'pesadas')} del archivo. Antes se guarda una copia de lo actual.${archivo.fotos ? ` Trae ${plural(archivo.fotos.length, 'foto', 'fotos')}, que sustituyen las de este iPhone (las fotos no van en la copia).` : ''}`,
+        texto: `Sustituye todo lo de este iPhone por ${plural(r.sesiones, 'sesión', 'sesiones')}, ${plural(r.pesadas, 'pesada', 'pesadas')} y ${plural(r.apuntes, 'apunte', 'apuntes')} de comida del archivo. Antes se guarda una copia de lo actual.${archivo.fotos ? ` Trae ${plural(archivo.fotos.length, 'foto', 'fotos')}, que sustituyen las de este iPhone (las fotos no van en la copia).` : ''}`,
         aceptar: 'Importar',
         peligro: true,
       })
@@ -545,7 +529,7 @@ function Pruebas() {
     navegar('/')
   }
   return (
-    <Grupo titulo="Pruebas" pie="Los datos de prueba son 4 semanas inventadas de sesiones y pesadas para ver la app llena. Se borran de una vez sin tocar lo tuyo.">
+    <Grupo titulo="Pruebas" pie="Los datos de prueba son 4 semanas inventadas de sesiones y pesadas, y una semana de comidas si ya has configurado Comida, para ver la app llena. Se borran de una vez sin tocar lo tuyo.">
       {hay ? <Fila texto="Borrar los datos de prueba" onClick={() => void quitar()} /> : <Fila texto="Cargar datos de prueba" onClick={() => void cargar()} />}
       <Fila texto="Empezar de cero" peligro onClick={() => void deCero()} />
     </Grupo>

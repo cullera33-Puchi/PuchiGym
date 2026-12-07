@@ -1,4 +1,4 @@
-import { BatteryLow, Bike, Check, CloudUpload, Moon, Play, Scale, Settings, Timer, TrendingUp } from 'lucide-react'
+import { BatteryLow, Bike, Check, CloudUpload, Moon, Play, Scale, Settings, Timer, TrendingUp, Utensils } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Barra, Dato, Encabezado } from '../componentes/comunes'
@@ -6,6 +6,7 @@ import { HojaPeso } from '../componentes/HojaPeso'
 import { iconoFuerza } from '../componentes/iconos'
 import { nombreNivel, useSubirNivel } from '../componentes/Nivel'
 import { Hoja, useInterfaz } from '../componentes/Interfaz'
+import { useAhora } from '../componentes/useAhora'
 import { useHoy } from '../componentes/useHoy'
 import { cuandoEsteEnDisco } from '../datos/almacen'
 import { AVISO_SIN_DISCO, intentarDeshacible, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
@@ -25,6 +26,8 @@ import { hitoReciente, hitosPeso } from '../lib/hitos'
 import { cuentaEnPlan, diaDe, materialDe, nombreFuerza, PLANTILLA_MOVILIDAD, planSemana, siguientePesas, type DiaPlan } from '../lib/plan'
 import { ejerciciosDe, esPrueba, materialDePlantilla, MINUTOS_PARA_CORTA, programaDeNivel, PRUEBAS, sesionPara, sueltasDe, type Plantilla } from '../lib/programas'
 import { registrar } from '../lib/registro'
+import { diaDe as diaDeMs, estadoAyuno, horaDe, textoDuracion } from '../lib/ayuno'
+import { objetivoComida, totalesDia } from '../lib/nutricion'
 import { fraseSemana, racha, resumenSemana } from '../lib/semana'
 import { prepararAudio } from '../lib/sonido'
 import type { BaseDatos, Material, Perfil, TipoDia } from '../lib/tipos'
@@ -209,6 +212,8 @@ export function Hoy() {
       )}
 
       <TarjetaPeso db={db} hoy={hoy} onApuntar={() => setPeso(true)} onVer={() => navegar('/peso')} />
+      <TarjetaComida db={db} hoy={hoy} onVer={() => navegar('/comida')} />
+      <TarjetaAyuno db={db} onVer={() => navegar('/comida?vista=ayuno')} />
 
       <HojaDia d={diaElegido} hoy={hoy} nf={nf} onCerrar={() => setDiaElegido(null)} onCambiar={(t) => diaElegido && void cambiarDia(diaElegido.fecha, t)} />
       <HojaOtro
@@ -453,6 +458,62 @@ function TarjetaPeso({ db, hoy, onApuntar, onVer }: { db: BaseDatos; hoy: string
   )
 }
 
+/** Comida de hoy frente al objetivo (v0.8.0), solo con la comida configurada */
+function TarjetaComida({ db, hoy, onVer }: { db: BaseDatos; hoy: string; onVer: () => void }) {
+  const objetivo = useMemo(() => objetivoComida(db, hoy), [db, hoy])
+  if (!db.comida) return null
+  const t = totalesDia(db, hoy)
+  return (
+    <section className="tarjeta mb-4">
+      <button className="flex w-full min-w-0 items-center gap-3 text-left" onClick={onVer}>
+        <span className="grid size-10 shrink-0 place-items-center rounded-[11px] bg-[#FF9500] text-white">
+          <Utensils className="size-[22px]" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] font-semibold">{objetivo ? `${formatearNumero(t.kcal)} de ${formatearNumero(objetivo.kcal)} kcal` : `${formatearNumero(t.kcal)} kcal`}</span>
+          <span className="block truncate text-[13px] text-zinc-500">
+            {!t.apuntes
+              ? 'Aún no has apuntado nada hoy'
+              : objetivo
+                ? `${t.kcal <= objetivo.kcal ? `Te quedan ${formatearNumero(objetivo.kcal - t.kcal)} kcal` : `${formatearNumero(t.kcal - objetivo.kcal)} kcal de más`}. Proteína: ${formatearNumero(t.proteinas)} de ${formatearNumero(objetivo.proteinas)} g`
+                : `Proteína: ${formatearNumero(t.proteinas)} g`}
+          </span>
+        </span>
+      </button>
+      {objetivo && <Barra valor={t.kcal / objetivo.kcal} className="mt-3" />}
+    </section>
+  )
+}
+
+/** Ayuno en curso o ventana de comidas (v0.8.0), solo con el ayuno activo o empezado a mano */
+function TarjetaAyuno({ db, onVer }: { db: BaseDatos; onVer: () => void }) {
+  const ahora = useAhora(30_000, db)
+  const e = estadoAyuno(db, ahora)
+  if (e.tipo === 'apagado') return null
+  const [titulo, detalle] =
+    e.tipo === 'ayunando'
+      ? ahora >= e.finPrevisto
+        ? [`${textoDuracion(ahora - e.inicio)} de ayuno`, `Objetivo de ${e.objetivo} horas cumplido`]
+        : [`Ayunando: ${textoDuracion(ahora - e.inicio)}`, `Termina ${diaDeMs(e.finPrevisto) !== diaDeMs(ahora) ? 'mañana ' : ''}a las ${horaDe(e.finPrevisto)}, faltan ${textoDuracion(e.finPrevisto - ahora)}`]
+      : e.tipo === 'ventana'
+        ? ['Ventana de comidas', `Abierta hasta las ${horaDe(e.hasta)}`]
+        : ['Ayuno sin empezar', 'Apunta la última comida o empiézalo a mano']
+  return (
+    <section className="tarjeta mb-4">
+      <button className="flex w-full min-w-0 items-center gap-3 text-left" onClick={onVer}>
+        <span className="grid size-10 shrink-0 place-items-center rounded-[11px] bg-[#5AC8FA] text-white">
+          <Timer className="size-[22px]" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] font-semibold">{titulo}</span>
+          <span className="block truncate text-[13px] text-zinc-500">{detalle}</span>
+        </span>
+      </button>
+      {e.tipo === 'ayunando' && <Barra valor={(ahora - e.inicio) / (e.objetivo * 3600000)} className="mt-3" />}
+    </section>
+  )
+}
+
 /**
  * Entreno a medias (v0.5.1): iOS cerró la app en mitad de un entreno. Seguir donde se quedó, guardar lo hecho
  * (solo fuerza) o descartarlo
@@ -621,9 +682,9 @@ function AvisoExportar({ db, hoy }: { db: BaseDatos; hoy: string }) {
   const [, setVersion] = useState(0)
   useEffect(() => suscribirCopias(() => setVersion((v) => v + 1)), [])
   const primero = useMemo(() => {
-    const fechas = [...db.sesiones.filter((s) => !s.prueba).map((s) => s.fecha), ...db.pesadas.filter((p) => !p.prueba).map((p) => p.fecha)]
+    const fechas = [...db.sesiones.filter((s) => !s.prueba).map((s) => s.fecha), ...db.pesadas.filter((p) => !p.prueba).map((p) => p.fecha), ...db.apuntes.filter((a) => !a.prueba).map((a) => a.fecha)]
     return fechas.length ? fechas.reduce((a, b) => (a < b ? a : b)) : null
-  }, [db.sesiones, db.pesadas])
+  }, [db.sesiones, db.pesadas, db.apuntes])
   if (!tocaAvisoExportar(primero, ultimaExportacion(), avisoExportarPospuesto(), hoy)) return null
   return (
     <section className="tarjeta mb-4 space-y-2">

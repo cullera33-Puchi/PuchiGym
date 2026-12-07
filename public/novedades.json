@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.8.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Nueva pestaña Comida: calcula tu objetivo de calorías y de proteína y apunta lo que comes con productos guardados, lo de ayer o tus comidas habituales.",
+      "«Pegar de Claude»: pide a Claude los valores de lo que compras y pégalos de una vez, viendo antes qué entra y qué cambia.",
+      "Ayuno intermitente: 14:10 las dos primeras semanas y después 16:8, contado solo con lo que apuntas.",
+      "Menú de abajo nuevo: cada pestaña recuerda dónde te quedaste y «Atrás» ya no te cambia de pestaña."
+    ]
+  },
+  {
     "version": "0.7.2",
     "fecha": "2026-12-07",
     "cambios": [

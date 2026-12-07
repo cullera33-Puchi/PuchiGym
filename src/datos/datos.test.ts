@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { crearDatosPrueba } from '../lib/datosPrueba'
 import { basePrueba, perfilPrueba, sesionPrueba } from '../lib/perfilPrueba'
+import { VERSION_ESQUEMA } from '../lib/tipos'
 import { ejercicio, varianteDe } from '../lib/ejercicios'
 import { leerArchivo, migrar, serializar } from './archivo'
 import { actualizarPerfil, apuntarPeso, borrarDatosPrueba, cambiarMaterial, elegirVariante, empezarPrograma, ErrorDatos, fijarDiaPlan, guardarPerfil, hayDatosPrueba, marcarMolestia, quitarMolestia, terminarSesion } from './operaciones'
@@ -144,7 +145,7 @@ describe('archivo', () => {
   it('un archivo del esquema 1 se lee con pesa y sin nada aprendido', () => {
     const { material: _ma, mancuerna: _mn, kg_mancuerna: _k, mezclar_mancuerna: _mz, minutos_semana: _min, descargas: _dc, ftp: _f, descansos: _d, molestias: _m, progresion: _p, ...v1 } = perfilPrueba({ variantes: { flexiones: 2 } })
     const d = migrar({ esquema: 1, perfil: v1 as never, sesiones: [], pesadas: [], cambios_plan: [] })
-    expect(d.esquema).toBe(4)
+    expect(d.esquema).toBe(VERSION_ESQUEMA)
     expect(d.perfil).toMatchObject({ material: 'pesa', mancuerna: [], kg_mancuerna: {}, mezclar_mancuerna: false, minutos_semana: 150, descargas: [], ftp: null, descansos: {}, molestias: [], progresion: {}, variantes: { flexiones: 2 }, programa_id: 'primeras-4-semanas' })
     expect(d.perfil).not.toHaveProperty('con_pesa')
   })

@@ -1,4 +1,5 @@
 /** Perfil de ejemplo para las pruebas (no lo usa la app) */
+import { AYUNO_INICIAL } from './ayuno'
 import type { BaseDatos, Perfil, Sesion } from './tipos'
 import { VERSION_ESQUEMA } from './tipos'
 
@@ -61,5 +62,5 @@ export function sesionPrueba(fecha: string, tipo: 'pesas' | 'bici', cambios: Par
 }
 
 export function basePrueba(cambios: Partial<BaseDatos> = {}): BaseDatos {
-  return { esquema: VERSION_ESQUEMA, perfil: perfilPrueba(), sesiones: [], pesadas: [], cambios_plan: [], ...cambios }
+  return { esquema: VERSION_ESQUEMA, perfil: perfilPrueba(), sesiones: [], pesadas: [], cambios_plan: [], comida: null, productos: [], apuntes: [], habituales: [], ayuno: AYUNO_INICIAL, marcas_ayuno: [], ...cambios }
 }

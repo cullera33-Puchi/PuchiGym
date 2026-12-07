@@ -8,9 +8,11 @@ import { ApartadoAjustes, Ajustes } from './paginas/Ajustes'
 import { BiciApuntar, BiciGuiadaPagina } from './paginas/Bici'
 import { EjercicioDetalle, Ejercicios, Entrenar, Habilidades, ProgramaDetalle, Programas } from './paginas/Entrenar'
 import { Entreno } from './paginas/Entreno'
+import { Comida } from './paginas/Comida'
 import { Hoy } from './paginas/Hoy'
 import { Peso } from './paginas/Peso'
 import { PrimerUso } from './paginas/PrimerUso'
+import { HabitualFicha, Habituales, PegarClaude, ProductoFicha, Productos } from './paginas/Productos'
 import { Logros, Progreso } from './paginas/Progreso'
 
 function Rutas() {
@@ -30,6 +32,12 @@ function Rutas() {
         <Route path="entrenar/ejercicio/:id" element={<EjercicioDetalle />} />
         <Route path="entrenar/habilidades" element={<Habilidades />} />
         <Route path="bici-apuntar" element={<BiciApuntar />} />
+        <Route path="comida" element={<Comida />} />
+        <Route path="comida/productos" element={<Productos />} />
+        <Route path="comida/productos/pegar" element={<PegarClaude />} />
+        <Route path="comida/producto/:id" element={<ProductoFicha />} />
+        <Route path="comida/habituales" element={<Habituales />} />
+        <Route path="comida/habitual/:id" element={<HabitualFicha />} />
         <Route path="peso" element={<Peso />} />
         <Route path="progreso" element={<Progreso />} />
         <Route path="progreso/logros" element={<Logros />} />

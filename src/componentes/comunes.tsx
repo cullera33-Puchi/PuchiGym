@@ -1,8 +1,11 @@
 /** Piezas pequeñas de la interfaz, al estilo de iOS */
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import type { ComponentType, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { INICIALES } from '../lib/fechas'
 import { vibrar } from '../lib/haptica'
+import type { DiaSemana } from '../lib/tipos'
+import { useVolver } from './navegacion'
 
 export function Encabezado({ titulo, subtitulo, accion }: { titulo: string; subtitulo?: string; accion?: ReactNode }) {
   return (
@@ -16,15 +19,19 @@ export function Encabezado({ titulo, subtitulo, accion }: { titulo: string; subt
   )
 }
 
-/** Barra de una pantalla secundaria: «‹ Atrás», título centrado y acción opcional. También se vuelve deslizando */
-export function BarraNavegacion({ titulo, atras = 'Atrás', inicio = '/', accion }: { titulo: string; atras?: string; inicio?: string; accion?: ReactNode }) {
-  const navegar = useNavigate()
+/**
+ * Barra de una pantalla secundaria: «‹ Atrás», título centrado y acción opcional. También se vuelve deslizando.
+ * Vuelve a la pantalla anterior de la pestaña (v0.8.0); sin anterior, a `inicio` o a la raíz de la pestaña
+ */
+export function BarraNavegacion({ titulo, atras = 'Atrás', inicio, accion }: { titulo: string; atras?: string; inicio?: string; accion?: ReactNode }) {
+  const volver = useVolver()
   return (
     <header className="mb-3">
       <div className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-2">
         <button
+          data-volver=""
           className="-ml-2 flex min-h-11 items-center justify-self-start text-[17px] text-marca-700 active:opacity-60 dark:text-marca-500"
-          onClick={() => (window.history.state?.idx > 0 ? navegar(-1) : navegar(inicio))}
+          onClick={() => volver(inicio)}
         >
           <ChevronLeft className="size-7" strokeWidth={2.25} />
           <span className="max-w-[6.5rem] truncate">{atras}</span>
@@ -152,6 +159,38 @@ export function Barra({ valor, className = '' }: { valor: number; className?: st
   return (
     <div className={`h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800 ${className}`} role="progressbar" aria-valuenow={Math.round(valor * 100)} aria-valuemin={0} aria-valuemax={100}>
       <div className="h-full rounded-full bg-marca-600 transition-[width] duration-500 dark:bg-marca-500" style={{ width: `${Math.min(100, Math.max(0, valor * 100))}%` }} />
+    </div>
+  )
+}
+
+/** Baldosa de color con un icono blanco, como en los Ajustes del iPhone */
+export function Baldosa({ color, icono: Icono, grande = false }: { color: string; icono: ComponentType<{ className?: string; strokeWidth?: number }>; grande?: boolean }) {
+  return (
+    <span className={`grid shrink-0 place-items-center text-white ${grande ? 'size-10 rounded-[11px]' : 'size-[30px] rounded-[8px]'}`} style={{ background: color }}>
+      <Icono className={grande ? 'size-[22px]' : 'size-[19px]'} strokeWidth={2} />
+    </span>
+  )
+}
+
+/** Días de la semana como botones redondos (L M X J V S D); `otros` marca con un anillo los de otra cosa */
+export function Dias({ valor, onCambio, otros, etiqueta }: { valor: DiaSemana[]; onCambio: (d: DiaSemana[]) => void; otros?: DiaSemana[]; etiqueta: string }) {
+  return (
+    <div className="flex justify-between gap-1 px-4 pb-3" role="group" aria-label={etiqueta}>
+      {INICIALES.map((l, i) => {
+        const d = i as DiaSemana
+        const activo = valor.includes(d)
+        return (
+          <button
+            key={l}
+            aria-pressed={activo}
+            aria-label={`${etiqueta}: ${l}`}
+            onClick={() => onCambio(activo ? valor.filter((x) => x !== d) : [...valor, d].sort())}
+            className={`grid size-10 place-items-center rounded-full text-[15px] font-semibold ${activo ? 'bg-marca-600 text-white dark:bg-marca-500' : otros?.includes(d) ? 'bg-zinc-200/80 ring-2 ring-marca-300 ring-inset dark:bg-zinc-800 dark:ring-marca-900' : 'bg-zinc-200/80 dark:bg-zinc-800'}`}
+          >
+            {l}
+          </button>
+        )
+      })}
     </div>
   )
 }

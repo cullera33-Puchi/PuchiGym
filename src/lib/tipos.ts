@@ -5,7 +5,7 @@
 
 import type { Musica } from './musica'
 
-export const VERSION_ESQUEMA = 4
+export const VERSION_ESQUEMA = 5
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
 
@@ -165,6 +165,134 @@ export interface CambioPlan {
   tipo: TipoDia
 }
 
+/* ---------- Comida y ayuno (esquema 5, v0.8.0) ---------- */
+
+/** Sexo para la fórmula del gasto en reposo (Mifflin-St Jeor). Se pide en la app; no hay valor por defecto */
+export type Sexo = 'hombre' | 'mujer'
+
+/** Actividad del día a día, con los entrenos de la semana (factor del gasto total) */
+export type Actividad = 'sedentaria' | 'ligera' | 'moderada' | 'alta'
+
+/** Datos para el objetivo de calorías y preferencias de la comida. Solo en el iPhone */
+export interface AjustesComida {
+  sexo: Sexo
+  /** Año de nacimiento: la edad se calcula sola */
+  nacimiento: number
+  altura_cm: number
+  actividad: Actividad
+  /** Kilos a bajar por semana mientras no se llegue al peso objetivo (0: mantener) */
+  ritmo_kg: number
+  /** Gramos de proteína por kilo (de 1,6 a 2) */
+  proteina_g_kg: number
+  /** Objetivo de calorías escrito a mano; null, el calculado */
+  kcal_manual: number | null
+  /** Supermercados donde compra (nombres del catálogo de la app) */
+  supermercados: string[]
+  creado: string
+}
+
+/** Valores por 100 g o 100 ml */
+export interface Nutrientes {
+  kcal: number
+  proteinas: number
+  hidratos: number
+  azucares: number | null
+  grasas: number
+  fibra: number | null
+  sal: number | null
+}
+
+export type Unidad = 'g' | 'ml'
+
+/** De dónde salen los valores de un producto */
+export type OrigenProducto = 'frescos' | 'openfoodfacts' | 'etiqueta' | 'claude' | 'mano'
+
+export interface Producto {
+  id: string
+  nombre: string
+  marca: string | null
+  supermercado: string | null
+  /** Código de barras (EAN) */
+  codigo: string | null
+  unidad: Unidad
+  por100: Nutrientes
+  /** Ración habitual: «1 yogur» = 125 g */
+  racion: { nombre: string; cantidad: number } | null
+  /** Agua, café solo, té e infusiones: no rompen el ayuno */
+  no_rompe_ayuno: boolean
+  origen: OrigenProducto
+  /** Valores comprobados con la etiqueta */
+  revisado: boolean
+  favorito: boolean
+  /** Fuera de las listas, pero se conserva para lo ya apuntado */
+  archivado: boolean
+  actualizado: string
+  prueba?: boolean
+}
+
+export type Momento = 'desayuno' | 'comida' | 'merienda' | 'cena' | 'otros'
+
+/**
+ * Lo comido. Guarda los valores calculados al apuntarlo, para que el historial no cambie solo: si se corrige
+ * un producto, la app pregunta si se recalcula también lo ya apuntado
+ */
+export interface Apunte {
+  id: string
+  /** Día local (AAAA-MM-DD) */
+  fecha: string
+  /** Hora local (HH:MM) */
+  hora: string
+  momento: Momento
+  /** null en un apunte rápido (solo calorías) */
+  producto_id: string | null
+  nombre: string
+  cantidad: number
+  unidad: Unidad
+  kcal: number
+  proteinas: number
+  hidratos: number
+  grasas: number
+  /** Rompe el ayuno (lo que no lo rompe no cuenta para él) */
+  rompe_ayuno: boolean
+  prueba?: boolean
+}
+
+/** Comida habitual: varios productos con su cantidad que se apuntan de una vez */
+export interface Habitual {
+  id: string
+  nombre: string
+  momento: Momento | null
+  items: { producto_id: string; cantidad: number }[]
+  prueba?: boolean
+}
+
+/** Protocolo de ayuno */
+export interface AjustesAyuno {
+  activo: boolean
+  /** Horas de ayuno (14 en 14:10, 16 en 16:8) */
+  horas: number
+  /** Desde esta fecha, otras horas (14:10 dos semanas y después 16:8) */
+  cambio: { desde: string; horas: number } | null
+  /** Hora a la que se cierra la ventana de comidas (HH:MM): la de la cena. Se abre `24 - horas` antes */
+  ventana_hasta: string
+  /** Días con ayuno (0 lunes … 6 domingo; el día en que empieza) */
+  dias: DiaSemana[]
+  /** Ofrecer un aviso en el calendario del iPhone para el final del ayuno */
+  alarma: boolean
+}
+
+/**
+ * Empezar o terminar el ayuno a mano. El ayuno sale de lo apuntado (la última comida lo empieza y la primera
+ * del día siguiente lo termina); estas marcas lo empiezan o lo terminan cuando no se ha apuntado la comida
+ */
+export interface MarcaAyuno {
+  id: string
+  tipo: 'inicio' | 'fin'
+  /** Fecha y hora (ISO) */
+  momento: string
+  prueba?: boolean
+}
+
 export interface BaseDatos {
   esquema: number
   /** null hasta completar el primer uso */
@@ -172,4 +300,11 @@ export interface BaseDatos {
   sesiones: Sesion[]
   pesadas: Pesada[]
   cambios_plan: CambioPlan[]
+  /** Comida (esquema 5): null hasta configurar el objetivo */
+  comida: AjustesComida | null
+  productos: Producto[]
+  apuntes: Apunte[]
+  habituales: Habitual[]
+  ayuno: AjustesAyuno
+  marcas_ayuno: MarcaAyuno[]
 }

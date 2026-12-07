@@ -9,7 +9,8 @@ import { lunesDe, sumarDias } from './fechas'
 import { materialDe } from './plan'
 import { crearPasos, segundosPaso, tipoTiempo } from './pasos'
 import { PRUEBAS, programa, programaDeNivel, sesionPara, type Plantilla } from './programas'
-import type { BaseDatos, Pesada, Perfil, SerieHecha, Sesion, TiemposSesion } from './tipos'
+import { apunteDe } from './nutricion'
+import type { Apunte, BaseDatos, Momento, Pesada, Perfil, SerieHecha, Sesion, TiemposSesion } from './tipos'
 
 /** Generador pseudoaleatorio con semilla: los datos de prueba salen siempre iguales */
 function aleatorio(semilla: number) {
@@ -112,5 +113,57 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
       })
     }
   }
-  return { ...db, sesiones: [...db.sesiones, ...sesiones].sort((a, b) => a.inicio.localeCompare(b.inicio)), pesadas: [...db.pesadas, ...pesadas].sort((a, b) => a.fecha.localeCompare(b.fecha)) }
+  return {
+    ...db,
+    sesiones: [...db.sesiones, ...sesiones].sort((a, b) => a.inicio.localeCompare(b.inicio)),
+    pesadas: [...db.pesadas, ...pesadas].sort((a, b) => a.fecha.localeCompare(b.fecha)),
+    apuntes: [...db.apuntes, ...comidaPrueba(db, hoy, azar)],
+  }
+}
+
+/** Comidas de los 7 días anteriores (v0.8.0), con la cena hacia las 20:30 y la primera comida hacia las 10:45: ayunos de unas 14 horas */
+const COMIDAS: Record<string, [string, number][][]> = {
+  desayuno: [
+    [['fresco-cafe-con-leche', 200], ['fresco-pan-integral', 60], ['fresco-aceite-oliva', 10], ['fresco-tomate', 60]],
+    [['fresco-cafe-con-leche', 200], ['fresco-yogur-natural', 125], ['fresco-avena', 40], ['fresco-platano', 120]],
+  ],
+  comida: [
+    [['fresco-lentejas', 250], ['fresco-pan', 40], ['fresco-manzana', 180]],
+    [['fresco-pasta-cocida', 220], ['fresco-atun-natural', 56], ['fresco-tomate', 100], ['fresco-naranja', 150]],
+    [['fresco-pechuga-pollo', 150], ['fresco-patata', 200], ['fresco-lechuga', 80], ['fresco-aceite-oliva', 10]],
+  ],
+  merienda: [[['fresco-yogur-griego', 125], ['fresco-nueces', 20]], [['fresco-skyr', 150], ['fresco-fresas', 150]]],
+  cena: [
+    [['fresco-merluza', 180], ['fresco-judias-verdes', 200], ['fresco-aceite-oliva', 10]],
+    [['fresco-huevo', 110], ['fresco-calabacin', 200], ['fresco-pan-integral', 40]],
+    [['fresco-salmon', 150], ['fresco-arroz-cocido', 150], ['fresco-brocoli', 200]],
+  ],
+}
+
+function comidaPrueba(db: BaseDatos, hoy: string, azar: () => number): Apunte[] {
+  if (!db.comida) return []
+  const porId = new Map(db.productos.map((p) => [p.id, p]))
+  const conReal = new Set(db.apuntes.filter((a) => !a.prueba).map((a) => a.fecha))
+  const hora = (h: number, min: number) => `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
+  const lista: Apunte[] = []
+  for (let d = 7; d >= 1; d--) {
+    const fecha = sumarDias(hoy, -d)
+    if (conReal.has(fecha)) continue
+    const horas: Record<Momento, string> = {
+      desayuno: hora(10, 15 + Math.floor(azar() * 40)),
+      comida: hora(14, Math.floor(azar() * 50)),
+      merienda: hora(17, 30),
+      cena: hora(20, Math.floor(azar() * 50)),
+      otros: '12:00',
+    }
+    for (const momento of ['desayuno', 'comida', 'merienda', 'cena'] as const) {
+      if (momento === 'merienda' && d % 3 === 0) continue
+      const opciones = COMIDAS[momento]
+      for (const [id, cantidad] of opciones[d % opciones.length]) {
+        const p = porId.get(id)
+        if (p) lista.push(apunteDe(p, cantidad, { id: nuevoId(), fecha, hora: horas[momento], momento, prueba: true }))
+      }
+    }
+  }
+  return lista
 }

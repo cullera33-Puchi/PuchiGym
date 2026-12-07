@@ -5,7 +5,8 @@
  */
 import { pesoCercano } from '../lib/pesas'
 import { programa, programaDeNivel } from '../lib/programas'
-import { VERSION_ESQUEMA, type BaseDatos, type Material, type Perfil } from '../lib/tipos'
+import { AYUNO_INICIAL } from '../lib/ayuno'
+import { VERSION_ESQUEMA, type AjustesComida, type BaseDatos, type Material, type Perfil } from '../lib/tipos'
 import { APP_VERSION } from '../lib/version'
 import { limpiarMusica } from '../lib/musica'
 import { comprobarPerfil, datosIniciales, ErrorDatos } from './operaciones'
@@ -70,6 +71,7 @@ export function validarArchivo(json: unknown): ArchivoPuchiGym {
 }
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
+const HORA = /^\d{2}:\d{2}$/
 const NIVELES = ['principiante', 'intermedio', 'avanzado']
 const MATERIALES = ['pesa', 'mancuerna', 'cuerpo']
 const esNumero = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
@@ -100,6 +102,32 @@ export function problemaDeForma(d: Partial<BaseDatos>): string | null {
     for (const x of d.pesadas) if (!x || typeof x !== 'object' || !esTexto(x.id) || !esTexto(x.fecha) || !FECHA.test(x.fecha) || !esNumero(x.kg)) return 'hay una pesada incompleta'
   }
   if (d.cambios_plan !== undefined && !Array.isArray(d.cambios_plan)) return 'los cambios del plan no tienen la forma esperada'
+  // Comida y ayuno (esquema 5)
+  const c = d.comida as Partial<AjustesComida> | null | undefined
+  if (c !== undefined && c !== null && (typeof c !== 'object' || (c.sexo !== 'hombre' && c.sexo !== 'mujer') || !esNumero(c.nacimiento) || !esNumero(c.altura_cm) || !Array.isArray(c.supermercados))) {
+    return 'los datos de la comida no tienen la forma esperada'
+  }
+  if (d.productos !== undefined) {
+    if (!Array.isArray(d.productos)) return 'los productos no tienen la forma esperada'
+    for (const p of d.productos) {
+      if (!p || typeof p !== 'object' || !esTexto(p.id) || !esTexto(p.nombre) || (p.unidad !== 'g' && p.unidad !== 'ml') || !p.por100 || !esNumero(p.por100.kcal) || !esNumero(p.por100.proteinas)) return 'hay un producto incompleto'
+    }
+  }
+  if (d.apuntes !== undefined) {
+    if (!Array.isArray(d.apuntes)) return 'lo apuntado de la comida no tiene la forma esperada'
+    for (const a of d.apuntes) {
+      if (!a || typeof a !== 'object' || !esTexto(a.id) || !esTexto(a.fecha) || !FECHA.test(a.fecha) || !esTexto(a.hora) || !HORA.test(a.hora) || !esNumero(a.cantidad) || !esNumero(a.kcal) || !esTexto(a.nombre)) return 'hay un apunte de comida incompleto'
+    }
+  }
+  if (d.habituales !== undefined) {
+    if (!Array.isArray(d.habituales)) return 'las comidas habituales no tienen la forma esperada'
+    for (const h of d.habituales) if (!h || typeof h !== 'object' || !esTexto(h.id) || !esTexto(h.nombre) || !Array.isArray(h.items)) return 'hay una comida habitual incompleta'
+  }
+  if (d.marcas_ayuno !== undefined) {
+    if (!Array.isArray(d.marcas_ayuno)) return 'los ayunos no tienen la forma esperada'
+    for (const m of d.marcas_ayuno) if (!m || typeof m !== 'object' || !esTexto(m.id) || (m.tipo !== 'inicio' && m.tipo !== 'fin') || !esTexto(m.momento) || !Number.isFinite(Date.parse(m.momento))) return 'hay un ayuno incompleto'
+  }
+  if (d.ayuno !== undefined && (!d.ayuno || typeof d.ayuno !== 'object' || !esNumero(d.ayuno.horas) || !Array.isArray(d.ayuno.dias))) return 'el ayuno no tiene la forma esperada'
   return null
 }
 
@@ -145,9 +173,16 @@ export function migrar(d: Partial<BaseDatos>): BaseDatos {
     sesiones: Array.isArray(d.sesiones) ? d.sesiones : base.sesiones,
     pesadas: Array.isArray(d.pesadas) ? d.pesadas : base.pesadas,
     cambios_plan: Array.isArray(d.cambios_plan) ? d.cambios_plan : base.cambios_plan,
+    // Esquema 5 (v0.8.0): comida y ayuno. Los archivos anteriores no traen nada
+    comida: d.comida ? { ...d.comida, kcal_manual: d.comida.kcal_manual ?? null, supermercados: d.comida.supermercados ?? [] } : null,
+    productos: Array.isArray(d.productos) ? d.productos : base.productos,
+    apuntes: Array.isArray(d.apuntes) ? d.apuntes : base.apuntes,
+    habituales: Array.isArray(d.habituales) ? d.habituales : base.habituales,
+    ayuno: d.ayuno ? { ...AYUNO_INICIAL, ...d.ayuno } : base.ayuno,
+    marcas_ayuno: Array.isArray(d.marcas_ayuno) ? d.marcas_ayuno : base.marcas_ayuno,
   }
 }
 
-export function resumenArchivo(a: ArchivoPuchiGym): { sesiones: number; pesadas: number } {
-  return { sesiones: a.datos.sesiones.length, pesadas: a.datos.pesadas.length }
+export function resumenArchivo(a: ArchivoPuchiGym): { sesiones: number; pesadas: number; apuntes: number } {
+  return { sesiones: a.datos.sesiones.length, pesadas: a.datos.pesadas.length, apuntes: a.datos.apuntes.length }
 }

@@ -3,8 +3,10 @@
  * punto sin gesto propio). Traído de PuchiFin.
  */
 import { useEffect, type RefObject } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { vibrar } from '../lib/haptica'
+import { esRaiz } from '../lib/pestanas'
+import { useVolver } from './navegacion'
 import { crearVelocidad, esLanzamiento, type Velocidad } from '../lib/velocidad'
 
 /** El gesto empieza sobre una fila deslizable */
@@ -14,9 +16,6 @@ const enFila = (t: EventTarget | null) => t instanceof Element && !!t.closest('[
 const conGestoPropio = (t: EventTarget | null) =>
   t instanceof Element && !!t.closest('[data-fila-deslizable], [data-deslizable], input, textarea, select, [contenteditable], .overflow-x-auto')
 
-/** Pantallas raíz de cada pestaña: desde ellas no se vuelve atrás */
-const RAICES = ['/', '/entrenar', '/peso', '/progreso']
-
 /**
  * Deslizar desde el borde izquierdo (o desde cualquier punto sin gesto propio) vuelve a la pantalla
  * anterior, con la pantalla siguiendo al dedo. El desplazamiento se aplica directamente a la capa de la
@@ -25,9 +24,10 @@ const RAICES = ['/', '/entrenar', '/peso', '/progreso']
  */
 // oxlint-disable-next-line react/only-export-components
 export function useVolverDesdeBorde(pantalla: RefObject<HTMLElement | null>, sombra: RefObject<HTMLElement | null>): void {
-  const navegar = useNavigate()
+  const volver = useVolver()
   const { pathname } = useLocation()
-  const raiz = RAICES.includes(pathname)
+  // Desde la raíz de una pestaña no se vuelve atrás
+  const raiz = esRaiz(pathname)
 
   useEffect(() => {
     if (raiz) return
@@ -133,8 +133,10 @@ export function useVolverDesdeBorde(pantalla: RefObject<HTMLElement | null>, som
         if (pantalla.current) pantalla.current.style.pointerEvents = 'none'
         pintar(window.innerWidth, CURVA)
         temporizador = window.setTimeout(() => {
-          if (window.history.state?.idx > 0) navegar(-1)
-          else navegar('/')
+          // Como «‹» de la barra de la pantalla, si la tiene (sabe a dónde volver sin pila); si no, la pila de la pestaña
+          const atras = document.querySelector<HTMLElement>('[data-volver]')
+          if (atras) atras.click()
+          else volver()
           // La pantalla nueva aparece en su sitio, sin animar la vuelta
           recolocar()
         }, 300)
@@ -161,5 +163,5 @@ export function useVolverDesdeBorde(pantalla: RefObject<HTMLElement | null>, som
       // Si se va de la pantalla por otro camino a mitad del gesto o de la salida, no se queda descolocada
       recolocar()
     }
-  }, [raiz, navegar, pantalla, sombra])
+  }, [raiz, volver, pantalla, sombra])
 }

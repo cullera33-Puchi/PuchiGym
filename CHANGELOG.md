@@ -1,5 +1,20 @@
 # Cambios
 
+## 0.8.0 (07/12/2026)
+
+Comida y ayuno, definidos con el usuario, y menú de abajo nuevo, pedido por el usuario («pierdo dónde estaba» y «volver cambia de pestaña»). Esquema 5.
+
+- Pestañas (`src/lib/pestanas.ts`, `src/componentes/navegacion.ts`): cinco pestañas (Hoy, Entrenar, Comida, Peso y Progreso) en una cápsula más grande, sin el resalte que se desplazaba. Cada pestaña guarda su pila de pantallas y su altura: al volver a ella se sigue donde se dejó. «Atrás» y el gesto de volver van a la pantalla anterior de la misma pestaña (`useVolver`), nunca a otra. Tocar la pestaña activa en una pantalla interior vuelve a su raíz y, en la raíz, sube arriba del todo. Ajustes y Apuntar bici se apilan en la pestaña desde la que se abren; el entreno y la bici guiada siguen a pantalla completa. Cambiar de pestaña y volver sustituyen la entrada del historial. Tras dos horas fuera, la app abre en Hoy.
+- Modelo (esquema 5, `migrar()` con valores por defecto): `comida` (sexo, año de nacimiento, altura, actividad, ritmo, proteína por kilo, objetivo a mano y supermercados), `productos`, `apuntes`, `habituales`, `ayuno` y `marcas_ayuno`. El archivo exportado y las copias los llevan; el resumen al importar cuenta los apuntes.
+- Objetivo (`src/lib/nutricion.ts`): Mifflin-St Jeor por el factor de actividad, menos el déficit del ritmo, con un déficit de como mucho el 25 % y un mínimo de 1.500 o 1.200 kcal; proteína por kilo de peso. Sin las calorías del ejercicio. Formulario en Comida la primera vez y en Ajustes, Objetivo de comida; «Cómo se calcula» en el detalle del día.
+- Productos: unos 125 frescos de referencia (`src/lib/frescos.ts`), ficha para darlos de alta o corregirlos con aviso si las kcal no cuadran con los nutrientes, archivado de lo ya usado y pregunta para corregir también lo apuntado. «Pegar de Claude» (`src/lib/pegarProductos.ts`) con instrucciones para copiar, vista previa de nuevos, cambios y errores por línea, y «Deshacer».
+- Registro (`src/paginas/Comida.tsx`): días con flechas, tarjeta de calorías y proteína, momentos con hora, hoja para añadir (recientes, favoritos, habituales y todos, con búsqueda, atajos de ración y apunte rápido), «Igual que ayer» por momento, guardar un momento como comida habitual y hoja para cambiar o borrar con «Deshacer». Comidas habituales en `src/paginas/Productos.tsx`.
+- Ayuno (`src/lib/ayuno.ts`, `src/paginas/Ayuno.tsx`): sale de lo apuntado, con marcas a mano para empezar, terminar y corregir (`marcarAyuno`, `corregirAyuno`). Anillo, semana, racha, últimos ayunos y protocolo con 14:10 dos semanas y después 16:8. Aviso opcional en el calendario (.ics). La hora en pantalla se pone al día también al cambiar los datos (`useAhora`), para que lo marcado cuente al momento.
+- Hoy: tarjetas de comida y de ayuno. Ajustes: grupo «Comida y ayuno». El componente de días de la semana pasa a `comunes.tsx` (`Dias`).
+- Registro técnico: solo recuentos (apuntes, productos nuevos y corregidos, errores de línea), nunca productos, cantidades ni calorías.
+- Datos de prueba: 7 días de comidas con frescos si la comida está configurada.
+- Pruebas: 330 unitarias (nuevas: `comida.test.ts`, `ayuno.test.ts`, `pestanas.test.ts`) y 16 recorridos de navegador (nuevos: pestañas con memoria y «Atrás» dentro de la pestaña, comida, ayuno y «Pegar de Claude»).
+
 ## 0.7.2 (07/12/2026)
 
 Pantalla congelada al volver a la app durante la bici, informada por el usuario con su registro (sin errores anotados). Causa probable: en una app instalada en la pantalla de inicio, iOS deja a veces sin respuesta la primera escritura en IndexedDB al volver de segundo plano, sin avisar ni de que termina ni de que falla, a veces durante media hora (WebKit, fallo 315804). «Guardar» esperaba esa escritura sin fin y el final de la bici no tiene otra salida. Sin cambio de esquema.
