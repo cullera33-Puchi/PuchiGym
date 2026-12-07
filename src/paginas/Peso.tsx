@@ -10,7 +10,9 @@ import { actualizarPerfil, borrarPesada } from '../datos/operaciones'
 import { kcalBici } from '../lib/calorias'
 import { diaLargo, fechaCorta, lunesDe, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearDecimal, formatearKg, formatearNumero, leerNumero, plural } from '../lib/formato'
-import { avisosPeso, kgDeKcal, mediaMovil, mediasSemanales, pendientePorKcalSemana, proyectar, tendencia, ultimoPeso } from '../lib/peso'
+import { avisosPeso, estadoObjetivo, kgDeKcal, mediaMovil, mediasSemanales, pendientePorKcalSemana, proyectar, tendencia, ultimoPeso, type Tendencia } from '../lib/peso'
+import { sesionesQueCaben } from '../lib/plan'
+import type { Perfil } from '../lib/tipos'
 
 type Rango = 'mes' | 'tres' | 'todo'
 
@@ -157,6 +159,8 @@ export function Peso() {
             )}
           </Grupo>
 
+          {perfil && t && objetivo !== null && objetivo < t.actual && <PlanObjetivo perfil={perfil} t={t} objetivo={objetivo} />}
+
           <Grupo titulo="Lo que aporta el ejercicio" pie="Estimación: unas 7.700 kcal por kilo de grasa. El peso depende sobre todo de lo que comes; el ejercicio suma y mantiene el músculo.">
             <div className="px-4 py-3 text-[15px]">
               {kcalSemana > 0 ? (
@@ -285,5 +289,56 @@ function HojaObjetivo({ abierta, onCerrar }: { abierta: boolean; onCerrar: () =>
         <p className="text-[13px] text-zinc-500">Un ritmo sano es bajar entre el 0,5 y el 1 % del peso por semana. Déjalo en blanco para quitar el objetivo.</p>
       </div>
     </Hoja>
+  )
+}
+
+/** Qué hacer para llegar al objetivo: cómo va y dos cambios concretos en la bici, con lo que aportan */
+function PlanObjetivo({ perfil, t, objetivo }: { perfil: Perfil; t: Tendencia; objetivo: number }) {
+  const { avisar } = useInterfaz()
+  const estado = estadoObjetivo(t, objetivo, perfil.objetivo_fecha)
+  const ref = perfil.vatios_comodos
+  const total = perfil.sesiones_pesas + perfil.sesiones_bici
+  const cabeOtra = total < sesionesQueCaben(perfil) && perfil.sesiones_bici < 7
+  const opciones = [
+    { id: 'sesion', titulo: 'Una sesión más de bici a la semana', detalle: '30 minutos a ritmo cómodo', kcal: kcalBici(ref, 1800) },
+    ...(perfil.sesiones_bici > 0 ? [{ id: 'minutos', titulo: '10 minutos más en cada sesión de bici', detalle: `${plural(perfil.sesiones_bici, 'sesión', 'sesiones')} a la semana`, kcal: kcalBici(ref, 600) * perfil.sesiones_bici }] : []),
+  ]
+  const anadir = async () => {
+    const error = await intentar((d) => actualizarPerfil(d, { sesiones_bici: perfil.sesiones_bici + 1 }), 'Sesión de bici añadida')
+    avisar(error ?? `Ahora son ${perfil.sesiones_bici + 1} sesiones de bici a la semana`)
+  }
+  const texto = {
+    llegado: 'Ya estás en tu objetivo. Ahora toca mantenerlo: sigue con tu semana.',
+    'en camino': perfil.objetivo_fecha ? 'Vas en camino: al ritmo de ahora llegas antes de tu fecha.' : 'Vas en camino. Si quieres llegar antes, esto es lo que suma cada cambio.',
+    lento: perfil.objetivo_fecha ? 'Al ritmo de ahora llegas después de tu fecha. Esto es lo que suma cada cambio.' : 'Vas bajando, pero despacio. Esto es lo que suma cada cambio.',
+    parado: 'Ahora mismo el peso no baja. Esto es lo que sumaría moverte un poco más.',
+  }[estado]
+  return (
+    <Grupo titulo="Para llegar a tu objetivo" pie="Lo que más pesa es la comida: el ejercicio ayuda y mantiene el músculo, pero no compensa comer de más. Cálculo con unas 7.700 kcal por kilo.">
+      <div className="px-4 py-3 text-[15px]">
+        <p>{texto}</p>
+      </div>
+      {estado !== 'llegado' &&
+        opciones.map((o) => {
+          const p = proyectar(t, objetivo, pendientePorKcalSemana(o.kcal))
+          return (
+            <div key={o.id} className="px-4 py-3">
+              <p className="text-[15px] font-semibold">{o.titulo}</p>
+              <p className="text-[13px] text-zinc-500">
+                {o.detalle}: {formatearNumero(o.kcal)} kcal a la semana, unos {formatearKg(kgDeKcal(o.kcal * 4.35))} al mes
+                {p ? `. Llegarías hacia el ${fechaObjetivo(p.fecha)}` : ''}.
+              </p>
+              {o.id === 'sesion' &&
+                (cabeOtra ? (
+                  <button className="boton-secundario mt-2 h-10 w-full rounded-xl text-[15px]" onClick={() => void anadir()}>
+                    Añadir a mi semana
+                  </button>
+                ) : (
+                  <p className="mt-1 text-[13px] text-zinc-500">No cabe en tu semana: marca en Ajustes un día de fuerza y bici, o cambia una sesión.</p>
+                ))}
+            </div>
+          )
+        })}
+    </Grupo>
   )
 }

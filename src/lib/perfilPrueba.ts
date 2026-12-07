@@ -5,6 +5,7 @@ import { VERSION_ESQUEMA } from './tipos'
 export function perfilPrueba(cambios: Partial<Perfil> = {}): Perfil {
   return {
     nivel: 'principiante',
+    con_pesa: true,
     pesas: [16],
     sesiones_pesas: 3,
     sesiones_bici: 2,
@@ -16,6 +17,9 @@ export function perfilPrueba(cambios: Partial<Perfil> = {}): Perfil {
     objetivo_kg: null,
     objetivo_fecha: null,
     variantes: {},
+    descansos: {},
+    molestias: [],
+    progresion: {},
     sonido: true,
     voz: true,
     creado: '2026-01-01T00:00:00.000Z',

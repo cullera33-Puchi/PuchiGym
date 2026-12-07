@@ -6,8 +6,9 @@ import { nuevoId } from '../datos/operaciones'
 import { siguienteBici, duracionBici, vatiosMediosObjetivo } from './bici'
 import { kcalBici, kcalPesas } from './calorias'
 import { lunesDe, sumarDias } from './fechas'
+import { materialDe } from './plan'
 import { crearPasos, segundosPaso, tipoTiempo } from './pasos'
-import { PRUEBA, programa, programaDeNivel, type Plantilla } from './programas'
+import { PRUEBAS, programa, programaDeNivel, type Plantilla } from './programas'
 import type { BaseDatos, Pesada, Perfil, SerieHecha, Sesion, TiemposSesion } from './tipos'
 
 /** Generador pseudoaleatorio con semilla: los datos de prueba salen siempre iguales */
@@ -64,7 +65,8 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
   const inicio = sumarDias(lunes, -21)
   const sesiones: Sesion[] = []
   const pesadas: Pesada[] = []
-  const prog = programa(perfil.programa_id) ?? programaDeNivel(perfil.nivel)
+  const prueba = PRUEBAS[materialDe(perfil)]
+  const prog = programa(perfil.programa_id) ?? programaDeNivel(perfil.nivel, materialDe(perfil))
   // Peso de partida inventado: 86 kg bajando unos 0,4 kg por semana con ruido de agua
   let base = 86
   let enPrograma = 0
@@ -76,8 +78,8 @@ export function crearDatosPrueba(db: BaseDatos, hoy: string): BaseDatos {
     const dia = d % 7
     if (fecha >= hoy) continue
     if ([0, 2, 4].includes(dia)) {
-      const plantilla = d === 0 ? PRUEBA : prog.sesiones[enPrograma++ % prog.sesiones.length]
-      sesiones.push(sesionPesas(plantilla, perfil, fecha, plantilla === PRUEBA ? null : prog.id, base, azar))
+      const plantilla = d === 0 ? prueba : prog.sesiones[enPrograma++ % prog.sesiones.length]
+      sesiones.push(sesionPesas(plantilla, perfil, fecha, plantilla === prueba ? null : prog.id, base, azar))
     }
     // Lo habitual, bici los martes y sábados; el segundo viernes, pesa y bici el mismo día
     if ([1, 5].includes(dia) || d === 11) {

@@ -1,5 +1,25 @@
 # Cambios
 
+## 0.4.0 (07/12/2026)
+
+Mejoras 1, 4 a 11, 13 y 14 elegidas por el usuario y modo sin pesa. Esquema 2.
+
+- Sin pesa: `Perfil.con_pesa`, `Programa.material` y `materialDe`. Dos programas de calistenia (`calistenia-inicio` y `calistenia-fuerza`), prueba de nivel sin pesa (`PRUEBA_CUERPO`, `PRUEBAS`), sesión exprés sin pesa y `sueltasDe`. Elección en el primer uso («Aún no tengo pesa»), en Entrenar (`ElegirMaterial`) y en Ajustes, Nivel y material (`cambiarMaterial`). `empezarPrograma` cambia el material del programa; con pesa exige alguna. Textos con `nombreFuerza` e iconos con `iconoFuerza`.
+- Seis ejercicios sin pesa con su figura: `bisagra-una-pierna`, `sentadilla-pared`, `ytw`, `sentadilla-bulgara`, `pica` y `barca` (38 en total).
+- Variantes con pesa (11): los ejercicios de pesa pasan de fácil y difícil a una escalera con pausas y bajadas lentas (`VARIANTE_NORMAL`). Aviso de pesa más pesada (`sugerirPesa`).
+- Progresión por ejercicio (8) en `src/lib/progresion.ts`: `veredicto`, `calcularProgresion` y `varianteSiguiente`; se aplica en `crearPasos` y se guarda con `terminarSesion`. Al terminar, «Para la próxima sesión» y propuesta de variante.
+- Descanso ajustable (4): −15 s y +15 s, guardado por ejercicio (`sumarDescansos`, `PasoDescanso.tras`).
+- «Me molesta» (9): `marcarMolestia` y `quitarMolestia`, 14 días; `arregloMolestia` baja la variante o cambia el ejercicio por zona (`RECAMBIO`).
+- Sesión corta (7): `recortar` y `MINUTOS_PARA_CORTA`; «Tengo 15 minutos» en Hoy y Entrenar, y Completa o Corta al empezar (`?corta=1`). `Sesion.corta`.
+- Evolución por ejercicio (5): `evolucionEjercicio`, `comparativaPruebas` y `GraficoLinea`.
+- Resumen del mes (13): `resumenMes` y la imagen para compartir (`src/lib/imagenMes.ts`).
+- Analizar con Claude (6): `textoAnalisis`, con el peso opcional.
+- Bici (10): prueba de ritmo cada 4 semanas (`PRUEBA_BICI`, `tocaPruebaBici`, `vatiosMediosPrueba`) y gráfico de vatios.
+- Peso (14): `estadoObjetivo` y «Para llegar a tu objetivo» con dos opciones de bici.
+- Copia (1): aviso de exportar en Hoy a los 14 días (`tocaAvisoExportar`, «Más tarde» lo aplaza 3).
+- Arreglos: las escalas de los gráficos cubren siempre el máximo (antes un dato podía quedar por encima); `FilaInterruptor` con el margen de las filas; el valor largo de una `Fila` se recorta en lugar de montarse sobre el texto; «Sentadilla libre» en lugar de «Sentadilla: sentadilla libre».
+- Pruebas: 150 unitarias y 5 recorridos de navegador (nuevo: sin pesa, sesión corta, «Me molesta», resumen del mes, Analizar con Claude y paso a la pesa).
+
 ## 0.3.0 (07/12/2026)
 
 - Desplazamiento: cada pantalla nueva empieza arriba y al volver atrás se recupera la posición (`Estructura`, `history.scrollRestoration` manual). Antes, el detalle de un ejercicio se abría a la altura en la que estaba la lista.

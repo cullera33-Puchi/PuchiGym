@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { existeEjercicio } from './ejercicios'
 import { crearPasos, estimarMinutos, kgPara, textoObjetivo, type PasoTrabajo } from './pasos'
 import { perfilPrueba } from './perfilPrueba'
-import { plantilla, PROGRAMAS, PRUEBA, SUELTAS } from './programas'
+import { plantilla, PROGRAMAS, PRUEBA, PRUEBA_CUERPO, SUELTAS } from './programas'
 
 const trabajos = (pasos: ReturnType<typeof crearPasos>) => pasos.filter((p): p is PasoTrabajo => p.tipo === 'trabajo')
-const todas = [...PROGRAMAS.flatMap((p) => p.sesiones), ...SUELTAS, PRUEBA]
+const todas = [...PROGRAMAS.flatMap((p) => p.sesiones), ...SUELTAS, PRUEBA, PRUEBA_CUERPO]
 
 describe('pasos del entreno', () => {
   const perfil = perfilPrueba()

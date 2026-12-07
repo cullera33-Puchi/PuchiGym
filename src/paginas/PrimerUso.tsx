@@ -27,6 +27,7 @@ export function PrimerUso() {
   const [paso, setPaso] = useState(0)
   const [nivel, setNivel] = useState<Nivel>('principiante')
   const [pesas, setPesas] = useState<number[]>([])
+  const [sinPesa, setSinPesa] = useState(false)
   const [flexiones, setFlexiones] = useState(ejercicio('flexiones').inicial ?? 2)
   const [sesPesas, setSesPesas] = useState(3)
   const [sesBici, setSesBici] = useState(2)
@@ -43,24 +44,28 @@ export function PrimerUso() {
 
   const dobles = sesPesas > 0 && sesBici > 0 ? diasDobles({ dias_pesas: diasPesas, dias_bici: diasBici }) : 0
   const caben = sesPesas + sesBici <= 7 + dobles
-  const puedeSeguir = [true, pesas.length > 0, sesPesas + sesBici > 0, kg !== null && kg >= 30 && kg <= 300 && (objetivo.trim() === '' || (kgObjetivo !== null && kgObjetivo >= 30 && kgObjetivo <= 300)), true][paso]
+  const puedeSeguir = [true, pesas.length > 0 || sinPesa, sesPesas + sesBici > 0, kg !== null && kg >= 30 && kg <= 300 && (objetivo.trim() === '' || (kgObjetivo !== null && kgObjetivo >= 30 && kgObjetivo <= 300)), true][paso]
 
   const terminar = async () => {
     setGuardando(true)
     const ahora = new Date().toISOString()
     const perfil: Perfil = {
       nivel,
-      pesas,
+      con_pesa: !sinPesa,
+      pesas: sinPesa ? [] : pesas,
       sesiones_pesas: sesPesas,
       sesiones_bici: sesBici,
       dias_pesas: diasPesas,
       dias_bici: diasBici,
-      programa_id: programaDeNivel(nivel).id,
+      programa_id: programaDeNivel(nivel, sinPesa ? 'cuerpo' : 'pesa').id,
       programa_desde: ahora,
       vatios_comodos: vatios,
       objetivo_kg: kgObjetivo,
       objetivo_fecha: null,
       variantes: { flexiones },
+      descansos: {},
+      molestias: [],
+      progresion: {},
       sonido: true,
       voz: true,
       creado: ahora,
@@ -68,7 +73,7 @@ export function PrimerUso() {
     const error = await intentar((db) => apuntarPeso(guardarPerfil(db, perfil), { fecha: hoyIso(), kg: kg ?? 0, cintura: null }))
     setGuardando(false)
     if (error) return avisar(error)
-    registrar('info', 'Primer uso completado', { nivel, pesas: pesas.length, sesPesas, sesBici })
+    registrar('info', 'Primer uso completado', { nivel, pesas: sinPesa ? 0 : pesas.length, sesPesas, sesBici })
   }
 
   return (
@@ -119,12 +124,29 @@ export function PrimerUso() {
             <div>
               <p className="mb-2 text-[17px] font-semibold">¿Qué pesas rusas tienes?</p>
               <div className="flex flex-wrap gap-2">
+                <Chip
+                  activo={sinPesa}
+                  onClick={() => {
+                    setSinPesa((v) => !v)
+                    setPesas([])
+                  }}
+                >
+                  Aún no tengo pesa
+                </Chip>
                 {PESAS.map((k) => (
-                  <Chip key={k} activo={pesas.includes(k)} onClick={() => setPesas((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k].sort((a, b) => a - b)))}>
+                  <Chip
+                    key={k}
+                    activo={pesas.includes(k)}
+                    onClick={() => {
+                      setSinPesa(false)
+                      setPesas((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k].sort((a, b) => a - b)))
+                    }}
+                  >
                     {k} kg
                   </Chip>
                 ))}
               </div>
+              {sinPesa && <p className="mt-2 text-[13px] text-zinc-500">Empiezas con calistenia: ejercicios con tu peso, sin saltos. Cuando tengas la pesa, la añades en Ajustes o en Entrenar.</p>}
             </div>
             <div>
               <p className="mb-1 text-[17px] font-semibold">¿Qué flexiones te salen bien, al menos 6 seguidas?</p>
@@ -147,14 +169,18 @@ export function PrimerUso() {
           <div className="space-y-6">
             <h1 className="text-[28px] leading-tight font-bold tracking-tight">Tu semana</h1>
             <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Elige cuántas sesiones quieres y qué días te vienen mejor. Si un día no puedes, la app recoloca el resto de la semana.</p>
-            <BloqueSemana titulo="Pesa y ejercicios sin pesa" nota="De 20 a 25 minutos" valor={sesPesas} onValor={setSesPesas} max={5} dias={diasPesas} onDia={(d) => setDiasPesas((l) => alternarDia(l, d))} />
+            <BloqueSemana titulo={sinPesa ? 'Fuerza sin pesa' : 'Pesa y ejercicios sin pesa'} nota="De 20 a 25 minutos" valor={sesPesas} onValor={setSesPesas} max={5} dias={diasPesas} onDia={(d) => setDiasPesas((l) => alternarDia(l, d))} />
             <BloqueSemana titulo="Bici estática" nota="De 20 a 30 minutos" valor={sesBici} onValor={setSesBici} max={4} dias={diasBici} onDia={(d) => setDiasBici((l) => alternarDia(l, d))} />
             {dobles > 0 && sesPesas > 0 && sesBici > 0 && (
               <p className="text-[13px] text-zinc-500">
-                {dobles === 1 ? 'Un día' : `${dobles} días`} de pesa y bici, marcado en los dos: primero la pesa y después la bici.
+                {dobles === 1 ? 'Un día' : `${dobles} días`} de {sinPesa ? 'fuerza' : 'pesa'} y bici, marcado en los dos: primero {sinPesa ? 'la fuerza' : 'la pesa'} y después la bici.
               </p>
             )}
-            {!caben && <p className="text-[13px] text-[#FF3B30]">Con {sesPesas + sesBici} sesiones no caben en la semana. Marca algún día en los dos para hacer pesa y bici ese día, o baja alguna sesión.</p>}
+            {!caben && (
+              <p className="text-[13px] text-[#FF3B30]">
+                Con {sesPesas + sesBici} sesiones no caben en la semana. Marca algún día en los dos para hacer {sinPesa ? 'fuerza' : 'pesa'} y bici ese día, o baja alguna sesión.
+              </p>
+            )}
           </div>
         )}
 
@@ -190,8 +216,14 @@ export function PrimerUso() {
             <h1 className="text-[28px] leading-tight font-bold tracking-tight">Antes de empezar</h1>
             <ul className="space-y-3 text-[17px] text-zinc-700 dark:text-zinc-300">
               <li>Usa una esterilla gruesa, de 1 cm o más.</li>
-              <li>Deja la pesa siempre apoyada en la esterilla. No la sueltes nunca.</li>
-              <li>Para el swing, despeja unos 2 metros alrededor y mira que no haya nada frágil cerca.</li>
+              {sinPesa ? (
+                <li>Para los fondos y la sentadilla búlgara, ten a mano una silla estable, apoyada contra la pared.</li>
+              ) : (
+                <>
+                  <li>Deja la pesa siempre apoyada en la esterilla. No la sueltes nunca.</li>
+                  <li>Para el swing, despeja unos 2 metros alrededor y mira que no haya nada frágil cerca.</li>
+                </>
+              )}
               <li>La primera sesión es una prueba de 15 minutos para ajustar tu punto de partida.</li>
             </ul>
             <div className="tarjeta flex gap-3 text-[15px] text-zinc-700 dark:text-zinc-300">

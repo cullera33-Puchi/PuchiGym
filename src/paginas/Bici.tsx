@@ -2,10 +2,10 @@ import { ChevronDown, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
-import { Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, guardarSesion, nuevoId } from '../datos/operaciones'
-import { biciGuiada, duracionBici, faseEn, TEXTO_INTENSIDAD, vatiosMediosObjetivo, vatiosObjetivo, type BiciGuiada, type Fase } from '../lib/bici'
+import { biciGuiada, duracionBici, faseEn, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, type BiciGuiada, type Fase } from '../lib/bici'
 import { kcalBici } from '../lib/calorias'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
 import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
@@ -214,14 +214,19 @@ function Reproductor({ bici, perfil }: { bici: BiciGuiada; perfil: Perfil }) {
 function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: string; bici: BiciGuiada; perfil: Perfil; segundos: number; inicioIso: string; onAviso: (t: string) => void }) {
   const navegar = useNavigate()
   const ref = perfil.vatios_comodos
-  const [vatios, setVatios] = useState(() => vatiosMediosObjetivo(bici.fases, ref, segundos) || ref)
+  // Prueba de ritmo completa: se apuntan los vatios del tramo a ritmo cómodo y pasan a ser la referencia
+  const esPrueba = !!bici.prueba && segundos >= duracionBici(bici) - 30
+  const [vatios, setVatios] = useState(() => (esPrueba ? ref : vatiosMediosObjetivo(bici.fases, ref, segundos) || ref))
+  const [usarPrueba, setUsarPrueba] = useState(true)
   const [kcalMaquina, setKcalMaquina] = useState('')
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
   const [guardada, setGuardada] = useState(false)
   const [nuevaRef, setNuevaRef] = useState<number | null>(null)
-  const kcal = kcalBici(vatios, segundos)
+  const vatiosSesion = esPrueba ? vatiosMediosPrueba(vatios, ref) : vatios
+  const kcal = kcalBici(vatiosSesion, segundos)
   const minutos = Math.max(1, Math.round(segundos / 60))
-  const sugerida = esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
+  const sugerida = esPrueba ? null : esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
+  const refPrueba = esPrueba && usarPrueba ? redondearVatios(vatios) : null
 
   const guardar = async () => {
     const s: Sesion = {
@@ -235,17 +240,18 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
       titulo: `Bici: ${bici.nombre.charAt(0).toLowerCase()}${bici.nombre.slice(1)}`,
       series: [],
       tiempos: null,
-      bici: { minutos, vatios_medios: vatios, guiada: bici.id, kcal_bici: leerNumero(kcalMaquina) },
+      bici: { minutos, vatios_medios: vatiosSesion, guiada: bici.id, kcal_bici: leerNumero(kcalMaquina) },
       kcal,
       esfuerzo,
       incompleta: segundos < duracionBici(bici) - 30,
     }
+    const referencia = refPrueba ?? nuevaRef
     const error = await intentar((d) => {
       const conSesion = guardarSesion(d, s)
-      return nuevaRef ? actualizarPerfil(conSesion, { vatios_comodos: nuevaRef }) : conSesion
+      return referencia ? actualizarPerfil(conSesion, { vatios_comodos: referencia }) : conSesion
     }, 'Sesión de bici guardada')
     if (error) return onAviso(error)
-    registrar('info', 'Bici guardada', { min: minutos, guiada: true })
+    registrar('info', 'Bici guardada', { min: minutos, guiada: true, prueba: esPrueba })
     setGuardada(true)
   }
 
@@ -263,9 +269,12 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
             <p className="text-[13px] text-zinc-500">estimadas con los vatios</p>
           </div>
         </div>
-        <Grupo titulo="Lo que marca la bici" pie="Los vatios medios están propuestos con la sesión; cámbialos por los de la pantalla de la bici.">
+        <Grupo
+          titulo="Lo que marca la bici"
+          pie={esPrueba ? 'Apunta los vatios que has mantenido de media en los 15 minutos a ritmo cómodo, sin contar los suaves.' : 'Los vatios medios están propuestos con la sesión; cámbialos por los de la pantalla de la bici.'}
+        >
           <div className="fila">
-            <span className="flex-1 text-[17px]">Vatios medios</span>
+            <span className="flex-1 text-[17px]">{esPrueba ? 'Vatios de los 15 minutos' : 'Vatios medios'}</span>
           </div>
           <div className="px-4 pb-3">
             <Contador valor={vatios} onCambio={setVatios} min={10} max={600} paso={5} etiqueta="vatios medios" unidad="W" />
@@ -278,6 +287,11 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, onAviso }: { base: s
             <input inputMode="numeric" value={kcalMaquina} onChange={(e) => setKcalMaquina(e.target.value)} placeholder="kcal" disabled={guardada} className="w-20 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Calorías que marca la bici" />
           </label>
         </Grupo>
+        {esPrueba && (
+          <Grupo pie={`Ahora es de ${ref} W. Las sesiones guiadas calculan sus vatios con este dato.`}>
+            <FilaInterruptor texto={`Usar ${redondearVatios(vatios)} W como ritmo cómodo`} activo={usarPrueba} onCambio={setUsarPrueba} />
+          </Grupo>
+        )}
         <ElegirEsfuerzo valor={esfuerzo} onCambio={setEsfuerzo} disabled={guardada} />
         {sugerida && !guardada && (
           <div className="tarjeta flex items-center gap-3">

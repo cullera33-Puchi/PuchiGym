@@ -28,7 +28,11 @@ function marcas(min: number, max: number, cuantas = 4): number[] {
   const paso = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((p) => rango / p <= cuantas) ?? 5000
   const desde = Math.floor(min / paso) * paso
   const lista: number[] = []
-  for (let v = desde; v <= max + paso * 0.01; v += paso) lista.push(Math.round(v * 100) / 100)
+  // Hasta la primera marca que cubre el máximo, para que ningún dato quede por encima de la escala
+  for (let v = desde; ; v += paso) {
+    lista.push(Math.round(v * 100) / 100)
+    if (v >= max - paso * 0.01 || lista.length > 20) break
+  }
   return lista
 }
 
@@ -276,6 +280,96 @@ export function GraficoBarras({ barras, series, unidad, objetivo }: { barras: Ba
         </svg>
       </div>
       {series.length > 1 && <Leyenda items={series.map((s) => ({ marca: <rect x="3" y="1" width="12" height="8" rx="2" fill={s.color} />, texto: s.nombre }))} />}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------- Línea simple por fechas
+
+export interface PuntoLinea {
+  fecha: string
+  valor: number
+  /** Texto del globo bajo la fecha (por defecto, el valor con la unidad) */
+  detalle?: string
+}
+
+/**
+ * Una serie por fechas: línea de 2 px con sus puntos y un toque para ver el dato. Sin leyenda: el título de
+ * la tarjeta dice qué es. Para la evolución de un ejercicio o de los vatios en la bici.
+ */
+export function GraficoLinea({ puntos, unidad, color, etiqueta, desdeCero = false }: { puntos: PuntoLinea[]; unidad: string; color: string; etiqueta: string; desdeCero?: boolean }) {
+  const [ref, ancho] = useAncho<HTMLDivElement>()
+  const [activo, setActivo] = useState<number | null>(null)
+  const alto = 170
+  const m = { izq: 34, der: 10, arr: 46, aba: 22 }
+  if (puntos.length < 2) return null
+
+  const x0 = dia(puntos[0].fecha)
+  const x1 = Math.max(dia(puntos[puntos.length - 1].fecha), x0 + 1)
+  const valores = puntos.map((p) => p.valor)
+  const ticks = marcas(desdeCero ? 0 : Math.min(...valores), Math.max(...valores) + 0.01)
+  const yMin = ticks[0]
+  const yMax = ticks[ticks.length - 1]
+  const sx = (d: number) => m.izq + ((d - x0) / (x1 - x0)) * (ancho - m.izq - m.der)
+  const sy = (v: number) => m.arr + (1 - (v - yMin) / (yMax - yMin || 1)) * (alto - m.arr - m.aba)
+  const linea = puntos.map((p, i) => `${i ? 'L' : 'M'}${sx(dia(p.fecha)).toFixed(1)},${sy(p.valor).toFixed(1)}`).join('')
+
+  const elegir = (e: EventoPuntero<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - r.left
+    let mejor = 0
+    for (let i = 1; i < puntos.length; i++) if (Math.abs(sx(dia(puntos[i].fecha)) - x) < Math.abs(sx(dia(puntos[mejor].fecha)) - x)) mejor = i
+    setActivo(mejor)
+  }
+  const a = activo !== null ? puntos[activo] : null
+  const primera = puntos[0].fecha
+  const ultima = puntos[puntos.length - 1].fecha
+
+  return (
+    <div ref={ref} className="relative">
+      {a && (
+        <Globo x={sx(dia(a.fecha))} ancho={ancho}>
+          <p className="font-semibold">{fechaCorta(a.fecha)}</p>
+          <p className="cifras">{a.detalle ?? `${formatearNumero(a.valor)} ${unidad}`}</p>
+        </Globo>
+      )}
+      <svg
+        width={ancho}
+        height={alto}
+        className="block touch-pan-y select-none"
+        role="img"
+        aria-label={etiqueta}
+        onPointerDown={elegir}
+        onPointerMove={(e) => (e.pointerType !== 'mouse' || e.buttons || activo !== null) && elegir(e)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setActivo(null)}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={m.izq} x2={ancho - m.der} y1={sy(t)} y2={sy(t)} stroke="var(--graf-rejilla)" strokeWidth={1} />
+            <text x={m.izq - 6} y={sy(t) + 4} textAnchor="end" fontSize={11} fill="var(--graf-texto)" className="cifras">
+              {formatearNumero(t)}
+            </text>
+          </g>
+        ))}
+        <text x={sx(x0)} y={alto - 6} textAnchor="start" fontSize={11} fill="var(--graf-texto)">
+          {fechaCorta(primera)}
+        </text>
+        {sx(x1) - sx(x0) > 90 && (
+          <text x={sx(x1)} y={alto - 6} textAnchor="end" fontSize={11} fill="var(--graf-texto)">
+            {fechaCorta(ultima)}
+          </text>
+        )}
+        <path d={linea} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {puntos.map((p, i) => (
+          <circle key={`${p.fecha}-${i}`} cx={sx(dia(p.fecha))} cy={sy(p.valor)} r={4} fill={color} className="stroke-white dark:stroke-zinc-900" strokeWidth={2} />
+        ))}
+        {a && (
+          <g>
+            <line x1={sx(dia(a.fecha))} x2={sx(dia(a.fecha))} y1={m.arr - 4} y2={alto - m.aba} stroke="var(--graf-texto)" strokeWidth={1} />
+            <circle cx={sx(dia(a.fecha))} cy={sy(a.valor)} r={6} fill={color} className="stroke-white dark:stroke-zinc-900" strokeWidth={2} />
+          </g>
+        )}
+      </svg>
     </div>
   )
 }

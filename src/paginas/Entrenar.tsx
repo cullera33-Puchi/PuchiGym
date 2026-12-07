@@ -1,20 +1,27 @@
-import { Bike, BookOpen, Check, Play } from 'lucide-react'
+import { Bike, BookOpen, Check, Play, Timer } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Barra, BarraNavegacion, Chip, Contador, Encabezado, Fila, Grupo } from '../componentes/comunes'
-import { Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { useHoy } from '../componentes/useHoy'
 import { IconoPesa } from '../componentes/iconos'
 import { intentar, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, elegirVariante, empezarPrograma } from '../datos/operaciones'
+import { actualizarPerfil, cambiarMaterial, elegirVariante, empezarPrograma, marcarMolestia, quitarMolestia } from '../datos/operaciones'
+import { GraficoLinea } from '../componentes/graficos'
+import { evolucionEjercicio } from '../lib/evolucion'
+import { DIAS_MOLESTIA, molestiaActiva, MAX_PROGRESION, incrementoDe } from '../lib/progresion'
 import { Figura } from '../figuras/Figura'
-import { biciDeNivel, duracionBici, siguienteBici, TEXTO_INTENSIDAD, vatiosObjetivo } from '../lib/bici'
+import { biciDeNivel, duracionBici, PRUEBA_BICI, siguienteBici, TEXTO_INTENSIDAD, vatiosObjetivo } from '../lib/bici'
 import { EJERCICIOS, ejercicio, existeEjercicio, NOMBRE_GRUPO, NOMBRE_NIVEL, nombreConVariante, type Grupo as GrupoEjercicio } from '../lib/ejercicios'
-import { fechaCorta } from '../lib/fechas'
+import { diaLargo, fechaCorta } from '../lib/fechas'
 import { formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
-import { progresoPrograma } from '../lib/plan'
-import { ejerciciosDe, PROGRAMAS, programa as buscarPrograma, PRUEBA, SUELTAS, type Plantilla } from '../lib/programas'
-import type { Perfil } from '../lib/tipos'
+import { materialDe, progresoPrograma } from '../lib/plan'
+import { ejerciciosDe, MINUTOS_PARA_CORTA, PROGRAMAS, programa as buscarPrograma, programaDeNivel, PRUEBAS, sueltasDe, type Plantilla } from '../lib/programas'
+import type { Material, Perfil } from '../lib/tipos'
+
+/** Pesas que se pueden elegir */
+export const PESAS_POSIBLES = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
 
 const CLAVE_VISTA = 'puchigym-entrenar-vista'
 
@@ -37,7 +44,7 @@ export function Entrenar() {
           valor={vista}
           onCambio={cambiarVista}
           opciones={[
-            ['pesas', 'Pesa y cuerpo'],
+            ['pesas', perfil.con_pesa ? 'Pesa y cuerpo' : 'Fuerza'],
             ['bici', 'Bici'],
           ]}
         />
@@ -61,10 +68,14 @@ function Miniaturas({ p }: { p: Plantilla }) {
 
 function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) => void }) {
   const db = useDatos()
+  const hoy = useHoy()
   const progreso = progresoPrograma(perfil, db.sesiones)
   const sig = progreso.siguiente
+  const material = materialDe(perfil)
+  const minutosSig = sig ? estimarMinutos(crearPasos(sig, perfil, hoy)) : 0
   return (
     <>
+      <ElegirMaterial perfil={perfil} />
       <section className="tarjeta mb-5 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -87,12 +98,17 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
               <p className="text-[17px] font-semibold">
                 Siguiente: {sig.titulo}, {sig.subtitulo.toLowerCase()}
               </p>
-              <p className="text-[13px] text-zinc-500">Unos {estimarMinutos(crearPasos(sig, perfil))} minutos</p>
+              <p className="text-[13px] text-zinc-500">Unos {minutosSig} minutos</p>
             </div>
             <Miniaturas p={sig} />
             <button className="boton-primario boton-grande h-12 w-full rounded-xl text-[17px] font-semibold" onClick={() => onAbrir(`/entreno/${sig.id}`)}>
               <Play className="size-5 fill-current" /> Empezar
             </button>
+            {minutosSig >= MINUTOS_PARA_CORTA && (
+              <button className="boton-texto flex w-full items-center justify-center gap-1.5 py-1" onClick={() => onAbrir(`/entreno/${sig.id}?corta=1`)}>
+                <Timer className="size-[18px]" /> Tengo 15 minutos
+              </button>
+            )}
           </>
         ) : (
           <button className="boton-primario h-12 w-full rounded-xl text-[17px]" onClick={() => onAbrir('/entrenar/programas')}>
@@ -102,13 +118,13 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
       </section>
 
       <Grupo titulo="Sesiones sueltas" pie="No cuentan para el programa, pero sí para la semana y las calorías.">
-        {[PRUEBA, ...SUELTAS].map((p) => (
+        {[PRUEBAS[material], ...sueltasDe(material)].map((p) => (
           <Fila
             key={p.id}
             a={`/entreno/${p.id}`}
             icono={<Figura id={ejerciciosDe(p)[0]} className="size-10 shrink-0 rounded-lg bg-zinc-100 dark:bg-zinc-800" />}
             texto={p.titulo}
-            detalle={`${p.subtitulo}. Unos ${estimarMinutos(crearPasos(p, perfil))} min`}
+            detalle={`${p.subtitulo}. Unos ${estimarMinutos(crearPasos(p, perfil, hoy))} min`}
           />
         ))}
       </Grupo>
@@ -121,11 +137,72 @@ function VistaPesas({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) 
   )
 }
 
+/** Con pesa rusa o sin ella: cambia el programa al de tu nivel con ese material */
+function ElegirMaterial({ perfil }: { perfil: Perfil }) {
+  const { avisar, confirmar } = useInterfaz()
+  const [hojaPesa, setHojaPesa] = useState(false)
+  const [pesas, setPesas] = useState<number[]>(perfil.pesas.length ? perfil.pesas : [16])
+  const material = materialDe(perfil)
+
+  const cambiar = async (m: Material, nuevas?: number[]) => {
+    const prog = programaDeNivel(perfil.nivel, m)
+    const ok = await confirmar({
+      titulo: m === 'pesa' ? 'Entrenar con pesa rusa' : 'Entrenar sin pesa',
+      texto: `Tu programa pasa a «${prog.nombre}», desde la primera sesión. Lo ya hecho se queda en el historial.`,
+      aceptar: 'Cambiar',
+    })
+    if (!ok) return
+    const error = await intentar((d) => cambiarMaterial(d, m === 'pesa', undefined, nuevas), m === 'pesa' ? 'Material: con pesa' : 'Material: sin pesa')
+    if (error) return avisar(error)
+    setHojaPesa(false)
+    avisar(`Programa: ${prog.nombre}`)
+  }
+
+  return (
+    <div className="mb-5">
+      <Segmentado
+        etiqueta="Material"
+        valor={material}
+        onCambio={(m) => (m === 'pesa' && !perfil.pesas.length ? setHojaPesa(true) : void cambiar(m))}
+        opciones={[
+          ['cuerpo', 'Sin pesa'],
+          ['pesa', 'Con pesa rusa'],
+        ]}
+      />
+      <p className="mt-1.5 px-1 text-[13px] text-zinc-500">{material === 'cuerpo' ? 'Calistenia: ejercicios con tu peso, sin saltos. Cuando tengas la pesa, cámbialo aquí.' : 'Pesa rusa alternando con ejercicios sin pesa.'}</p>
+      <Hoja abierta={hojaPesa} titulo="¿Qué pesa tienes?" onCerrar={() => setHojaPesa(false)}>
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {PESAS_POSIBLES.map((k) => (
+              <Chip key={k} activo={pesas.includes(k)} onClick={() => setPesas((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k].sort((a, b) => a - b)))}>
+                {k} kg
+              </Chip>
+            ))}
+          </div>
+          <button className="boton-primario h-12 w-full rounded-xl text-[17px]" disabled={!pesas.length} onClick={() => void cambiar('pesa', pesas)}>
+            Seguir
+          </button>
+        </div>
+      </Hoja>
+    </div>
+  )
+}
+
 function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) => void }) {
   const db = useDatos()
   const { avisar } = useInterfaz()
-  const sig = siguienteBici(perfil.nivel, db.sesiones)
+  const hoy = useHoy()
+  const sig = siguienteBici(perfil.nivel, db.sesiones, hoy)
   const ref = perfil.vatios_comodos
+  const vatios = useMemo(
+    () =>
+      db.sesiones
+        .filter((s) => s.tipo === 'bici' && s.bici && s.bici.vatios_medios > 0)
+        .sort((a, b) => a.inicio.localeCompare(b.inicio))
+        .slice(-24)
+        .map((s) => ({ fecha: s.fecha, valor: s.bici!.vatios_medios, detalle: `${s.bici!.vatios_medios} W de media en ${s.bici!.minutos} min${s.plantilla === PRUEBA_BICI.id ? '. Prueba de ritmo' : ''}` })),
+    [db.sesiones],
+  )
   const cambiarRef = async (v: number) => {
     const error = await intentar((d) => actualizarPerfil(d, { vatios_comodos: v }), 'Vatios de referencia')
     if (error) avisar(error)
@@ -133,7 +210,7 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
   return (
     <>
       <section className="tarjeta mb-5 space-y-3">
-        <p className="text-[13px] font-medium text-zinc-500 uppercase">Siguiente sesión guiada</p>
+        <p className="text-[13px] font-medium text-zinc-500 uppercase">{sig.prueba ? 'Toca la prueba de ritmo' : 'Siguiente sesión guiada'}</p>
         <div>
           <h2 className="text-[20px] font-bold">{sig.nombre}</h2>
           <p className="text-[15px] text-zinc-500">{sig.descripcion}</p>
@@ -146,10 +223,19 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
         </button>
       </section>
 
+      {vatios.length >= 2 && (
+        <Grupo titulo="Vatios medios" pie="Media de cada sesión. Cada 4 semanas toca una prueba de ritmo para ajustar tu ritmo cómodo.">
+          <div className="px-3 pt-3 pb-1">
+            <GraficoLinea puntos={vatios} unidad="W" color="var(--serie-bici)" etiqueta="Vatios medios de cada sesión de bici" />
+          </div>
+        </Grupo>
+      )}
+
       <Grupo titulo="Sesiones guiadas">
         {biciDeNivel(perfil.nivel).map((b) => (
           <Fila key={b.id} a={`/bici/${b.id}`} icono={<Bike className="size-6 text-[#34C759]" strokeWidth={1.75} />} texto={b.nombre} detalle={`${Math.round(duracionBici(b) / 60)} min. ${NOMBRE_NIVEL[b.nivel]}`} />
         ))}
+        <Fila a={`/bici/${PRUEBA_BICI.id}`} icono={<Bike className="size-6 text-[#FF9500]" strokeWidth={1.75} />} texto={PRUEBA_BICI.nombre} detalle="Ajusta tu ritmo cómodo con un dato medido" />
       </Grupo>
 
       <Grupo titulo="Tu ritmo cómodo" pie="Los vatios a los que puedes pedalear un buen rato hablando sin esfuerzo. De ahí salen los vatios de cada ritmo. Súbelo 5 W cuando las sesiones te resulten fáciles.">
@@ -172,13 +258,15 @@ function VistaBici({ perfil, onAbrir }: { perfil: Perfil; onAbrir: (a: string) =
 export function Programas() {
   const db = useDatos()
   const actual = db.perfil?.programa_id
+  const primero: Material = db.perfil && !db.perfil.con_pesa ? 'cuerpo' : 'pesa'
+  const orden: Material[] = primero === 'pesa' ? ['pesa', 'cuerpo'] : ['cuerpo', 'pesa']
   return (
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo="Programas" atras="Entrenar" inicio="/entrenar" />
-      {(['principiante', 'intermedio', 'avanzado'] as const).map((n) => (
-        <Grupo key={n} titulo={NOMBRE_NIVEL[n]}>
-          {PROGRAMAS.filter((p) => p.nivel === n).map((p) => (
-            <Fila key={p.id} a={`/entrenar/programa/${p.id}`} texto={p.nombre} detalle={`${p.semanas} semanas, ${p.sesionesSemana} sesiones por semana`} valor={p.id === actual ? 'En curso' : undefined} />
+      {orden.map((m) => (
+        <Grupo key={m} titulo={m === 'pesa' ? 'Con pesa rusa' : 'Sin pesa, calistenia'}>
+          {PROGRAMAS.filter((p) => p.material === m).map((p) => (
+            <Fila key={p.id} a={`/entrenar/programa/${p.id}`} texto={p.nombre} detalle={`${NOMBRE_NIVEL[p.nivel]}. ${p.semanas} semanas, ${p.sesionesSemana} sesiones por semana`} valor={p.id === actual ? 'En curso' : undefined} />
           ))}
         </Grupo>
       ))}
@@ -200,7 +288,9 @@ export function ProgramaDetalle() {
   const empezar = async () => {
     const ok = await confirmar({
       titulo: enCurso ? 'Volver a empezar' : `Empezar «${p.nombre}»`,
-      texto: enCurso ? 'El programa vuelve a la primera sesión. Lo ya hecho se queda en el historial.' : 'Tu próxima sesión de pesas será la primera de este programa. Lo ya hecho se queda en el historial.',
+      texto: enCurso
+        ? 'El programa vuelve a la primera sesión. Lo ya hecho se queda en el historial.'
+        : `Tu próxima sesión de ${p.material === 'pesa' ? 'pesa' : 'fuerza'} será la primera de este programa${p.material !== materialDe(db.perfil!) ? (p.material === 'pesa' ? ', ya con pesa rusa' : ', ya sin pesa') : ''}. Lo ya hecho se queda en el historial.`,
       aceptar: enCurso ? 'Volver a empezar' : 'Empezar',
     })
     if (!ok) return
@@ -213,7 +303,9 @@ export function ProgramaDetalle() {
   return (
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo={p.nombre} atras="Programas" inicio="/entrenar/programas" />
-      <p className="mb-1 text-[13px] font-medium text-zinc-500 uppercase">{NOMBRE_NIVEL[p.nivel]}</p>
+      <p className="mb-1 text-[13px] font-medium text-zinc-500 uppercase">
+        {NOMBRE_NIVEL[p.nivel]}. {p.material === 'pesa' ? 'Con pesa rusa' : 'Sin pesa'}
+      </p>
       <p className="mb-5 text-[17px]">{p.descripcion}</p>
       <Grupo titulo={`${p.semanas} semanas, ${p.sesionesSemana} sesiones por semana`} pie="Las sesiones se hacen en orden. Si un día no entrenas, la siguiente espera.">
         {p.sesiones.map((s, i) => {
@@ -276,7 +368,9 @@ export function Ejercicios() {
 export function EjercicioDetalle() {
   const { id = '' } = useParams()
   const db = useDatos()
+  const hoy = useHoy()
   const { avisar } = useInterfaz()
+  const evolucion = useMemo(() => (existeEjercicio(id) ? evolucionEjercicio(db.sesiones, id) : []), [db.sesiones, id])
   const historial = useMemo(
     () =>
       db.sesiones
@@ -294,6 +388,14 @@ export function EjercicioDetalle() {
     if (error) return avisar(error)
     avisar(`Usarás: ${e.variantes?.[v]}`)
   }
+  const molestia = db.perfil?.molestias.find((m) => m.ejercicio === id && m.hasta >= hoy)
+  const molesta = molestiaActiva(db.perfil?.molestias, id, hoy)
+  const marcar = async () => {
+    const error = await intentar((d) => (molesta ? quitarMolestia(d, id) : marcarMolestia(d, id, hoy)), molesta ? 'Molestia quitada' : 'Ejercicio que molesta')
+    if (error) return avisar(error)
+    avisar(molesta ? 'Vuelve a entrar en tus sesiones' : `Durante ${DIAS_MOLESTIA} días se cambia por algo más suave`)
+  }
+  const nivel = db.perfil?.progresion[id]?.nivel ?? 0
 
   // Por sesión: la mejor serie de cada día
   const porDia = new Map<string, (typeof historial)[number]>()
@@ -364,6 +466,31 @@ export function EjercicioDetalle() {
             )}
           </Grupo>
         )
+      )}
+      {evolucion.length >= 2 && (
+        <Grupo titulo="Evolución" pie={`Mejor serie de cada sesión${e.grupo === 'pesa' ? ', con su peso' : ''}. Al cambiar de variante, el número puede bajar: el ejercicio es más difícil.`}>
+          <div className="px-3 pt-3 pb-1">
+            <GraficoLinea
+              puntos={evolucion.map((x) => ({ fecha: x.fecha, valor: x.valor, detalle: `${x.segundos ? `${x.valor} s` : `${x.valor} repeticiones`}${x.kg ? ` con ${x.kg} kg` : ''}. ${nombreConVariante(e, x.variante)}` }))}
+              unidad={e.medida === 'segundos' ? 's' : 'repeticiones'}
+              color={e.grupo === 'pesa' ? 'var(--serie-pesas)' : 'var(--serie-peso)'}
+              etiqueta={`Evolución de ${e.nombre}`}
+              desdeCero
+            />
+          </div>
+        </Grupo>
+      )}
+      {nivel > 0 && (
+        <p className="-mt-3 mb-5 px-4 text-[13px] text-zinc-500">
+          Has subido {nivel} de {MAX_PROGRESION} pasos: {nivel * incrementoDe(e)} {e.medida === 'segundos' ? 's' : e.porLados ? 'por lado' : 'repeticiones'} más que el programa.
+        </p>
+      )}
+      {e.grupo !== 'movilidad' && (
+        <Grupo pie={molestia ? `Hasta el ${diaLargo(molestia.hasta)} se cambia por una variante más fácil o por otro ejercicio.` : `Si te molesta, durante ${DIAS_MOLESTIA} días se cambia por una variante más fácil o por un ejercicio que no cargue esa zona. Si es dolor, consulta a un médico.`}>
+          <button className={`fila justify-center text-[17px] ${molesta ? 'text-marca-700 dark:text-marca-500' : 'text-[#FF3B30]'}`} onClick={() => void marcar()}>
+            {molesta ? 'Ya no me molesta' : 'Me molesta'}
+          </button>
+        </Grupo>
       )}
       <Grupo titulo="Tu historial" pie={series ? `${plural(series, 'serie', 'series')} en total. Lo mejor: ${formatearNumero(mejor ?? 0)} ${e.medida === 'segundos' ? 's' : 'repeticiones'}.` : undefined}>
         {ultimos.length ? (

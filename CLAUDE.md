@@ -6,7 +6,7 @@ Versión del 7 de diciembre de 2026.
 
 ## Qué es
 
-App web privada de entrenamiento en casa para un único usuario, que se usa solo en el iPhone (optimizada para el iPhone 17). Rutinas con una pesa rusa alternadas con ejercicios sin pesa y sin saltos, sesiones de bici estática por vatios, seguimiento semanal, calorías del ejercicio y control del peso con proyección.
+App web privada de entrenamiento en casa para un único usuario, que se usa solo en el iPhone (optimizada para el iPhone 17). Rutinas con una pesa rusa alternadas con ejercicios sin pesa, o solo calistenia mientras no hay pesa, siempre sin saltos; sesiones de bici estática por vatios, seguimiento semanal, calorías del ejercicio y control del peso con proyección.
 
 Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo iOS. Lo que en PuchiFin ya está resuelto (almacén, copias, registro, actualización, hojas, interruptores, gestos) se reutiliza tal cual.
 
@@ -35,11 +35,12 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 - Si cambia el modelo de datos: subir `VERSION_ESQUEMA` en `src/lib/tipos.ts` y añadir la adaptación en `migrar()` de `src/datos/archivo.ts`, para que los archivos antiguos se sigan importando.
 - Cada versión publicada sube `version` en `package.json`, añade su entrada a `CHANGELOG.md` y de 3 a 5 líneas para el usuario en `public/novedades.json` (la más reciente arriba).
 - `registrar()` de `src/lib/registro.ts` anota errores y operaciones relevantes (sesión guardada, copia, restauración, exportación). El usuario lo ve y lo envía en Ajustes, Registro e incidencias: escribe qué ha pasado y lo copia o comparte junto con el registro para pegarlo en el chat; también lo puede borrar, con «Deshacer». Su texto no se guarda.
-- Tests unitarios para el plan de la semana, los pasos del entreno, las calorías, el peso, la semana, el catálogo y el archivo. Las pruebas de navegador (`npm run build` y después `npm run e2e`) recorren la app en un iPhone 17 simulado; toda pantalla o gesto nuevo importante se añade a `tests/e2e/app.e2e.ts`.
+- Tests unitarios para el plan de la semana, los pasos del entreno, la progresión, los descansos y las molestias (`src/lib/progresion.test.ts`), la evolución y el resumen del mes (`src/lib/evolucion.test.ts`), las calorías, el peso, la semana, el catálogo y el archivo. Las pruebas de navegador (`npm run build` y después `npm run e2e`) recorren la app en un iPhone 17 simulado; toda pantalla o gesto nuevo importante se añade a `tests/e2e/app.e2e.ts`.
 - Figuras: `npm run figuras -- salida.png [ids]` genera una hoja con la postura inicial, la intermedia y la final de cada ejercicio. Todo ejercicio nuevo necesita su figura en `src/figuras/poses.ts` (el test del catálogo lo exige).
 - Estilo iOS: hojas con `Hoja`, confirmaciones con `confirmar()`, listas agrupadas (`Grupo`, `Fila`), interruptores, controles segmentados, barra de pestañas flotante de cristal y vuelta atrás deslizando en las pantallas secundarias. Nada de emojis como iconos.
 - Ajustes es una lista agrupada con un apartado por pantalla (`/ajustes/:apartado`, como en PuchiFin), con engranaje en Hoy y en Progreso. Un apartado nuevo se añade a `APARTADOS` en `src/paginas/Ajustes.tsx`.
 - Desplazamiento: toda pantalla nueva empieza arriba y, al volver atrás, donde se dejó (`Estructura`, v0.3.0).
+- Material (v0.4.0): todo texto que hable de la sesión de fuerza usa `nombreFuerza(perfil)` («pesa» o «fuerza») y todo icono, `iconoFuerza(con_pesa)`. Un programa o una sesión suelta nueva lleva su `material`; con `pesa`, al menos un ejercicio con pesa (el test del catálogo lo comprueba).
 - iPhone 17: pantalla de 402 por 874 puntos, @3x, con isla dinámica. Respetar las zonas seguras (`env(safe-area-inset-*)`), campos de 16 px o más (sin zoom al escribir) y zonas táctiles de 44 puntos o más. En el entreno, botones de 56 a 64 puntos.
 - Si una decisión no está en la especificación, pregunta antes de asumir.
 - Mantén actualizado el apartado de estado de este fichero.
@@ -49,18 +50,20 @@ Es la app hermana de PuchiFin: mismo stack, mismas herramientas y mismo estilo i
 - v0.1.0 (07/12/2026): primera versión, publicada en GitHub Pages y pendiente de validar por el usuario. Detalle en `CHANGELOG.md`.
 - v0.2.0 (07/12/2026): sin días libres, la bici va detrás de un día de pesa (decisión del usuario).
 - v0.3.0 (07/12/2026), pedida por el usuario tras usarla: el detalle de un ejercicio ya no se abre a media página, Ajustes por apartados con engranaje también en Hoy, Registro e incidencias para pasar problemas al chat y copias de los 3 últimos días.
+- v0.4.0 (07/12/2026): las mejoras 1, 4 a 11, 13 y 14 elegidas por el usuario y modo sin pesa (el usuario aún no tiene la pesa: calistenia y bici hasta que la compre). Esquema 2: `con_pesa`, `descansos`, `molestias` y `progresion` en el perfil y `corta` en la sesión. Pendiente de validar por el usuario.
 
 # Parte 2. Especificación funcional
 
 ## 1. Usuario y material
 
-- Nivel bajo al empezar, una pesa rusa de 16 kg. Puede añadir más pesas en Ajustes; con varias, la app usa la ligera para hombros y brazos y la pesada para piernas y cadera.
+- Nivel bajo al empezar. Aún no tiene pesa rusa (07/12/2026): empieza con calistenia y bici y, si mantiene el ritmo, comprará una (16 kg previstos). Con varias pesas, la app usa la ligera para hombros y brazos y la pesada para piernas y cadera.
+- Con pesa o sin ella (`Perfil.con_pesa`, v0.4.0): se elige en el primer uso («Aún no tengo pesa»), en Entrenar y en Ajustes, Nivel y material. Cambiarlo pasa al programa de su nivel con ese material, desde la primera sesión; lo hecho queda en el historial.
 - Bici estática que marca vatios y tiempo.
 - Sin ruido ni saltos: la pesa siempre se deja apoyada en la esterilla.
 
 ## 2. Primer uso
 
-Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas y flexiones que salen), semana (sesiones y días preferidos; por defecto 3 de pesa los lunes, miércoles y viernes, y 2 de bici los martes y sábados; un día marcado en los dos es de pesa y bici), peso de hoy, objetivo opcional y vatios a ritmo cómodo (80 por defecto), y consejos antes de empezar.
+Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas o «Aún no tengo pesa», y flexiones que salen), semana (sesiones y días preferidos; por defecto 3 de pesa los lunes, miércoles y viernes, y 2 de bici los martes y sábados; un día marcado en los dos es de pesa y bici), peso de hoy, objetivo opcional y vatios a ritmo cómodo (80 por defecto), y consejos antes de empezar.
 
 ## 3. Plan de la semana y replanificación
 
@@ -73,25 +76,32 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas y flexiones qu
 - Si ya no caben todas las sesiones, la app lo dice.
 - Los programas avanzan por sesiones hechas, no por fechas: si un día no se entrena, la siguiente sesión espera.
 
-## 4. Pesa rusa y ejercicios sin pesa
+## 4. Ejercicios y programas, con pesa o sin ella
 
-- 32 ejercicios (con pesa, sin pesa y movilidad) con técnica, errores habituales, variantes y figura animada (`src/lib/ejercicios.ts`).
-- Los ejercicios sin pesa tienen una escalera de variantes (por ejemplo, flexiones en la pared, en una mesa, de rodillas, completas y con pausa); la elegida se recuerda.
-- Programas por nivel (`src/lib/programas.ts`): «Primeras 4 semanas» (principiante), «Fuerza y fondo» (intermedio) y «Una pesa, nivel alto». Sesiones de unos 20 a 30 minutos con calentamiento y estiramientos. Series alternas de pesa y sin pesa, circuitos y cada minuto.
-- Prueba de nivel al empezar y al terminar cada programa. Sesiones sueltas: exprés de 12 minutos, sin pesa y movilidad.
+- 38 ejercicios (con pesa, sin pesa y movilidad) con técnica, errores habituales, variantes y figura animada (`src/lib/ejercicios.ts`). En la v0.4.0 entran seis sin pesa: peso muerto a una pierna, sentadilla en la pared, Y, T y W boca abajo, sentadilla búlgara, flexiones en pica y barca.
+- Todos los ejercicios tienen una escalera de variantes, de más fácil a más difícil (por ejemplo, flexiones en la pared, en una mesa, de rodillas, completas y con pausa); la elegida se recuerda. Los de pesa, desde la v0.4.0, con variantes más difíciles con la misma pesa (pausas y bajadas lentas); la variante «Normal» se ve solo con el nombre.
+- Programas con pesa (`src/lib/programas.ts`): «Primeras 4 semanas» (principiante), «Fuerza y fondo» (intermedio) y «Una pesa, nivel alto». Sin pesa (v0.4.0): «Calistenia: primeras 4 semanas» (principiante) y «Calistenia: fuerza y fondo» (intermedio); el nivel avanzado sin pesa usa el segundo. Sesiones de unos 20 a 30 minutos con calentamiento y estiramientos. Series alternas, circuitos y cada minuto.
+- Prueba de nivel al empezar y al terminar cada programa, una por material (`PRUEBAS`). Sesiones sueltas: exprés de 12 minutos, con pesa o sin ella, sin pesa y movilidad (`sueltasDe`).
+- Pesa más pesada (v0.4.0): cuando un ejercicio de piernas o cadera con pesa está en su última variante y en el tope de la progresión, la app propone la pesa siguiente, 4 kg más (`sugerirPesa`, hasta 32 kg).
 
 ## 5. Entreno guiado
 
 - Pantalla completa, una cosa cada vez, con la figura animada, la técnica a un toque, cuenta atrás con pitidos, voz en español y la pantalla encendida.
 - Repeticiones: se ajustan antes de pulsar «Hecho». Por tiempo: 3 segundos para prepararse, cuenta atrás y aviso para cambiar de lado a la mitad. Pruebas: el máximo o cronómetro.
 - Pausa, saltar paso, terminar antes guardando lo hecho y salir sin guardar.
-- Al terminar: tiempo, calorías estimadas, kilos movidos y cómo ha ido (fácil, bien o duro).
+- Al terminar: tiempo, calorías estimadas, kilos movidos (sin pesa, series hechas) y cómo ha ido (fácil, bien o duro).
+- Descanso ajustable (v0.4.0): con −15 s y +15 s en cada descanso. Lo cambiado se recuerda para el descanso que va detrás de ese ejercicio, entre −60 y +120 s y nunca menos de 10 s (`Perfil.descansos`).
+- Sesión corta (v0.4.0): «Tengo 15 minutos» en Hoy y en Entrenar, y Completa o Corta antes de empezar, en sesiones de 18 minutos o más (`recortar`): calentamiento corto, la mitad de las series, una vuelta menos en los circuitos y la mitad de minutos en los de cada minuto. Cuenta como la sesión del programa.
+- Progresión por ejercicio (v0.4.0, `src/lib/progresion.ts`): dos sesiones seguidas fáciles en un ejercicio (todas las series al objetivo y la sesión marcada fácil, o alguna serie 2 repeticiones o 5 segundos por encima) suben un paso; dos duras lo bajan. Cada paso suma 2 repeticiones (1 si es por lados) o 5 segundos, hasta 3 pasos; en el tope se propone la variante siguiente. Cambiar de variante empieza la progresión de cero. No se aplica a pruebas, calentamientos ni estiramientos.
+- «Me molesta» (v0.4.0): en el entreno o en el detalle del ejercicio. Durante 14 días el ejercicio baja a la variante más fácil o, si no la hay, se cambia por otro que no cargue la zona (`arregloMolestia`). La app recuerda consultar a un médico si es dolor.
 
 ## 6. Bici estática
 
 - Sesiones guiadas por fases con vatios objetivo a partir del ritmo cómodo: suave 75 %, moderado 100 % y fuerte 135 %.
 - Al terminar se apuntan los vatios medios (propuestos con la sesión) y, si se quiere, las calorías que marca la bici. Si ha resultado fácil o dura, la app propone subir o bajar el ritmo cómodo 5 W.
 - También se puede apuntar una sesión sin guía: minutos y vatios medios.
+- Prueba de ritmo (v0.4.0): cada 4 semanas y al menos 4 sesiones de bici después de la anterior, la siguiente sesión guiada es la prueba (3 minutos suaves, 15 a ritmo cómodo y 2 suaves). Con los vatios de los 15 minutos se propone el nuevo ritmo cómodo.
+- Gráfico de los vatios medios de las últimas 24 sesiones en Entrenar, Bici.
 
 ## 7. Calorías
 
@@ -106,16 +116,21 @@ Cinco pasos: bienvenida y aviso de salud, nivel y material (pesas y flexiones qu
 - Fecha estimada para llegar al objetivo, con horquilla, y ritmo necesario si se pone fecha.
 - Lo que aporta el ejercicio (kcal por semana y kilos al mes, con 7.700 kcal por kilo) y simulador de calorías extra a la semana.
 - Avisos: bajar más del 1 % del peso por semana tres semanas seguidas, o tres semanas sin bajar.
+- Para llegar al objetivo (v0.4.0): estado (llegado, en camino, lento o parado; lento si se llega después de la fecha objetivo o, sin fecha, a menos de 0,2 kg por semana) y dos opciones con su efecto en kilos al mes y en la fecha: una sesión más de bici a la semana o 10 minutos más en cada sesión de bici. La primera se añade a la semana con un botón si cabe. La app recuerda que lo que más pesa es la comida.
 
 ## 9. Progreso
 
-- Racha de semanas cumplidas, gráfico de las últimas 12 semanas (calorías o minutos, pesa y bici), resumen de cada semana, pruebas de nivel, mejores marcas e historial con detalle, cambio del esfuerzo y borrado.
+- Racha de semanas cumplidas, gráfico de las últimas 12 semanas (calorías o minutos, fuerza y bici), resumen de cada semana, pruebas de nivel, mejores marcas e historial con detalle, cambio del esfuerzo y borrado.
+- Evolución por ejercicio (v0.4.0): en el detalle de cada ejercicio, la mejor serie de cada sesión en un gráfico (`evolucionEjercicio`). En Progreso, de la primera prueba de nivel a la última.
+- Resumen del mes (v0.4.0): este mes o el pasado (los cinco primeros días del mes, el pasado) con sesiones, minutos, calorías, semanas cumplidas, series o kilos movidos, vatios, mejoras y peso medio. Se comparte como imagen (1080 por 1350) desde la hoja de compartir; el peso solo si se activa.
+- Analizar con Claude (v0.4.0): texto de las últimas 8 semanas (nivel, plan, semanas, ejercicios, bici y, si se quiere, el peso) que se ve antes de enviarlo; abre claude.ai con el texto, o lo copia o comparte. Sin API ni coste.
 
 ## 10. Datos
 
 - Copia diaria en el iPhone, copia manual y copia antes de importar, restaurar o borrar. Se conservan las de los 3 últimos días (hoy y los dos anteriores) y las anteriores se borran solas (decisión del usuario, v0.3.0); siempre queda la más reciente y nunca más de 10 (`copiasSobrantes`).
 - Exportar e importar un archivo JSON. Importar sustituye todo y antes guarda una copia.
 - Datos de prueba (4 semanas inventadas) que se borran de una vez sin tocar lo real.
+- Aviso en Hoy (v0.4.0): con datos reales y 14 días sin exportar (o sin exportar nunca desde el primer dato), «Exportar» o «Más tarde», que lo aplaza 3 días.
 
 ## Fuera de esta versión
 

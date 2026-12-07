@@ -7,7 +7,7 @@ import { IconoPesa } from '../componentes/iconos'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { actualizarPerfil, borrarDatosPrueba, empezarDeCero, hayDatosPrueba } from '../datos/operaciones'
+import { actualizarPerfil, borrarDatosPrueba, cambiarMaterial, empezarDeCero, hayDatosPrueba } from '../datos/operaciones'
 import { resumenArchivo } from '../datos/archivo'
 import { compartirTexto, copiarTexto } from '../lib/compartir'
 import { exportarArchivo, hacerCopia, leerArchivoDeUsuario, leerCopia, listarCopias, restaurar, suscribirCopias, ultimaExportacion, type MetaCopia } from '../lib/copias'
@@ -15,14 +15,15 @@ import { crearDatosPrueba } from '../lib/datosPrueba'
 import { diaLargo, hora, INICIALES } from '../lib/fechas'
 import { plural } from '../lib/formato'
 import { NOMBRE_NIVEL } from '../lib/ejercicios'
-import { diasDobles, progresoPrograma, sesionesQueCaben } from '../lib/plan'
+import { diasDobles, nombreFuerza, progresoPrograma, sesionesQueCaben } from '../lib/plan'
+import { programaDeNivel } from '../lib/programas'
 import { borrarRegistro, entradasRegistro, MAX_ENTRADAS, registrar, restaurarRegistro, suscribirRegistro, textoRegistro } from '../lib/registro'
 import { decir, pitar, prepararAudio } from '../lib/sonido'
 import { aplicarTema, guardarTema, leerTema, type Tema } from '../lib/tema'
 import type { DiaSemana, Nivel, Perfil } from '../lib/tipos'
 import { APP_VERSION } from '../lib/version'
 
-const PESAS = [4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32]
+const PESAS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32]
 
 /**
  * Ajustes: lista agrupada al estilo del iPhone, con un apartado por pantalla (como en PuchiFin, v0.3.0).
@@ -43,7 +44,7 @@ export function Ajustes() {
     <div className="mx-auto max-w-lg">
       <BarraNavegacion titulo="Ajustes" atras={(state as { atras?: string } | null)?.atras ?? 'Progreso'} inicio="/" />
       <Grupo titulo="Tú y tu semana">
-        <Fila a="/ajustes/perfil" icono={<Baldosa color="#ea580c" icono={IconoPesa} />} texto="Nivel y pesas" valor={NOMBRE_NIVEL[perfil.nivel]} />
+        <Fila a="/ajustes/perfil" icono={<Baldosa color="#ea580c" icono={IconoPesa} />} texto="Nivel y material" valor={NOMBRE_NIVEL[perfil.nivel]} />
         <Fila a="/ajustes/semana" icono={<Baldosa color="#FF3B30" icono={CalendarDays} />} texto="Tu semana" valor={plural(total, 'sesión', 'sesiones')} />
       </Grupo>
       <Grupo titulo="App">
@@ -80,7 +81,7 @@ function Baldosa({ color, icono: Icono }: { color: string; icono: ComponentType<
 }
 
 const APARTADOS: Record<string, string> = {
-  perfil: 'Nivel y pesas',
+  perfil: 'Nivel y material',
   semana: 'Tu semana',
   guiado: 'Pitidos y voz',
   apariencia: 'Apariencia',
@@ -118,11 +119,24 @@ type Cambiar = (c: Partial<Perfil>, descripcion: string) => Promise<void>
 
 function Perfil_({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
   const db = useDatos()
+  const { avisar, confirmar } = useInterfaz()
   const progreso = progresoPrograma(perfil, db.sesiones)
   const alternar = (kg: number) => {
     const pesas = perfil.pesas.includes(kg) ? perfil.pesas.filter((p) => p !== kg) : [...perfil.pesas, kg]
-    if (!pesas.length) return
+    if (!pesas.length && perfil.con_pesa) return
     void cambiar({ pesas }, 'Pesas')
+  }
+  const conPesa = async (v: boolean) => {
+    const prog = programaDeNivel(perfil.nivel, v ? 'pesa' : 'cuerpo')
+    const ok = await confirmar({
+      titulo: v ? 'Entrenar con pesa rusa' : 'Entrenar sin pesa',
+      texto: `Tu programa pasa a «${prog.nombre}», desde la primera sesión. Lo ya hecho se queda en el historial.`,
+      aceptar: 'Cambiar',
+    })
+    if (!ok) return
+    const error = await intentar((d) => cambiarMaterial(d, v, undefined, v && !perfil.pesas.length ? [16] : undefined), v ? 'Material: con pesa' : 'Material: sin pesa')
+    if (error) return avisar(error)
+    avisar(v && !perfil.pesas.length ? 'Marca abajo qué pesa tienes' : `Programa: ${prog.nombre}`)
   }
   return (
     <>
@@ -141,14 +155,17 @@ function Perfil_({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
         </div>
         <Fila a="/entrenar/programas" texto="Programa" valor={progreso.programa.nombre} />
       </Grupo>
-      <Grupo titulo="Tus pesas rusas" pie="Con una sola pesa se usa siempre esa. Con varias, la más ligera para hombros y brazos, y la más pesada para piernas y cadera.">
-        <div className="flex flex-wrap gap-2 px-4 py-3">
-          {PESAS.map((kg) => (
-            <Chip key={kg} activo={perfil.pesas.includes(kg)} onClick={() => alternar(kg)}>
-              {kg} kg
-            </Chip>
-          ))}
-        </div>
+      <Grupo titulo="Material" pie={perfil.con_pesa ? 'Con una sola pesa se usa siempre esa. Con varias, la más ligera para hombros y brazos, y la más pesada para piernas y cadera.' : 'Sin pesa, los programas son de calistenia: ejercicios con tu peso, sin saltos.'}>
+        <FilaInterruptor texto="Tengo pesa rusa" nota={perfil.con_pesa ? undefined : "Ahora entrenas sin pesa"} activo={perfil.con_pesa} onCambio={(v) => void conPesa(v)} />
+        {perfil.con_pesa && (
+          <div className="flex flex-wrap gap-2 px-4 py-3">
+            {PESAS.map((kg) => (
+              <Chip key={kg} activo={perfil.pesas.includes(kg)} onClick={() => alternar(kg)}>
+                {kg} kg
+              </Chip>
+            ))}
+          </div>
+        )}
       </Grupo>
     </>
   )
@@ -182,14 +199,16 @@ function Semana({ perfil, cambiar }: { perfil: Perfil; cambiar: Cambiar }) {
   const caben = sesionesQueCaben(perfil)
   const pie = [
     `${plural(total, 'sesión', 'sesiones')} por semana.`,
-    dobles ? `${dobles === 1 ? 'Un día marcado en los dos es' : `${dobles} días marcados en los dos son`} de pesa y bici: primero la pesa y después la bici.` : 'Marca un día en los dos para hacer pesa y bici ese día.',
+    dobles
+      ? `${dobles === 1 ? 'Un día marcado en los dos es' : `${dobles} días marcados en los dos son`} de ${nombreFuerza(perfil)} y bici: primero la ${nombreFuerza(perfil)} y después la bici.`
+      : `Marca un día en los dos para hacer ${nombreFuerza(perfil)} y bici ese día.`,
     'Los días son preferencias: si un día no puedes, el resto de la semana se recoloca sola.',
     total > 6 && total - dobles > 6 ? 'Deja al menos un día de descanso.' : '',
   ]
   return (
     <Grupo titulo="Tu semana" pie={pie.filter(Boolean).join(' ')}>
       <div className="px-4 pt-3 pb-2">
-        <p className="mb-2 text-[15px]">Pesa y cuerpo</p>
+        <p className="mb-2 text-[15px]">{perfil.con_pesa ? 'Pesa y cuerpo' : 'Fuerza sin pesa'}</p>
         <Contador valor={perfil.sesiones_pesas} onCambio={(v) => void cambiar({ sesiones_pesas: v }, 'Sesiones de pesas')} min={0} max={Math.min(6, caben - perfil.sesiones_bici)} etiqueta="sesiones de pesas por semana" />
       </div>
       <Dias etiqueta="Días de pesas" valor={perfil.dias_pesas} otros={perfil.dias_bici} onCambio={(d) => void cambiar({ dias_pesas: d }, 'Días de pesas')} />

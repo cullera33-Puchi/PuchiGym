@@ -515,10 +515,10 @@ export function Interruptor({ activo, onCambio, etiqueta, disabled }: { activo: 
 
 export function FilaInterruptor({ texto, nota, activo, onCambio }: { texto: string; nota?: string; activo: boolean; onCambio: (v: boolean) => void }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="fila">
       <div className="min-w-0 flex-1">
-        <p className="text-sm">{texto}</p>
-        {nota && <p className="text-xs text-zinc-500">{nota}</p>}
+        <p className="text-[17px]">{texto}</p>
+        {nota && <p className="text-[13px] text-zinc-500">{nota}</p>}
       </div>
       <Interruptor activo={activo} onCambio={onCambio} etiqueta={texto} />
     </div>

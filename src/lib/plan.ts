@@ -6,8 +6,8 @@
  * resto de la semana se recoloca solo. El programa avanza por sesiones hechas: la siguiente espera.
  */
 import { lunesDe, sumarDias } from './fechas'
-import { PRUEBA, programa, programaDeNivel, type Plantilla, type Programa } from './programas'
-import type { CambioPlan, DiaSemana, Perfil, Sesion, TipoDia } from './tipos'
+import { PRUEBAS, programa, programaDeNivel, type Plantilla, type Programa } from './programas'
+import type { CambioPlan, DiaSemana, Material, Perfil, Sesion, TipoDia } from './tipos'
 
 export type EstadoDia = 'hecho' | 'hoy' | 'pendiente' | 'sin hacer' | 'descanso'
 
@@ -176,8 +176,14 @@ export interface Progreso {
   terminado: boolean
 }
 
-export function progresoPrograma(perfil: Pick<Perfil, 'programa_id' | 'programa_desde' | 'nivel'>, sesiones: Sesion[]): Progreso {
-  const p = programa(perfil.programa_id) ?? programaDeNivel(perfil.nivel)
+/** Material con el que entrena: pesa rusa o solo el cuerpo */
+export const materialDe = (perfil: Pick<Perfil, 'con_pesa'>): Material => (perfil.con_pesa ? 'pesa' : 'cuerpo')
+
+/** Cómo se llama el entreno de fuerza en pantalla: «pesa» con pesa rusa y «fuerza» sin ella */
+export const nombreFuerza = (perfil: Pick<Perfil, 'con_pesa'> | null | undefined): 'pesa' | 'fuerza' => (perfil && !perfil.con_pesa ? 'fuerza' : 'pesa')
+
+export function progresoPrograma(perfil: Pick<Perfil, 'programa_id' | 'programa_desde' | 'nivel' | 'con_pesa'>, sesiones: Sesion[]): Progreso {
+  const p = programa(perfil.programa_id) ?? programaDeNivel(perfil.nivel, materialDe(perfil))
   const hechas = sesiones.filter((s) => s.tipo === 'pesas' && !s.prueba && s.programa_id === p.id && s.inicio >= perfil.programa_desde).length
   const total = p.sesiones.length
   const terminado = hechas >= total
@@ -191,15 +197,17 @@ export function progresoPrograma(perfil: Pick<Perfil, 'programa_id' | 'programa_
   }
 }
 
-export function hayPrueba(sesiones: Sesion[]): boolean {
-  return sesiones.some((s) => s.plantilla === PRUEBA.id && !s.prueba)
+/** Ya hay una prueba de nivel con ese material (al pasar a la pesa, se hace la suya) */
+export function hayPrueba(sesiones: Sesion[], material: Material = 'pesa'): boolean {
+  return sesiones.some((s) => s.plantilla === PRUEBAS[material].id && !s.prueba)
 }
 
 export type Siguiente = { tipo: 'prueba'; plantilla: Plantilla } | { tipo: 'programa'; plantilla: Plantilla; progreso: Progreso } | { tipo: 'fin'; progreso: Progreso }
 
 /** La próxima sesión de pesas: la prueba inicial, la siguiente del programa o el aviso de programa terminado */
 export function siguientePesas(perfil: Perfil, sesiones: Sesion[]): Siguiente {
-  if (!hayPrueba(sesiones)) return { tipo: 'prueba', plantilla: PRUEBA }
+  const material = materialDe(perfil)
+  if (!hayPrueba(sesiones, material)) return { tipo: 'prueba', plantilla: PRUEBAS[material] }
   const progreso = progresoPrograma(perfil, sesiones)
   if (progreso.siguiente) return { tipo: 'programa', plantilla: progreso.siguiente, progreso }
   return { tipo: 'fin', progreso }

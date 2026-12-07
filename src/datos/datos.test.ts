@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { crearDatosPrueba } from '../lib/datosPrueba'
-import { basePrueba, perfilPrueba } from '../lib/perfilPrueba'
+import { basePrueba, perfilPrueba, sesionPrueba } from '../lib/perfilPrueba'
 import { leerArchivo, migrar, serializar } from './archivo'
-import { actualizarPerfil, apuntarPeso, borrarDatosPrueba, ErrorDatos, fijarDiaPlan, guardarPerfil, hayDatosPrueba } from './operaciones'
+import { actualizarPerfil, apuntarPeso, borrarDatosPrueba, cambiarMaterial, elegirVariante, empezarPrograma, ErrorDatos, fijarDiaPlan, guardarPerfil, hayDatosPrueba, marcarMolestia, quitarMolestia, terminarSesion } from './operaciones'
 
 describe('operaciones', () => {
   it('una pesada por día: la nueva sustituye a la anterior', () => {
@@ -38,6 +38,66 @@ describe('operaciones', () => {
   })
 })
 
+describe('sin pesa y con pesa', () => {
+  const ahora = '2026-12-07T10:00:00.000Z'
+
+  it('pasar a sin pesa cambia al programa de calistenia de su nivel y empieza de cero', () => {
+    const db = cambiarMaterial(basePrueba(), false, ahora)
+    expect(db.perfil).toMatchObject({ con_pesa: false, programa_id: 'calistenia-inicio', programa_desde: ahora, pesas: [16] })
+    // Volver a la pesa conserva las pesas que ya había
+    expect(cambiarMaterial(db, true, ahora).perfil).toMatchObject({ con_pesa: true, programa_id: 'primeras-4-semanas', pesas: [16] })
+    // Sin cambios, nada cambia
+    expect(cambiarMaterial(db, false, ahora)).toBe(db)
+  })
+
+  it('con pesa hace falta alguna; sin pesa, no', () => {
+    const sinPesas = guardarPerfil(basePrueba(), perfilPrueba({ con_pesa: false, pesas: [], programa_id: 'calistenia-inicio' }))
+    expect(sinPesas.perfil?.pesas).toEqual([])
+    expect(() => cambiarMaterial(sinPesas, true, ahora)).toThrow('Indica qué pesa tienes')
+    expect(cambiarMaterial(sinPesas, true, ahora, [12]).perfil).toMatchObject({ con_pesa: true, pesas: [12], programa_id: 'primeras-4-semanas' })
+    expect(() => empezarPrograma(sinPesas, 'una-pesa-avanzado', ahora)).toThrow(/Añade tu pesa/)
+  })
+
+  it('el programa tiene que ser del material elegido', () => {
+    expect(() => guardarPerfil(basePrueba(), perfilPrueba({ con_pesa: false, programa_id: 'primeras-4-semanas' }))).toThrow('Ese programa necesita pesa rusa')
+    expect(() => guardarPerfil(basePrueba(), perfilPrueba({ programa_id: 'calistenia-inicio' }))).toThrow('Ese programa es sin pesa')
+    // Empezar un programa del otro material cambia el material
+    expect(empezarPrograma(basePrueba(), 'calistenia-fuerza', ahora).perfil).toMatchObject({ con_pesa: false, programa_id: 'calistenia-fuerza' })
+  })
+})
+
+describe('lo que la app aprende', () => {
+  it('cambiar de variante empieza de cero la progresión de ese ejercicio', () => {
+    const db = guardarPerfil(basePrueba(), perfilPrueba({ variantes: { flexiones: 1 }, progresion: { flexiones: { nivel: 2, desde: '' }, sentadilla: { nivel: 1, desde: '' } } }))
+    expect(elegirVariante(db, 'flexiones', 1).perfil?.progresion.flexiones?.nivel).toBe(2)
+    expect(elegirVariante(db, 'flexiones', 2).perfil?.progresion).toEqual({ sentadilla: { nivel: 1, desde: '' } })
+  })
+
+  it('me molesta: 14 días, sin repetir, y se puede quitar', () => {
+    let db = marcarMolestia(basePrueba(), 'flexiones', '2026-12-07')
+    db = marcarMolestia(db, 'flexiones', '2026-12-08')
+    expect(db.perfil?.molestias).toEqual([{ ejercicio: 'flexiones', hasta: '2026-12-22' }])
+    expect(() => marcarMolestia(db, 'no-existe', '2026-12-08')).toThrow(ErrorDatos)
+    expect(quitarMolestia(db, 'flexiones').perfil?.molestias).toEqual([])
+  })
+
+  it('al terminar una sesión se guardan la progresión y los descansos', () => {
+    const serie = (reps: number) => ({ ejercicio: 'flexiones', variante: 1, kg: null, reps, segundos: null, objetivo: 6 })
+    const s1 = sesionPrueba('2026-12-07', 'pesas', { plantilla: 'cal-a', esfuerzo: 'facil', series: [serie(6), serie(6)] })
+    const s2 = sesionPrueba('2026-12-09', 'pesas', { plantilla: 'cal-b', esfuerzo: 'facil', series: [serie(7), serie(6)] })
+    let db = terminarSesion(basePrueba(), s1, { flexiones: 15 })
+    expect(db.perfil?.descansos).toEqual({ flexiones: 15 })
+    expect(db.perfil?.progresion).toEqual({})
+    db = terminarSesion(db, s2, { flexiones: 15, sentadilla: -15 })
+    expect(db.sesiones).toHaveLength(2)
+    expect(db.perfil?.descansos).toEqual({ flexiones: 30, sentadilla: -15 })
+    expect(db.perfil?.progresion.flexiones).toEqual({ nivel: 1, desde: s2.inicio })
+    // Los datos de prueba no enseñan nada
+    const falsa = sesionPrueba('2026-12-10', 'pesas', { plantilla: 'cal-c', esfuerzo: 'facil', series: [serie(9)], prueba: true })
+    expect(terminarSesion(db, falsa, { flexiones: 60 }).perfil).toEqual(db.perfil)
+  })
+})
+
 describe('archivo', () => {
   it('exportar e importar deja todo igual', () => {
     const db = crearDatosPrueba(basePrueba(), '2026-12-07')
@@ -56,5 +116,14 @@ describe('archivo', () => {
     expect(d.perfil).toMatchObject({ programa_id: 'primeras-4-semanas', variantes: {}, sonido: true, voz: true })
     expect(d.sesiones).toEqual([])
     expect(d.cambios_plan).toEqual([])
+  })
+
+  it('un archivo del esquema 1 se lee con pesa y sin nada aprendido', () => {
+    const { con_pesa: _c, descansos: _d, molestias: _m, progresion: _p, ...v1 } = perfilPrueba({ variantes: { flexiones: 2 } })
+    const d = migrar({ esquema: 1, perfil: v1 as never, sesiones: [], pesadas: [], cambios_plan: [] })
+    expect(d.esquema).toBe(2)
+    expect(d.perfil).toMatchObject({ con_pesa: true, descansos: {}, molestias: [], progresion: {}, variantes: { flexiones: 2 }, programa_id: 'primeras-4-semanas' })
+    // Un programa que ya no existe, sin pesa, pasa al de calistenia de su nivel
+    expect(migrar({ perfil: perfilPrueba({ con_pesa: false, programa_id: 'no-existe' }) }).perfil?.programa_id).toBe('calistenia-inicio')
   })
 })

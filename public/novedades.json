@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.4.0",
+    "fecha": "2026-12-07",
+    "cambios": [
+      "Sin pesa: programas de calistenia para empezar ya con tu peso y la bici. Cuando compres la pesa, cámbialo en Entrenar.",
+      "El entreno aprende: sube las repeticiones cuando te resulta fácil, recuerda tus descansos y, si algo te molesta, lo cambia durante 14 días.",
+      "«Tengo 15 minutos» para hacer una sesión corta que cuenta para el programa.",
+      "Progreso: evolución de cada ejercicio, resumen del mes para compartir y «Analizar con Claude».",
+      "Bici: prueba de ritmo cada 4 semanas y gráfico de vatios. Peso: qué hacer para llegar antes a tu objetivo."
+    ]
+  },
+  {
     "version": "0.3.0",
     "fecha": "2026-12-07",
     "cambios": [

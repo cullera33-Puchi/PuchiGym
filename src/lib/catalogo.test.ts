@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { FIGURAS } from '../figuras/poses'
 import { BICI } from './bici'
 import { EJERCICIOS, existeEjercicio } from './ejercicios'
-import { PROGRAMAS, PRUEBA, SUELTAS } from './programas'
+import { PROGRAMAS, PRUEBA, PRUEBA_CUERPO, SUELTAS, usaPesa } from './programas'
 
 describe('catálogo', () => {
-  const plantillas = [...PROGRAMAS.flatMap((p) => p.sesiones), ...SUELTAS, PRUEBA]
+  const plantillas = [...PROGRAMAS.flatMap((p) => p.sesiones), ...SUELTAS, PRUEBA, PRUEBA_CUERPO]
 
   it('identificadores únicos', () => {
     const ids = plantillas.map((p) => p.id)
@@ -28,6 +28,12 @@ describe('catálogo', () => {
       expect(e.tecnica.length, e.id).toBeGreaterThanOrEqual(2)
       if (e.variantes) expect(e.inicial ?? 0, e.id).toBeLessThan(e.variantes.length)
     }
+  })
+
+  it('los programas sin pesa y su prueba no usan la pesa', () => {
+    for (const p of PROGRAMAS.filter((x) => x.material === 'cuerpo')) for (const s of p.sesiones) expect(usaPesa(s), s.id).toBe(false)
+    expect(usaPesa(PRUEBA_CUERPO)).toBe(false)
+    for (const p of PROGRAMAS.filter((x) => x.material === 'pesa')) expect(p.sesiones.some(usaPesa), p.id).toBe(true)
   })
 
   it('nada de saltos ni golpes', () => {

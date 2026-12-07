@@ -245,6 +245,40 @@ export function ultimaExportacion(): string | null {
   }
 }
 
+/** Días sin exportar a partir de los que Hoy recuerda guardar una copia fuera del iPhone */
+export const DIAS_AVISO_EXPORTAR = 14
+/** «Más tarde» aplaza el aviso estos días */
+export const DIAS_POSPONER_AVISO = 3
+const CLAVE_POSPUESTO = 'puchigym-aviso-exportar'
+
+/**
+ * Hay que recordar exportar: hay datos reales y no se han exportado nunca o hace DIAS_AVISO_EXPORTAR días
+ * o más (contando desde el primer dato real si nunca se exportó), y el aviso no está aplazado.
+ */
+export function tocaAvisoExportar(primerDatoReal: string | null, ultima: string | null, pospuestoHasta: string | null, hoy: string): boolean {
+  if (!primerDatoReal) return false
+  if (pospuestoHasta && pospuestoHasta >= hoy) return false
+  const desde = ultima ? ultima.slice(0, 10) : primerDatoReal
+  return sumarDias(desde, DIAS_AVISO_EXPORTAR) <= hoy
+}
+
+export function avisoExportarPospuesto(): string | null {
+  try {
+    return localStorage.getItem(CLAVE_POSPUESTO)
+  } catch {
+    return null
+  }
+}
+
+export function posponerAvisoExportar(hoy = hoyIso()): void {
+  try {
+    localStorage.setItem(CLAVE_POSPUESTO, sumarDias(hoy, DIAS_POSPONER_AVISO))
+  } catch {
+    // sin almacenamiento
+  }
+  avisarCambio()
+}
+
 export async function leerArchivoDeUsuario(archivo: File): Promise<ArchivoPuchiGym> {
   return leerArchivo(await archivo.text())
 }

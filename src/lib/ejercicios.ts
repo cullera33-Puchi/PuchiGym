@@ -47,8 +47,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Sube empujando el suelo y aprieta el glúteo arriba, sin echarte hacia atrás.',
     ],
     errores: ['Redondear la espalda al bajar.', 'Doblar mucho las rodillas, como en una sentadilla.'],
-    facil: 'Pesa encima de un libro o un escalón para no bajar tanto.',
-    dificil: 'Peso muerto a una pierna.',
+    variantes: ['Con la pesa sobre un libro o un escalón', 'Normal', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
   },
   {
     id: 'sentadilla-goblet',
@@ -65,8 +65,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Baja hasta donde mantengas la espalda recta y sube empujando con todo el pie.',
     ],
     errores: ['Levantar los talones.', 'Juntar las rodillas al subir.'],
-    facil: 'Sentarte y levantarte de una silla con la pesa al pecho.',
-    dificil: 'Con pausa de 2 segundos abajo.',
+    variantes: ['Hasta sentarte en una silla', 'Normal', 'Con pausa de 2 segundos abajo', 'Lenta, 3 segundos al bajar'],
+    inicial: 1,
   },
   {
     id: 'remo',
@@ -83,8 +83,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Baja despacio hasta estirar el brazo.',
     ],
     errores: ['Girar el tronco para subir la pesa.', 'Encoger el hombro hacia la oreja.'],
-    facil: 'Apoya la mano libre en una silla.',
-    dificil: 'Con pausa de 1 segundo arriba.',
+    variantes: ['Con la mano libre en una silla', 'Normal', 'Con pausa de 1 segundo arriba', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
   },
   {
     id: 'puente-pesa',
@@ -101,8 +101,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Baja despacio sin dejar caer la pesa.',
     ],
     errores: ['Arquear la zona lumbar arriba.', 'Empujar con las puntas en lugar de con los talones.'],
-    facil: 'Sin pesa.',
-    dificil: 'Con pausa de 2 segundos arriba.',
+    variantes: ['Sin pesa', 'Normal', 'Con pausa de 2 segundos arriba'],
+    inicial: 1,
   },
   {
     id: 'paseo-maleta',
@@ -119,8 +119,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Cambia de mano a mitad de tiempo.',
     ],
     errores: ['Inclinarte hacia el lado de la pesa.', 'Dejar que el hombro baje.'],
-    facil: 'Quieto, sin caminar.',
-    dificil: 'Más tiempo por lado.',
+    variantes: ['Quieto, sin caminar', 'Normal'],
+    inicial: 1,
   },
   {
     id: 'swing',
@@ -155,8 +155,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Baja despacio hasta apoyar el codo en el suelo.',
     ],
     errores: ['Doblar la muñeca hacia atrás.', 'Dejar caer el codo de golpe.'],
-    facil: 'Flexiones con las manos en una mesa.',
-    dificil: 'Con pausa de 2 segundos con el codo en el suelo.',
+    variantes: ['Normal', 'Con pausa de 2 segundos con el codo en el suelo', 'Lento, 3 segundos al bajar'],
+    inicial: 0,
   },
   {
     id: 'halo',
@@ -191,8 +191,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Vuelve empujando con la pierna de delante.',
     ],
     errores: ['Dejar que la rodilla de delante se vaya hacia dentro.', 'Inclinar el tronco hacia delante.'],
-    facil: 'Zancada sin pesa, agarrado a una silla.',
-    dificil: 'Con pausa abajo.',
+    variantes: ['Con una mano en la pared', 'Normal', 'Con pausa abajo'],
+    inicial: 1,
   },
   {
     id: 'peso-muerto-una-pierna',
@@ -209,8 +209,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Vuelve arriba apretando el glúteo de la pierna de apoyo.',
     ],
     errores: ['Abrir la cadera hacia un lado.', 'Redondear la espalda.'],
-    facil: 'Apoyando la punta del pie de atrás en el suelo.',
-    dificil: 'Más lento, 3 segundos al bajar.',
+    variantes: ['Con la punta del pie de atrás en el suelo', 'Normal', 'Lento, 3 segundos al bajar'],
+    inicial: 1,
   },
   {
     id: 'swing-una-mano',
@@ -245,8 +245,8 @@ export const EJERCICIOS: Ejercicio[] = [
       'Baja despacio a la posición del hombro. Mira antes la altura del techo.',
     ],
     errores: ['Arquear la espalda para subir.', 'Abrir el codo hacia fuera al empezar.'],
-    facil: 'Press en suelo.',
-    dificil: 'Con pausa arriba.',
+    variantes: ['Normal', 'Con pausa arriba', 'Lento, 3 segundos al bajar'],
+    inicial: 0,
   },
   {
     id: 'levantamiento-turco',
@@ -497,6 +497,115 @@ export const EJERCICIOS: Ejercicio[] = [
     variantes: ['Quieto', 'Avanzando y retrocediendo'],
     inicial: 0,
   },
+  // Calistenia sin pesa (v0.4.0): lo que hace falta para entrenar solo con el cuerpo
+  {
+    id: 'bisagra-una-pierna',
+    nombre: 'Peso muerto a una pierna sin pesa',
+    grupo: 'cuerpo',
+    zona: 'cadera',
+    nivel: 'principiante',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Glúteo, parte de atrás del muslo y equilibrio',
+    tecnica: [
+      'De pie sobre una pierna, con la rodilla un poco doblada y las manos en la cadera.',
+      'Inclina el tronco y lleva la otra pierna hacia atrás, en línea con la espalda.',
+      'Vuelve arriba apretando el glúteo de la pierna de apoyo.',
+    ],
+    errores: ['Abrir la cadera hacia un lado.', 'Redondear la espalda.'],
+    variantes: ['Con la punta del pie de atrás en el suelo', 'Con la pierna en el aire', 'Lento, 3 segundos al bajar'],
+    inicial: 0,
+  },
+  {
+    id: 'sentadilla-pared',
+    nombre: 'Sentadilla en la pared',
+    grupo: 'cuerpo',
+    zona: 'piernas',
+    nivel: 'principiante',
+    porLados: false,
+    medida: 'segundos',
+    musculos: 'Muslos y glúteo',
+    tecnica: [
+      'Espalda apoyada en la pared y pies un paso por delante, a la anchura de la cadera.',
+      'Baja deslizando la espalda por la pared hasta doblar las rodillas.',
+      'Aguanta respirando, con el peso en los talones.',
+    ],
+    errores: ['Rodillas por delante de las puntas de los pies.', 'Despegar la espalda de la pared.'],
+    variantes: ['Poco agachado', 'Con los muslos paralelos al suelo'],
+    inicial: 0,
+  },
+  {
+    id: 'ytw',
+    nombre: 'Y, T y W boca abajo',
+    grupo: 'cuerpo',
+    zona: 'tiron',
+    nivel: 'principiante',
+    porLados: false,
+    medida: 'reps',
+    musculos: 'Espalda alta y hombros',
+    tecnica: [
+      'Tumbado boca abajo, con la frente apoyada en una toalla doblada.',
+      'Despega los brazos del suelo formando una Y, después una T y después una W.',
+      'Junta las escápulas en cada letra. Las tres letras son una repetición.',
+    ],
+    errores: ['Levantar la cabeza y forzar el cuello.', 'Subir los brazos con impulso.'],
+    variantes: ['Sin pausa', 'Con pausa de 2 segundos en cada letra'],
+    inicial: 0,
+  },
+  {
+    id: 'sentadilla-bulgara',
+    nombre: 'Sentadilla búlgara',
+    grupo: 'cuerpo',
+    zona: 'piernas',
+    nivel: 'intermedio',
+    porLados: true,
+    medida: 'reps',
+    musculos: 'Piernas y glúteo',
+    tecnica: [
+      'De espaldas a una silla o al sofá, apoya el empeine de un pie en el asiento.',
+      'Baja en vertical con la pierna de delante hasta que la rodilla de atrás casi toque el suelo.',
+      'Sube empujando con el talón de delante.',
+    ],
+    errores: ['Poner el pie de delante demasiado cerca.', 'Dejar que la rodilla de delante se vaya hacia dentro.'],
+    variantes: ['Con una mano en la pared', 'Sin apoyo', 'Lenta, 3 segundos al bajar'],
+    inicial: 0,
+  },
+  {
+    id: 'pica',
+    nombre: 'Flexiones en pica',
+    grupo: 'cuerpo',
+    zona: 'empuje',
+    nivel: 'intermedio',
+    porLados: false,
+    medida: 'reps',
+    musculos: 'Hombros y brazos',
+    tecnica: [
+      'Manos a la anchura de los hombros y la cadera alta, como una V invertida.',
+      'Dobla los codos y lleva la cabeza hacia el suelo, por delante de las manos.',
+      'Empuja hasta estirar los brazos sin bajar la cadera.',
+    ],
+    errores: ['Bajar la cadera hasta convertirla en una flexión normal.', 'Abrir mucho los codos.'],
+    variantes: ['Con las manos en una silla', 'Con las manos en el suelo', 'Con pausa abajo'],
+    inicial: 0,
+  },
+  {
+    id: 'barca',
+    nombre: 'Barca',
+    grupo: 'cuerpo',
+    zona: 'abdomen',
+    nivel: 'intermedio',
+    porLados: false,
+    medida: 'segundos',
+    musculos: 'Abdomen',
+    tecnica: [
+      'Tumbado boca arriba, pega la zona lumbar al suelo.',
+      'Despega un poco los hombros y las piernas, con los brazos estirados junto a las piernas.',
+      'Aguanta respirando sin despegar la zona lumbar.',
+    ],
+    errores: ['Arquear la zona lumbar.', 'Tirar del cuello con la cabeza.'],
+    variantes: ['Con las rodillas dobladas', 'Con una pierna estirada', 'Con las dos piernas estiradas'],
+    inicial: 0,
+  },
   // ---------------------------------------------------------------- Movilidad, calentamiento y estiramientos
   {
     id: 'gato-camello',
@@ -584,10 +693,16 @@ export function existeEjercicio(id: string): boolean {
   return POR_ID.has(id)
 }
 
+/** Variante sin cambios sobre el ejercicio tal cual: no se añade al nombre */
+export const VARIANTE_NORMAL = 'Normal'
+
 /** Nombre con la variante, si la tiene: «Flexiones de rodillas» */
 export function nombreConVariante(e: Ejercicio, variante: number | null | undefined): string {
   if (!e.variantes || variante === null || variante === undefined) return e.nombre
   const v = e.variantes[Math.min(Math.max(0, variante), e.variantes.length - 1)]
+  if (v === VARIANTE_NORMAL) return e.nombre
+  // «Sentadilla libre» en lugar de «Sentadilla: sentadilla libre»
+  if (v.toLowerCase().startsWith(e.nombre.toLowerCase())) return v
   return `${e.nombre}: ${v.charAt(0).toLowerCase()}${v.slice(1)}`
 }
 

@@ -1,17 +1,22 @@
-import { Bike, Check, Flame, Settings, Trash2 } from 'lucide-react'
+import { BicepsFlexed, Bike, Check, Flame, MessageSquareText, Settings, Share, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Dato, Encabezado, Grupo } from '../componentes/comunes'
 import { GraficoBarras } from '../componentes/graficos'
-import { IconoPesa } from '../componentes/iconos'
-import { Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
+import { iconoFuerza, IconoPesa } from '../componentes/iconos'
+import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
 import { borrarSesion, cambiarEsfuerzo } from '../datos/operaciones'
+import { compartirArchivo, compartirTexto, copiarTexto } from '../lib/compartir'
 import { ejercicio, existeEjercicio, nombreConVariante } from '../lib/ejercicios'
-import { diaLargo, fechaCorta, hora } from '../lib/fechas'
-import { formatearDuracion, formatearKg, formatearNumero } from '../lib/formato'
-import { PRUEBA } from '../lib/programas'
+import { comparativaPruebas, resumenMes, textoAnalisis, textoValor } from '../lib/evolucion'
+import { diaLargo, fechaCorta, hora, sumarMeses } from '../lib/fechas'
+import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero } from '../lib/formato'
+import { cifrasImagen, imagenResumenMes } from '../lib/imagenMes'
+import { nombreFuerza } from '../lib/plan'
+import { esPrueba, plantilla, usaPesa } from '../lib/programas'
+import { registrar } from '../lib/registro'
 import { fraseSemana, kgMovidos, racha, semanas, type ResumenSemana } from '../lib/semana'
 import type { Esfuerzo, Sesion } from '../lib/tipos'
 
@@ -24,6 +29,7 @@ export function Progreso() {
   const [medida, setMedida] = useState<'kcal' | 'minutos'>('kcal')
   const [semanaAbierta, setSemanaAbierta] = useState<ResumenSemana | null>(null)
   const [sesionAbierta, setSesionAbierta] = useState<string | null>(null)
+  const [claude, setClaude] = useState(false)
   const lista = useMemo(() => semanas(db, hoy, 26), [db, hoy])
   const nRacha = useMemo(() => racha(db, hoy), [db, hoy])
   const ultimas12 = lista.slice(0, 12).reverse()
@@ -50,7 +56,8 @@ export function Progreso() {
   const bici = db.sesiones.filter((s) => s.tipo === 'bici' && s.bici)
   const masVatios = bici.reduce<Sesion | null>((m, s) => (!m || (s.bici?.vatios_medios ?? 0) > (m.bici?.vatios_medios ?? 0) ? s : m), null)
   const masLarga = bici.reduce<Sesion | null>((m, s) => (!m || s.duracion_s > m.duracion_s ? s : m), null)
-  const pruebas = db.sesiones.filter((s) => s.plantilla === PRUEBA.id).sort((a, b) => b.inicio.localeCompare(a.inicio))
+  const pruebas = db.sesiones.filter((s) => esPrueba(s.plantilla)).sort((a, b) => b.inicio.localeCompare(a.inicio))
+  const avance = useMemo(() => comparativaPruebas(db.sesiones), [db.sesiones])
 
   return (
     <div className="mx-auto max-w-lg">
@@ -90,11 +97,23 @@ export function Progreso() {
               barras={barras}
               unidad={medida === 'kcal' ? 'kcal' : 'min'}
               series={[
-                { nombre: 'Pesa y cuerpo', color: 'var(--serie-pesas)' },
+                { nombre: db.perfil?.con_pesa === false ? 'Fuerza' : 'Pesa y cuerpo', color: 'var(--serie-pesas)' },
                 { nombre: 'Bici', color: 'var(--serie-bici)' },
               ]}
             />
           </section>
+
+          <TarjetaMes hoy={hoy} />
+
+          <Grupo>
+            <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setClaude(true)}>
+              <MessageSquareText className="size-6 shrink-0 text-marca-600 dark:text-marca-500" strokeWidth={1.75} />
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block text-[17px]">Analizar con Claude</span>
+                <span className="block text-[13px] text-zinc-500">Tus últimas 8 semanas en texto, para pedir consejo</span>
+              </span>
+            </button>
+          </Grupo>
 
           <Grupo titulo="Semanas">
             {lista.slice(0, 12).map((s) => (
@@ -112,6 +131,19 @@ export function Progreso() {
 
           {pruebas.length > 0 && (
             <Grupo titulo="Pruebas de nivel" pie="Repite la prueba al acabar cada programa para ver lo que has avanzado.">
+              {avance.length > 0 && (
+                <div className="px-4 py-3">
+                  <p className="mb-1 text-[13px] text-zinc-500">De la primera prueba a la última</p>
+                  {avance.map((a) => (
+                    <p key={a.ejercicio} className="flex justify-between text-[15px]">
+                      <span>{ejercicio(a.ejercicio).nombre}</span>
+                      <span className={`cifras font-semibold ${a.ultima > a.primera ? 'text-[#248a3d] dark:text-[#30d158]' : ''}`}>
+                        {textoValor(a.primera, a.segundos)} a {textoValor(a.ultima, a.segundos)}
+                      </span>
+                    </p>
+                  ))}
+                </div>
+              )}
               {pruebas.map((p) => (
                 <button key={p.id} className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={() => setSesionAbierta(p.id)}>
                   <span className="w-16 shrink-0 text-left text-[15px] text-zinc-500">{fechaCorta(p.fecha)}</span>
@@ -141,7 +173,7 @@ export function Progreso() {
               )}
               {records.slice(0, 12).map((r) => (
                 <div key={`${r.ejercicio}${r.variante}${r.kg}`} className="fila">
-                  <IconoPesa className="size-5 shrink-0 text-[var(--serie-pesas)]" />
+                  {r.kg ? <IconoPesa className="size-5 shrink-0 text-[var(--serie-pesas)]" /> : <BicepsFlexed className="size-5 shrink-0 text-[var(--serie-pesas)]" />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px]">{nombreConVariante(ejercicio(r.ejercicio), r.variante)}</span>
                     <span className="block text-[13px] text-zinc-500">{fechaCorta(r.fecha)}</span>
@@ -173,7 +205,7 @@ export function Progreso() {
           <div className="space-y-4">
             <p className="text-[15px]">{fraseSemana(semanaAbierta)}.</p>
             <div className="tarjeta grid grid-cols-3 gap-3 bg-zinc-100 dark:bg-zinc-800">
-              <Dato valor={`${semanaAbierta.pesas} de ${semanaAbierta.objetivoPesas}`} etiqueta="pesa y cuerpo" />
+              <Dato valor={`${semanaAbierta.pesas} de ${semanaAbierta.objetivoPesas}`} etiqueta={nombreFuerza(db.perfil)} />
               <Dato valor={`${semanaAbierta.bici} de ${semanaAbierta.objetivoBici}`} etiqueta="bici" />
               <Dato valor={formatearNumero(semanaAbierta.minutos)} etiqueta="minutos" />
               <Dato valor={formatearNumero(semanaAbierta.kcal)} etiqueta="kcal" />
@@ -200,15 +232,142 @@ export function Progreso() {
         )}
       </Hoja>
       <HojaSesion id={sesionAbierta} onCerrar={() => setSesionAbierta(null)} />
+      <HojaClaude abierta={claude} hoy={hoy} onCerrar={() => setClaude(false)} />
     </div>
   )
+}
+
+/** Resumen del mes en curso o del anterior, con imagen para compartir */
+function TarjetaMes({ hoy }: { hoy: string }) {
+  const db = useDatos()
+  const { avisar } = useInterfaz()
+  const [cual, setCual] = useState<'este' | 'pasado'>(() => (Number(hoy.slice(8, 10)) <= 5 ? 'pasado' : 'este'))
+  const [conPeso, setConPeso] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const mes = (cual === 'este' ? hoy : sumarMeses(hoy, -1)).slice(0, 7)
+  const r = useMemo(() => resumenMes(db, mes, hoy), [db, mes, hoy])
+  const nf = nombreFuerza(db.perfil)
+  const compartir = async () => {
+    setOcupado(true)
+    try {
+      const blob = await imagenResumenMes(r, { conPeso, nombreFuerza: nf })
+      const res = await compartirArchivo(blob, `PuchiGym ${mes}.png`, `Resumen de ${r.nombre}`)
+      registrar('info', `Resumen del mes: ${res}`, { sesiones: r.sesiones })
+    } catch (e) {
+      registrar('error', 'No se ha podido crear la imagen del mes', String(e))
+      avisar('No se ha podido crear la imagen')
+    } finally {
+      setOcupado(false)
+    }
+  }
+  return (
+    <section className="tarjeta mb-5 space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-[17px] font-semibold">Resumen del mes</h2>
+        <p className="text-[13px] text-zinc-500">{r.nombre.charAt(0).toUpperCase() + r.nombre.slice(1)}</p>
+      </div>
+      <Segmentado
+        etiqueta="Mes"
+        valor={cual}
+        onCambio={setCual}
+        opciones={[
+          ['este', 'Este mes'],
+          ['pasado', 'Mes pasado'],
+        ]}
+      />
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+        {cifrasImagen(r, nf).map((c) => (
+          <div key={c.texto}>
+            <p className="cifras text-[20px] font-semibold">{c.valor}</p>
+            <p className="text-[13px] text-zinc-500">{c.texto}</p>
+          </div>
+        ))}
+      </div>
+      {r.mejoras.length > 0 && (
+        <div className="text-[15px]">
+          <p className="text-[13px] text-zinc-500">Mejoras del mes</p>
+          {r.mejoras.slice(0, 3).map((m) => (
+            <p key={m.ejercicio}>
+              {ejercicio(m.ejercicio).nombre}: de {textoValor(m.antes, m.segundos)} a {textoValor(m.ahora, m.segundos)}
+            </p>
+          ))}
+        </div>
+      )}
+      {r.pesoInicio !== null && r.pesoFin !== null && (
+        <p className="text-[15px]">
+          Peso medio: {formatearKg(r.pesoInicio)} a {formatearKg(r.pesoFin)}, {formatearCambioKg(r.pesoFin - r.pesoInicio)}
+        </p>
+      )}
+      <div className="-mx-4 border-t border-zinc-200 dark:border-zinc-800">
+        <FilaInterruptor texto="Incluir el peso en la imagen" activo={conPeso} onCambio={setConPeso} />
+      </div>
+      <button className="boton-secundario flex h-11 w-full items-center justify-center gap-2 rounded-xl" disabled={ocupado || r.sesiones === 0} onClick={() => void compartir()}>
+        <Share className="size-5" /> Compartir imagen
+      </button>
+    </section>
+  )
+}
+
+/** Largo máximo del texto que se manda en el enlace de claude.ai; si pasa, se copia y se abre Claude vacío */
+const MAX_ENLACE = 6000
+
+function HojaClaude({ abierta, hoy, onCerrar }: { abierta: boolean; hoy: string; onCerrar: () => void }) {
+  const db = useDatos()
+  const { avisar } = useInterfaz()
+  const [conPeso, setConPeso] = useState(true)
+  const texto = useMemo(() => (abierta ? textoAnalisis(db, hoy, conPeso) : ''), [abierta, db, hoy, conPeso])
+  const copiar = async () => avisar((await copiarTexto(texto)) ? 'Copiado. Pégalo en Claude' : 'No se ha podido copiar')
+  const compartir = async () => {
+    const r = await compartirTexto(texto, 'Mi progreso en PuchiGym')
+    if (r === 'copiado') avisar('Copiado. Pégalo en Claude')
+  }
+  const abrir = async () => {
+    const q = encodeURIComponent(texto)
+    registrar('info', 'Analizar con Claude', { caracteres: texto.length })
+    if (q.length <= MAX_ENLACE) {
+      window.open(`https://claude.ai/new?q=${q}`, '_blank', 'noopener')
+      return
+    }
+    await copiarTexto(texto)
+    avisar('Texto copiado: pégalo en Claude')
+    window.open('https://claude.ai/new', '_blank', 'noopener')
+  }
+  return (
+    <Hoja abierta={abierta} titulo="Analizar con Claude" onCerrar={onCerrar} listo="Listo">
+      <div className="space-y-3">
+        <p className="text-[15px] text-zinc-600 dark:text-zinc-400">Este es el texto que se envía. No lleva tu nombre ni fechas de nacimiento; el peso, solo si lo dejas activado.</p>
+        <div className="lista">
+          <FilaInterruptor texto="Incluir el peso" activo={conPeso} onCambio={setConPeso} />
+        </div>
+        <pre className="max-h-64 overflow-y-auto rounded-xl bg-zinc-100 p-3 text-[12px] leading-snug whitespace-pre-wrap dark:bg-zinc-800">{texto}</pre>
+        <button className="boton-primario h-12 w-full rounded-xl text-[17px]" onClick={() => void abrir()}>
+          Abrir Claude
+        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button className="boton-secundario h-11 rounded-xl" onClick={() => void copiar()}>
+            Copiar
+          </button>
+          <button className="boton-secundario h-11 rounded-xl" onClick={() => void compartir()}>
+            Compartir
+          </button>
+        </div>
+      </div>
+    </Hoja>
+  )
+}
+
+/** Pesa rusa si la sesión la usa; si no, el brazo */
+function IconoSesion({ s }: { s: Sesion }) {
+  const p = plantilla(s.plantilla)
+  const I = iconoFuerza(!p || usaPesa(p))
+  return <I className="size-5" />
 }
 
 function FilaSesion({ s, onClick }: { s: Sesion; onClick: () => void }) {
   return (
     <button className="fila active:bg-zinc-100 dark:active:bg-zinc-800" onClick={onClick}>
       <span className={`grid size-9 shrink-0 place-items-center rounded-[10px] text-white ${s.tipo === 'bici' ? 'bg-[var(--serie-bici)]' : 'bg-[var(--serie-pesas)]'}`}>
-        {s.tipo === 'bici' ? <Bike className="size-5" /> : <IconoPesa className="size-5" />}
+        {s.tipo === 'bici' ? <Bike className="size-5" /> : <IconoSesion s={s} />}
       </span>
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[15px] font-medium">{s.titulo}</span>
@@ -285,7 +444,7 @@ function HojaSesion({ id, onCerrar }: { id: string | null; onCerrar: () => void 
                     <span className="min-w-0 flex-1 truncate text-[15px]">{e ? nombreConVariante(e, x.variante) : x.ejercicio}</span>
                     <span className={`cifras text-[15px] ${corta ? 'text-[#FF9500]' : ''}`}>
                       {x.reps !== null ? `${x.reps}` : `${x.segundos} s`}
-                      {x.objetivo && s.plantilla !== PRUEBA.id ? ` de ${x.objetivo}` : ''}
+                      {x.objetivo && !esPrueba(s.plantilla) ? ` de ${x.objetivo}` : ''}
                       {x.kg ? `, ${x.kg} kg` : ''}
                     </span>
                   </div>

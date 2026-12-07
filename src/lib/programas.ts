@@ -12,7 +12,8 @@
  * Los programas avanzan por sesiones hechas, no por fechas: si un día no se entrena, la siguiente sesión
  * espera. El plan de la semana (plan.ts) recoloca los días.
  */
-import type { Nivel } from './tipos'
+import { ejercicio } from './ejercicios'
+import type { Material, Nivel } from './tipos'
 
 /** Qué pesa usar cuando hay varias: con una sola, siempre la misma */
 export type Carga = 'ligera' | 'media' | 'pesada'
@@ -44,6 +45,8 @@ export interface Programa {
   id: string
   nombre: string
   nivel: Nivel
+  /** Con pesa rusa o solo con el cuerpo */
+  material: Material
   descripcion: string
   semanas: number
   sesionesSemana: number
@@ -67,7 +70,7 @@ export const CALENTAMIENTO: Bloque = {
   ],
 }
 
-const CALENTAMIENTO_CORTO: Bloque = {
+export const CALENTAMIENTO_CORTO: Bloque = {
   tipo: 'tiempo',
   titulo: 'Calentamiento',
   items: [
@@ -238,6 +241,7 @@ const INICIACION: Programa = {
   id: 'primeras-4-semanas',
   nombre: 'Primeras 4 semanas',
   nivel: 'principiante',
+  material: 'pesa',
   descripcion: 'Técnica de los ejercicios básicos con una pesa, alternando con ejercicios sin pesa. En la semana 3 entran el swing y el press en suelo.',
   semanas: 4,
   sesionesSemana: 3,
@@ -319,6 +323,7 @@ const FUERZA_FONDO: Programa = {
   id: 'fuerza-y-fondo',
   nombre: 'Fuerza y fondo',
   nivel: 'intermedio',
+  material: 'pesa',
   descripcion: 'Más volumen de swing, press de pie y una sesión de cada minuto. Para cuando la técnica de los básicos está asentada.',
   semanas: 4,
   sesionesSemana: 3,
@@ -394,13 +399,238 @@ const UNA_PESA: Programa = {
   id: 'una-pesa-avanzado',
   nombre: 'Una pesa, nivel alto',
   nivel: 'avanzado',
+  material: 'pesa',
   descripcion: 'Ejercicios a una mano, levantamiento turco y circuitos largos. Saca partido a una sola pesa cuando ya se te queda corta a dos manos.',
   semanas: 4,
   sesionesSemana: 3,
   sesiones: [V1, V2, V3, masDuro(V1, 'ava-1b', 1, 0), masDuro(V2, 'ava-2b', 1, 5), masDuro(V3, 'ava-3b', 1, 0), masDuro(V1, 'ava-1c', 2, 0), masDuro(V2, 'ava-2c', 2, 10), masDuro(V3, 'ava-3c', 2, 0), masDuro(V1, 'ava-1d', 3, 0), masDuro(V2, 'ava-2d', 3, 15), masDuro(V3, 'ava-3d', 3, 0)],
 }
 
-export const PROGRAMAS: Programa[] = [INICIACION, FUERZA_FONDO, UNA_PESA]
+// ---------------------------------------------------------------------------- Calistenia, sin pesa (v0.4.0)
+
+const K_A = sesion('cal-a', 'Día A', 'Piernas y empuje', [
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla y flexiones, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'sentadilla', series: 3, reps: 12 },
+      { ejercicio: 'flexiones', series: 3, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Puente y plancha, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'puente', series: 3, reps: 12 },
+      { ejercicio: 'plancha', series: 3, segundos: 20 },
+    ],
+  },
+])
+
+const K_B = sesion('cal-b', 'Día B', 'Cadera y espalda', [
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto a una pierna e Y, T y W, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'bisagra-una-pierna', series: 3, reps: 6 },
+      { ejercicio: 'ytw', series: 3, reps: 5 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Zancada y dead bug, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'zancada', series: 3, reps: 6 },
+      { ejercicio: 'dead-bug', series: 3, reps: 6 },
+    ],
+  },
+])
+
+const K_C = sesion('cal-c', 'Día C', 'Circuito', [
+  {
+    tipo: 'circuito',
+    titulo: 'Circuito',
+    vueltas: 3,
+    descanso: 15,
+    descanso_vuelta: 60,
+    items: [
+      { ejercicio: 'sentadilla', reps: 12 },
+      { ejercicio: 'flexiones', reps: 5 },
+      { ejercicio: 'bird-dog', reps: 6 },
+      { ejercicio: 'puente', reps: 12 },
+      { ejercicio: 'sentadilla-pared', segundos: 20 },
+    ],
+  },
+])
+
+const K_A3 = sesion('cal-a3', 'Día A', 'Piernas, empuje y costados', [
+  {
+    tipo: 'series',
+    titulo: 'Zancada y flexiones, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'zancada', series: 4, reps: 8 },
+      { ejercicio: 'flexiones', series: 4, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla en la pared y plancha lateral, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'sentadilla-pared', series: 3, segundos: 30 },
+      { ejercicio: 'plancha-lateral', series: 3, segundos: 15 },
+    ],
+  },
+])
+
+const K_B3 = sesion('cal-b3', 'Día B', 'Cadera, espalda y brazos', [
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto a una pierna e Y, T y W, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'bisagra-una-pierna', series: 3, reps: 8 },
+      { ejercicio: 'ytw', series: 3, reps: 6 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Fondos en silla y puente, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'fondos-silla', series: 3, reps: 6 },
+      { ejercicio: 'puente', series: 3, reps: 15 },
+    ],
+  },
+])
+
+const K_C3 = sesion('cal-c3', 'Día C', 'Cada minuto', [
+  {
+    tipo: 'emom',
+    titulo: 'Al empezar cada minuto, 10 minutos',
+    minutos: 10,
+    items: [
+      { ejercicio: 'sentadilla', reps: 12 },
+      { ejercicio: 'flexiones', reps: 5 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Superman y dead bug, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'superman', series: 3, reps: 8 },
+      { ejercicio: 'dead-bug', series: 3, reps: 8 },
+    ],
+  },
+])
+
+const CALISTENIA_INICIO: Programa = {
+  id: 'calistenia-inicio',
+  nombre: 'Calistenia: primeras 4 semanas',
+  nivel: 'principiante',
+  material: 'cuerpo',
+  descripcion: 'Solo con el cuerpo, sin pesa ni saltos: sentadilla, flexiones, peso muerto a una pierna y espalda. En la semana 3 entran la plancha lateral, los fondos y una sesión de cada minuto.',
+  semanas: 4,
+  sesionesSemana: 3,
+  sesiones: [K_A, K_B, K_C, masDuro(K_A, 'cal-a2', 2, 5), masDuro(K_B, 'cal-b2', 2, 0), masDuro(K_C, 'cal-c2', 2, 5), K_A3, K_B3, K_C3, masDuro(K_A3, 'cal-a4', 2, 5), masDuro(K_B3, 'cal-b4', 2, 0), masDuro(K_C3, 'cal-c4', 1, 0)],
+}
+
+const K1 = sesion('cal-1', 'Día 1', 'Piernas y empuje', [
+  {
+    tipo: 'series',
+    titulo: 'Sentadilla búlgara y flexiones, alternando',
+    alternar: true,
+    descanso: 60,
+    items: [
+      { ejercicio: 'sentadilla-bulgara', series: 4, reps: 8 },
+      { ejercicio: 'flexiones', series: 4, reps: 10 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Flexiones en pica y barca, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'pica', series: 3, reps: 6 },
+      { ejercicio: 'barca', series: 3, segundos: 20 },
+    ],
+  },
+])
+
+const K2 = sesion('cal-2', 'Día 2', 'Cadera y espalda', [
+  {
+    tipo: 'series',
+    titulo: 'Peso muerto a una pierna e Y, T y W, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'bisagra-una-pierna', series: 4, reps: 10 },
+      { ejercicio: 'ytw', series: 4, reps: 8 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Zancada y plancha lateral, alternando',
+    alternar: true,
+    descanso: 45,
+    items: [
+      { ejercicio: 'zancada', series: 3, reps: 10 },
+      { ejercicio: 'plancha-lateral', series: 3, segundos: 25 },
+    ],
+  },
+])
+
+const K3 = sesion('cal-3', 'Día 3', 'Cada minuto', [
+  {
+    tipo: 'emom',
+    titulo: 'Al empezar cada minuto, 12 minutos',
+    minutos: 12,
+    items: [
+      { ejercicio: 'sentadilla', reps: 15 },
+      { ejercicio: 'flexiones', reps: 8 },
+      { ejercicio: 'puente', reps: 15 },
+    ],
+  },
+  {
+    tipo: 'series',
+    titulo: 'Fondos en silla y superman, alternando',
+    alternar: true,
+    descanso: 30,
+    items: [
+      { ejercicio: 'fondos-silla', series: 3, reps: 8 },
+      { ejercicio: 'superman', series: 3, reps: 10 },
+    ],
+  },
+])
+
+const CALISTENIA_FUERZA: Programa = {
+  id: 'calistenia-fuerza',
+  nombre: 'Calistenia: fuerza y fondo',
+  nivel: 'intermedio',
+  material: 'cuerpo',
+  descripcion: 'Sentadilla búlgara, flexiones en pica y barca, con más volumen y una sesión de cada minuto. Para cuando las primeras 4 semanas se quedan cortas.',
+  semanas: 4,
+  sesionesSemana: 3,
+  sesiones: [K1, K2, K3, masDuro(K1, 'cal-1b', 1, 5), masDuro(K2, 'cal-2b', 1, 5), masDuro(K3, 'cal-3b', 1, 0), masDuro(K1, 'cal-1c', 2, 10), masDuro(K2, 'cal-2c', 2, 10), masDuro(K3, 'cal-3c', 2, 0), masDuro(K1, 'cal-1d', 3, 15), masDuro(K2, 'cal-2d', 3, 15), masDuro(K3, 'cal-3d', 3, 0)],
+}
+
+export const PROGRAMAS: Programa[] = [INICIACION, FUERZA_FONDO, UNA_PESA, CALISTENIA_INICIO, CALISTENIA_FUERZA]
 
 // ---------------------------------------------------------------------------- Sesiones sueltas
 
@@ -425,6 +655,27 @@ export const PRUEBA: Plantilla = {
   ],
 }
 
+/** Prueba de nivel sin pesa: los mismos ejercicios de cuerpo que la de pesa y la sentadilla sin peso */
+export const PRUEBA_CUERPO: Plantilla = {
+  id: 'prueba-cuerpo',
+  titulo: 'Prueba de nivel',
+  subtitulo: 'Lo máximo que te sale con buena técnica, sin pesa',
+  bloques: [
+    CALENTAMIENTO,
+    {
+      tipo: 'prueba',
+      titulo: 'Prueba',
+      descanso: 90,
+      items: [{ ejercicio: 'flexiones' }, { ejercicio: 'sentadilla' }, { ejercicio: 'sentadilla-pared' }, { ejercicio: 'plancha' }],
+    },
+    ESTIRAMIENTOS,
+  ],
+}
+
+export const PRUEBAS: Record<Material, Plantilla> = { pesa: PRUEBA, cuerpo: PRUEBA_CUERPO }
+
+export const esPrueba = (plantillaId: string): boolean => plantillaId === PRUEBA.id || plantillaId === PRUEBA_CUERPO.id
+
 export const SUELTAS: Plantilla[] = [
   {
     id: 'expres-10',
@@ -438,6 +689,23 @@ export const SUELTAS: Plantilla[] = [
         minutos: 10,
         items: [
           { ejercicio: 'peso-muerto', reps: 8, carga: 'pesada' },
+          { ejercicio: 'flexiones', reps: 5 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'expres-cuerpo',
+    titulo: 'Exprés sin pesa',
+    subtitulo: '12 minutos para los días sin tiempo',
+    bloques: [
+      CALENTAMIENTO_CORTO,
+      {
+        tipo: 'emom',
+        titulo: 'Al empezar cada minuto, 10 minutos',
+        minutos: 10,
+        items: [
+          { ejercicio: 'sentadilla', reps: 12 },
           { ejercicio: 'flexiones', reps: 5 },
         ],
       },
@@ -490,7 +758,7 @@ export const SUELTAS: Plantilla[] = [
 
 const TODAS = new Map<string, Plantilla>()
 for (const p of PROGRAMAS) for (const s of p.sesiones) TODAS.set(s.id, s)
-for (const s of [...SUELTAS, PRUEBA]) TODAS.set(s.id, s)
+for (const s of [...SUELTAS, PRUEBA, PRUEBA_CUERPO]) TODAS.set(s.id, s)
 
 export function plantilla(id: string): Plantilla | undefined {
   return TODAS.get(id)
@@ -500,9 +768,44 @@ export function programa(id: string): Programa | undefined {
   return PROGRAMAS.find((p) => p.id === id)
 }
 
-/** Programa con el que empieza cada nivel */
-export function programaDeNivel(nivel: Nivel): Programa {
-  return PROGRAMAS.find((p) => p.nivel === nivel) ?? PROGRAMAS[0]
+/** Programa con el que empieza cada nivel. Sin pesa no hay nivel avanzado: se queda en el intermedio */
+export function programaDeNivel(nivel: Nivel, material: Material = 'pesa'): Programa {
+  const delMaterial = PROGRAMAS.filter((p) => p.material === material)
+  return delMaterial.find((p) => p.nivel === nivel) ?? (nivel === 'avanzado' ? delMaterial[delMaterial.length - 1] : delMaterial[0])
+}
+
+/** La sesión necesita pesa rusa (algún ejercicio con pesa fuera del calentamiento) */
+export function usaPesa(p: Plantilla): boolean {
+  return p.bloques.some((b) => b.items.some((it) => ejercicio(it.ejercicio).grupo === 'pesa'))
+}
+
+/** Sesiones sueltas que se pueden hacer con el material que hay */
+export function sueltasDe(material: Material): Plantilla[] {
+  return material === 'pesa' ? SUELTAS : SUELTAS.filter((s) => !usaPesa(s))
+}
+
+/** Minutos a partir de los que una sesión ofrece su versión corta */
+export const MINUTOS_PARA_CORTA = 18
+
+/**
+ * Versión corta de una sesión (unos 15 minutos): calentamiento corto, la mitad de series, una vuelta menos
+ * de circuito, la mitad de minutos y estiramientos de 30 segundos. Mismo identificador: cuenta para el programa.
+ */
+export function recortar(p: Plantilla): Plantilla {
+  const ultimo = p.bloques.length - 1
+  return {
+    ...p,
+    bloques: p.bloques.map((b, i): Bloque => {
+      if (b.tipo === 'tiempo') return i === 0 && ultimo > 0 ? CALENTAMIENTO_CORTO : { ...b, items: b.items.map((it) => ({ ...it, segundos: Math.min(it.segundos ?? 30, 30) })) }
+      if (b.tipo === 'series') return { ...b, items: b.items.map((it) => ({ ...it, series: Math.ceil((it.series ?? 1) / 2) })) }
+      if (b.tipo === 'circuito') return { ...b, vueltas: Math.max(1, b.vueltas - 1) }
+      if (b.tipo === 'emom') {
+        const minutos = Math.ceil(b.minutos / 2)
+        return { ...b, minutos, titulo: b.titulo.replace(/\d+ minutos/, `${minutos} minutos`) }
+      }
+      return b
+    }),
+  }
 }
 
 /** Todos los ejercicios que usa una sesión, sin repetir */

@@ -3,6 +3,7 @@
  * y cada descanso, en orden. Funciones puras, con sus pruebas.
  */
 import { ejercicio, varianteDe } from './ejercicios'
+import { arregloMolestia, DESCANSO_MIN, incrementoDe } from './progresion'
 import type { Bloque, Carga, Item, Plantilla } from './programas'
 import type { Perfil, TiemposSesion } from './tipos'
 
@@ -34,6 +35,12 @@ export interface PasoTrabajo {
   posicion: string
   /** Se guarda como serie hecha (el calentamiento y los estiramientos, no) */
   registrar: boolean
+  /** Paso de progresión aplicado al objetivo (0 sin progresión) */
+  progresion: number
+  /** Ejercicio que se cambió por este porque molesta */
+  enLugarDe: string | null
+  /** Variante bajada porque el ejercicio molesta */
+  porMolestia: boolean
 }
 
 export interface PasoDescanso {
@@ -43,6 +50,8 @@ export interface PasoDescanso {
   segundos: number
   /** Entre bloques: para preparar la pesa o cambiar de sitio */
   cambio: boolean
+  /** Ejercicio que se acaba de hacer: el descanso se ajusta a su medida */
+  tras: string | null
 }
 
 export type Paso = PasoTrabajo | PasoDescanso
@@ -59,18 +68,39 @@ export function kgPara(carga: Carga | undefined, pesas: number[]): number | null
   return orden[Math.floor((orden.length - 1) / 2)]
 }
 
-type DatosPerfil = Pick<Perfil, 'pesas' | 'variantes'>
+export type DatosPerfil = Pick<Perfil, 'pesas' | 'variantes'> & Partial<Pick<Perfil, 'descansos' | 'molestias' | 'progresion'>>
 
-function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo, posicion: string): PasoTrabajo {
-  const e = ejercicio(it.ejercicio)
-  const objetivo = modo === 'maximo' || modo === 'cronometro' ? 0 : (it.reps ?? it.segundos ?? 0)
+function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo, posicion: string, hoy: string): PasoTrabajo {
+  let e = ejercicio(it.ejercicio)
+  let variante = varianteDe(e, perfil.variantes)
+  let enLugarDe: string | null = null
+  let porMolestia = false
+  let base = it.reps ?? it.segundos ?? 0
+  // Lo que molesta: variante más fácil o un ejercicio de otra zona (en las pruebas, no: miden el máximo)
+  const arreglo = b.tipo === 'prueba' ? null : arregloMolestia(e.id, variante, perfil.molestias, hoy)
+  if (arreglo?.tipo === 'variante') {
+    variante = arreglo.variante
+    porMolestia = true
+  } else if (arreglo?.tipo === 'recambio') {
+    const otro = ejercicio(arreglo.ejercicio)
+    if (otro.medida !== e.medida && b.tipo !== 'tiempo') {
+      base = otro.medida === 'segundos' ? 20 : 8
+      if (modo === 'segundos' || modo === 'reps') modo = otro.medida === 'segundos' ? 'segundos' : 'reps'
+    }
+    enLugarDe = e.id
+    e = otro
+    variante = varianteDe(e, perfil.variantes)
+  }
+  // Progresión: solo en el trabajo del programa (no en calentamiento, estiramientos ni pruebas)
+  const nivel = b.tipo === 'tiempo' || b.tipo === 'prueba' || enLugarDe ? 0 : (perfil.progresion?.[e.id]?.nivel ?? 0)
+  const objetivo = modo === 'maximo' || modo === 'cronometro' ? 0 : base + nivel * incrementoDe(e)
   return {
     tipo: 'trabajo',
     bloque: i,
     bloqueTipo: b.tipo,
     bloqueTitulo: b.titulo,
     ejercicio: e.id,
-    variante: varianteDe(e, perfil.variantes),
+    variante,
     modo,
     objetivo,
     duracion: modo === 'emom' ? 60 : modo === 'segundos' ? objetivo : null,
@@ -78,15 +108,26 @@ function trabajo(b: Bloque, i: number, it: Item, perfil: DatosPerfil, modo: Modo
     porLados: e.porLados,
     posicion,
     registrar: b.tipo !== 'tiempo',
+    progresion: nivel,
+    enLugarDe,
+    porMolestia,
   }
 }
 
 const modoDe = (it: Item): Modo => (it.segundos !== undefined && it.reps === undefined ? 'segundos' : 'reps')
 
-export function crearPasos(p: Plantilla, perfil: DatosPerfil): Paso[] {
+/**
+ * Pasos de una sesión con lo aprendido del perfil: variante elegida, paso de progresión, descanso a medida
+ * después de cada ejercicio y ejercicios que molestan (hasta el día `hoy`).
+ */
+export function crearPasos(p: Plantilla, perfil: DatosPerfil, hoy = ''): Paso[] {
   const pasos: Paso[] = []
   const descanso = (b: Bloque, i: number, segundos: number, cambio = false) => {
-    if (segundos > 0) pasos.push({ tipo: 'descanso', bloque: i, bloqueTipo: b.tipo, segundos, cambio })
+    if (segundos <= 0) return
+    const anterior = pasos.at(-1)
+    const tras = anterior?.tipo === 'trabajo' ? anterior.ejercicio : null
+    const ajuste = !cambio && tras ? (perfil.descansos?.[tras] ?? 0) : 0
+    pasos.push({ tipo: 'descanso', bloque: i, bloqueTipo: b.tipo, segundos: ajuste ? Math.max(DESCANSO_MIN, segundos + ajuste) : segundos, cambio, tras })
   }
   p.bloques.forEach((b, i) => {
     if (i > 0 && pasos.length) {
@@ -97,7 +138,7 @@ export function crearPasos(p: Plantilla, perfil: DatosPerfil): Paso[] {
     const desde = pasos.length
     switch (b.tipo) {
       case 'tiempo':
-        b.items.forEach((it, k) => pasos.push(trabajo(b, i, it, perfil, 'segundos', `${k + 1} de ${b.items.length}`)))
+        b.items.forEach((it, k) => pasos.push(trabajo(b, i, it, perfil, 'segundos', `${k + 1} de ${b.items.length}`, hoy)))
         break
       case 'series': {
         const orden: { it: Item; s: number; total: number }[] = []
@@ -108,7 +149,7 @@ export function crearPasos(p: Plantilla, perfil: DatosPerfil): Paso[] {
           for (const it of b.items) for (let s = 1; s <= (it.series ?? 1); s++) orden.push({ it, s, total: it.series ?? 1 })
         }
         orden.forEach(({ it, s, total }, k) => {
-          pasos.push(trabajo(b, i, it, perfil, modoDe(it), `Serie ${s} de ${total}`))
+          pasos.push(trabajo(b, i, it, perfil, modoDe(it), `Serie ${s} de ${total}`, hoy))
           if (k < orden.length - 1) descanso(b, i, b.descanso)
         })
         break
@@ -116,7 +157,7 @@ export function crearPasos(p: Plantilla, perfil: DatosPerfil): Paso[] {
       case 'circuito':
         for (let v = 1; v <= b.vueltas; v++) {
           b.items.forEach((it, k) => {
-            pasos.push(trabajo(b, i, it, perfil, modoDe(it), `Vuelta ${v} de ${b.vueltas}`))
+            pasos.push(trabajo(b, i, it, perfil, modoDe(it), `Vuelta ${v} de ${b.vueltas}`, hoy))
             const ultimo = k === b.items.length - 1
             if (!ultimo) descanso(b, i, b.descanso)
             else if (v < b.vueltas) descanso(b, i, b.descanso_vuelta)
@@ -125,13 +166,13 @@ export function crearPasos(p: Plantilla, perfil: DatosPerfil): Paso[] {
         break
       case 'emom':
         for (let m = 0; m < b.minutos; m++) {
-          pasos.push(trabajo(b, i, b.items[m % b.items.length], perfil, 'emom', `Minuto ${m + 1} de ${b.minutos}`))
+          pasos.push(trabajo(b, i, b.items[m % b.items.length], perfil, 'emom', `Minuto ${m + 1} de ${b.minutos}`, hoy))
         }
         break
       case 'prueba':
         b.items.forEach((it, k) => {
           const e = ejercicio(it.ejercicio)
-          pasos.push(trabajo(b, i, it, perfil, e.medida === 'segundos' ? 'cronometro' : 'maximo', `Prueba ${k + 1} de ${b.items.length}`))
+          pasos.push(trabajo(b, i, it, perfil, e.medida === 'segundos' ? 'cronometro' : 'maximo', `Prueba ${k + 1} de ${b.items.length}`, hoy))
           if (k < b.items.length - 1) descanso(b, i, b.descanso)
         })
         break

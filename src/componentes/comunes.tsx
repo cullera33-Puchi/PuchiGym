@@ -56,7 +56,7 @@ export function Fila({ a, onClick, icono, texto, detalle, valor, peligro }: { a?
         <span className={`block text-[17px] ${peligro ? 'text-[#FF3B30] dark:text-[#FF453A]' : ''}`}>{texto}</span>
         {detalle && <span className="block text-[13px] text-zinc-500">{detalle}</span>}
       </span>
-      {valor !== undefined && <span className="shrink-0 text-[17px] text-zinc-500">{valor}</span>}
+      {valor !== undefined && <span className="max-w-[62%] min-w-0 truncate text-right text-[17px] text-zinc-500">{valor}</span>}
       {(a || !peligro) && <ChevronRight className="size-5 shrink-0 text-zinc-300 dark:text-zinc-600" strokeWidth={2.25} />}
     </>
   )

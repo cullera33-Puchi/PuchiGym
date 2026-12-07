@@ -3,9 +3,12 @@
  * Si cambia, se sube VERSION_ESQUEMA y se añade la adaptación en migrar() de src/datos/archivo.ts.
  */
 
-export const VERSION_ESQUEMA = 1
+export const VERSION_ESQUEMA = 2
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
+
+/** Con qué se entrena la fuerza: pesa rusa o solo el cuerpo (calistenia) */
+export type Material = 'pesa' | 'cuerpo'
 
 /** Tipo de entreno de un día: «doble» es pesa y bici el mismo día */
 export type TipoDia = 'pesas' | 'bici' | 'doble' | 'descanso'
@@ -13,9 +16,24 @@ export type TipoDia = 'pesas' | 'bici' | 'doble' | 'descanso'
 /** Días de la semana: 0 lunes … 6 domingo */
 export type DiaSemana = 0 | 1 | 2 | 3 | 4 | 5 | 6
 
+/** Ejercicio que molesta: hasta esa fecha se cambia por una variante más fácil o por otro que no cargue la zona */
+export interface Molestia {
+  ejercicio: string
+  hasta: string
+}
+
+/** Paso de progresión de un ejercicio: cada paso suma repeticiones o segundos al objetivo del programa */
+export interface Progresion {
+  nivel: number
+  /** Desde cuándo (inicio de sesión) cuenta este paso: las sesiones anteriores no deciden el siguiente */
+  desde: string
+}
+
 export interface Perfil {
   nivel: Nivel
-  /** Pesas rusas que tiene, en kg */
+  /** Tiene pesa rusa (esquema 2). Sin ella, los programas son de calistenia */
+  con_pesa: boolean
+  /** Pesas rusas que tiene, en kg (se conservan aunque se entrene sin pesa) */
   pesas: number[]
   /** Sesiones por semana */
   sesiones_pesas: number
@@ -34,6 +52,12 @@ export interface Perfil {
   objetivo_fecha: string | null
   /** Variante elegida de cada ejercicio con variantes (índice), por ejemplo flexiones de rodillas */
   variantes: Record<string, number>
+  /** Segundos de descanso de más (o de menos) después de cada ejercicio, aprendidos en el entreno (esquema 2) */
+  descansos: Record<string, number>
+  /** Ejercicios que molestan (esquema 2) */
+  molestias: Molestia[]
+  /** Paso de progresión de cada ejercicio (esquema 2) */
+  progresion: Record<string, Progresion>
   sonido: boolean
   voz: boolean
   creado: string
@@ -89,6 +113,8 @@ export interface Sesion {
   esfuerzo: Esfuerzo | null
   /** Terminada antes de tiempo */
   incompleta: boolean
+  /** Versión corta de la sesión (unos 15 minutos) */
+  corta?: boolean
   /** Datos de prueba (se borran de una vez) */
   prueba?: boolean
 }

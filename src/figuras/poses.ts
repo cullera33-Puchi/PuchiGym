@@ -404,6 +404,118 @@ export const FIGURAS: Record<string, Figura> = {
       esterilla: true,
     },
   },
+  'bisagra-una-pierna': {
+    // Como el peso muerto a una pierna, sin pesa y con las manos en la cadera (los brazos giran con el tronco)
+    a: {
+      ...DE_PIE,
+      cadera: [98, 106],
+      brazoC: MANOS_EN_CADERA,
+      brazoL: MANOS_EN_CADERA,
+      piernaC: [6, -4],
+      piernaL: [-10, -30, 75],
+    },
+    b: {
+      cadera: [94, 107],
+      tronco: 100,
+      cabeza: 96,
+      brazoC: [MANOS_EN_CADERA[0] - 80, MANOS_EN_CADERA[1] - 80],
+      brazoL: [MANOS_EN_CADERA[0] - 80, MANOS_EN_CADERA[1] - 80],
+      piernaC: [10, -5],
+      piernaL: [-80, -80, 0],
+    },
+  },
+  'sentadilla-pared': {
+    // Espalda vertical contra la pared (a la izquierda, sin dibujar), muslos paralelos al suelo y espinillas verticales
+    a: {
+      cadera: [76, 146],
+      tronco: 180,
+      brazoC: [20, 55],
+      brazoL: [18, 55],
+      piernaC: [90, 0],
+      piernaL: [90, 2],
+    },
+  },
+  ytw: {
+    // Boca abajo con la frente apoyada: brazos estirados delante en Y y, después, codos atrás en W (de perfil, la T de en medio se ve con los brazos por arriba)
+    a: {
+      cadera: [88, 179],
+      tronco: 90,
+      cabeza: 100,
+      brazoC: [104, 104],
+      brazoL: [105, 105],
+      piernaC: [-90, -95, 45],
+      piernaL: [-90, -95, 45],
+      esterilla: true,
+    },
+    b: {
+      cadera: [88, 179],
+      tronco: 90,
+      cabeza: 100,
+      brazoC: [248, 115],
+      brazoL: [249, 116],
+      piernaC: [-90, -95, 45],
+      piernaL: [-90, -95, 45],
+      esterilla: true,
+    },
+  },
+  'sentadilla-bulgara': {
+    // Empeine de la pierna de atrás (la cercana) en la silla; abajo, muslo de delante casi horizontal y rodilla de atrás cerca del suelo
+    a: {
+      ...DE_PIE,
+      cadera: [109, 116],
+      brazoC: MANOS_EN_CADERA,
+      brazoL: MANOS_EN_CADERA,
+      piernaC: [2, -120, -90],
+      piernaL: [39, 15],
+      silla: 60,
+    },
+    b: {
+      ...DE_PIE,
+      cadera: [103, 132],
+      brazoC: MANOS_EN_CADERA,
+      brazoL: MANOS_EN_CADERA,
+      piernaC: [-12, -154, -90],
+      piernaL: [69, 5],
+      silla: 60,
+    },
+  },
+  pica: {
+    // V invertida con la cadera alta; abajo, codos doblados hacia atrás y la cabeza hacia el suelo por delante de las manos
+    a: {
+      cadera: [80, 107],
+      tronco: 50,
+      cabeza: 35,
+      brazoC: [28, 28],
+      brazoL: [29, 29],
+      piernaC: [-22, -22, 65],
+      piernaL: [-22, -22, 65],
+      esterilla: true,
+    },
+    b: {
+      cadera: [101, 120],
+      tronco: 54,
+      cabeza: 25,
+      brazoC: [-42, 50],
+      brazoL: [-41, 51],
+      piernaC: [-40, -40, 65],
+      piernaL: [-40, -40, 65],
+      esterilla: true,
+    },
+    miniatura: 'a',
+  },
+  barca: {
+    // Boca arriba: hombros y piernas estiradas un poco despegados, brazos estirados hacia los pies; el cuerpo, como un plátano
+    a: {
+      cadera: [94, 180],
+      tronco: -104,
+      cabeza: -112,
+      brazoC: [101, 101],
+      brazoL: [102, 102],
+      piernaC: [102, 102, 140],
+      piernaL: [101, 101, 140],
+      esterilla: true,
+    },
+  },
 
   // ---------------------------------------------------------------- Movilidad, calentamiento y estiramientos
   'gato-camello': {

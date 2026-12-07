@@ -151,6 +151,23 @@ export function avisosPeso(pesadas: Pesada[], objetivo: number | null, hoy: stri
   return avisos
 }
 
+export type EstadoObjetivo = 'llegado' | 'en camino' | 'lento' | 'parado'
+
+/** Ritmo por debajo del cual se considera lento sin fecha objetivo (kg por semana) */
+export const RITMO_LENTO = 0.2
+
+/**
+ * Cómo va el objetivo de bajar peso: llegado (a menos de 0,3 kg), parado (la tendencia no baja), lento (llega
+ * después de la fecha objetivo o, sin fecha, a menos de RITMO_LENTO por semana) o en camino.
+ */
+export function estadoObjetivo(t: Tendencia, objetivo: number, fechaObjetivo: string | null): EstadoObjetivo {
+  if (Math.abs(objetivo - t.actual) < 0.3) return 'llegado'
+  const p = proyectar(t, objetivo)
+  if (!p) return 'parado'
+  if (fechaObjetivo ? p.fecha > fechaObjetivo : Math.abs(t.kgSemana) < RITMO_LENTO) return 'lento'
+  return 'en camino'
+}
+
 /** Último peso apuntado */
 export function ultimoPeso(pesadas: Pesada[]): Pesada | null {
   let ultima: Pesada | null = null

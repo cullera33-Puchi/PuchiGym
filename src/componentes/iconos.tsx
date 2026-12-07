@@ -2,7 +2,8 @@
  * Iconos propios de trazo fino, con el mismo aspecto que los de lucide (24 por 24, trazo redondeado):
  * pesa rusa y báscula, que lucide no tiene.
  */
-import type { SVGProps } from 'react'
+import { BicepsFlexed } from 'lucide-react'
+import type { ComponentType, SVGProps } from 'react'
 
 type Props = SVGProps<SVGSVGElement> & { strokeWidth?: number }
 
@@ -32,3 +33,6 @@ export function IconoBascula(p: Props) {
     </Base>
   )
 }
+
+/** Icono de las sesiones de fuerza: la pesa rusa o, sin pesa, el brazo */
+export const iconoFuerza = (conPesa: boolean): ComponentType<Props> => (conPesa ? IconoPesa : BicepsFlexed)

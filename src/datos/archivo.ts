@@ -54,8 +54,19 @@ export function migrar(d: Partial<BaseDatos>): BaseDatos {
   let perfil = (d.perfil ?? null) as Perfil | null
   if (perfil) {
     // Un programa que ya no existe pasa al de su nivel
-    if (!programa(perfil.programa_id)) perfil = { ...perfil, programa_id: programaDeNivel(perfil.nivel).id }
-    perfil = { ...perfil, variantes: perfil.variantes ?? {}, sonido: perfil.sonido ?? true, voz: perfil.voz ?? true }
+    // Esquema 2: material, descansos, molestias y progresión por ejercicio
+    const conPesa = perfil.con_pesa ?? true
+    if (!programa(perfil.programa_id)) perfil = { ...perfil, programa_id: programaDeNivel(perfil.nivel, conPesa ? 'pesa' : 'cuerpo').id }
+    perfil = {
+      ...perfil,
+      con_pesa: conPesa,
+      variantes: perfil.variantes ?? {},
+      descansos: perfil.descansos ?? {},
+      molestias: Array.isArray(perfil.molestias) ? perfil.molestias : [],
+      progresion: perfil.progresion ?? {},
+      sonido: perfil.sonido ?? true,
+      voz: perfil.voz ?? true,
+    }
   }
   return {
     esquema: VERSION_ESQUEMA,
