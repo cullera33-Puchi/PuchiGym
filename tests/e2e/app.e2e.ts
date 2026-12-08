@@ -709,6 +709,32 @@ async function offSimulado(p: Page): Promise<string[]> {
   return pedidas
 }
 
+/**
+ * Espera a que un apartado de los datos esté escrito en el iPhone. La app enseña cada cambio antes de terminar de
+ * guardarlo; si la prueba recarga la página a mitad, se pierde (fallaba a veces en GitHub, v0.12.0)
+ */
+async function enDisco(p: Page, campo: string) {
+  const leer = () =>
+    p.evaluate(
+      (c) =>
+        new Promise<boolean>((ok) => {
+          const r = indexedDB.open('puchigym')
+          r.onerror = () => ok(false)
+          r.onsuccess = () => {
+            const g = r.result.transaction('estado').objectStore('estado').get('datos')
+            g.onerror = () => ok(false)
+            g.onsuccess = () => {
+              r.result.close()
+              const v = (g.result as Record<string, unknown> | undefined)?.[c]
+              ok(Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined)
+            }
+          }
+        }),
+      campo,
+    )
+  await expect.poll(leer).toBe(true)
+}
+
 async function configurarComida(p: Page) {
   await p.getByRole('navigation').getByRole('link', { name: 'Comida' }).tap()
   await p.getByLabel('Edad en años').fill('40')
@@ -716,6 +742,8 @@ async function configurarComida(p: Page) {
   await p.getByRole('radio', { name: 'Mujer' }).tap()
   await p.getByRole('button', { name: 'Calcular y empezar' }).tap()
   await expect(p.getByText(/^Te quedan/)).toBeVisible()
+  // Las pruebas siguen a menudo recargando la página (page.goto): antes, la comida tiene que estar en el disco
+  await enDisco(p, 'comida')
 }
 
 /** Un EAN-13 dibujado en el navegador, como lo haría la cámara: PNG en un Buffer */

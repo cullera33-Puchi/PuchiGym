@@ -9,6 +9,7 @@ Tentempié entre el desayuno y la comida, pedido por el usuario. Esquema 7.
 - Esquema 7: el tentempié es un valor más de `Momento`. Lo apuntado antes no cambia (`migrar()` no adapta nada) y una versión anterior de la app no importa un archivo con tentempiés, porque es de un esquema más nuevo.
 - Datos de prueba: un tentempié (mandarina o almendras) uno de cada dos días.
 - Pruebas: 380 unitarias (nueva: el tentempié en `src/lib/comida.test.ts`, con los datos de prueba cubriendo todos los momentos) y 25 recorridos de navegador (nuevo: orden de los momentos, apuntar en el tentempié y cambiarlo de momento).
+- Pruebas de navegador más estables: `configurarComida` espera a que la comida esté escrita en el iPhone (`enDisco`) antes de que la prueba recargue la página. La app enseña cada cambio antes de terminar de guardarlo y, en GitHub, una recarga inmediata podía perderlo: la previsión salía entonces por la báscula y la publicación falló una vez.
 
 ## 0.11.1 (08/12/2026)
 
