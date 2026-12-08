@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.13.0",
+    "fecha": "2026-12-08",
+    "cambios": [
+      "Bici a tu manera: toca la cifra de los minutos o de los vatios para escribir lo que has hecho.",
+      "Si apuntas las calorías de la bici o del reloj, cuentan esas. Si no, se estiman con los vatios, como hasta ahora.",
+      "Al terminar una sesión puedes cambiar también el tiempo del cronómetro.",
+      "Una bici ya guardada se cambia en Progreso, Historial: «Cambiar tiempo, vatios o calorías»."
+    ]
+  },
+  {
     "version": "0.12.0",
     "fecha": "2026-12-08",
     "cambios": [

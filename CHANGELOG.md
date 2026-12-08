@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.13.0 (08/12/2026)
+
+Bici con el tiempo, los vatios y las calorías que se quieran, pedida por el usuario. La app sigue proponiendo (los vatios del ritmo cómodo o de la sesión, el tiempo del cronómetro y las calorías estimadas), pero todo se puede escribir a mano, también en una sesión ya guardada. Sin cambio de esquema.
+
+- `Contador` admite `escribible`: la cifra se toca y se escribe cualquier valor entre el mínimo y el máximo; «más» y «menos» van al múltiplo del paso más cercano (de 47 a 50 o a 45). También `disabled`.
+- Apuntar bici, al terminar una guiada o la libre y al cambiar una guardada: minutos de 1 a 600 y vatios de 1 a 2.000 (`BICI_MINUTOS` y `BICI_VATIOS` en `src/lib/calorias.ts`). Al terminar, el tiempo viene del cronómetro y se puede cambiar; sin tocarlo, se guardan sus segundos.
+- Calorías quemadas (`FilaCalorias`): las de la bici o del reloj. Si se escriben, son las de la sesión (`kcalSesionBici`); vacías, las estimadas con los vatios, que se ven en gris. Antes eran solo referencia: las sesiones anteriores no cambian y se distinguen con `kcalApuntadas` (las kcal de la sesión son las apuntadas). `guardarSesion` comprueba que vayan de 0 a 5.000.
+- Sesión de bici guardada (Progreso, Historial): «Cambiar tiempo, vatios o calorías», con Deshacer (`editarBici` en `src/datos/operaciones.ts`). El detalle dice si las kcal son apuntadas o estimadas y, con las apuntadas, enseña también las que salen con los vatios.
+- Registro: «Bici guardada» anota si se cambió el tiempo del cronómetro y si las calorías son propias; «Bici cambiada», qué se cambió. Sin cifras de calorías.
+- Pruebas: 382 unitarias (nuevas: calorías apuntadas frente a estimadas y `editarBici` con sus límites) y 26 recorridos de navegador (nuevo: escribir minutos, vatios y calorías al apuntar, cambiarlos en el historial y deshacer; la libre con cronómetro cambia el tiempo y apunta las calorías del reloj).
+
 ## 0.12.0 (08/12/2026)
 
 Tentempié entre el desayuno y la comida, pedido por el usuario. Esquema 7.

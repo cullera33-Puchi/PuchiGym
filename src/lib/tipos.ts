@@ -105,7 +105,10 @@ export interface DatosBici {
   vatios_medios: number
   /** Sesión guiada que se hizo, o null si fue libre (apuntada a mano o, desde la v0.11.0, con el cronómetro) */
   guiada: string | null
-  /** Calorías que marcaba la bici, si se apuntaron (solo referencia) */
+  /**
+   * Calorías que apuntó la persona (de la bici o del reloj). Hasta la v0.12.0 eran solo referencia; desde la
+   * v0.13.0, si las hay, son las kcal de la sesión. Las sesiones anteriores no cambian (`kcalApuntadas`)
+   */
   kcal_bici: number | null
 }
 

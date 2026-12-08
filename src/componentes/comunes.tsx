@@ -1,6 +1,6 @@
 /** Piezas pequeñas de la interfaz, al estilo de iOS */
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
-import type { ComponentType, ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { INICIALES } from '../lib/fechas'
 import { vibrar } from '../lib/haptica'
@@ -120,6 +120,8 @@ export function Contador({
   unidad,
   grande = false,
   enorme = false,
+  escribible = false,
+  disabled = false,
 }: {
   valor: number
   onCambio: (v: number) => void
@@ -131,25 +133,83 @@ export function Contador({
   grande?: boolean
   /** Cifra aún más grande, para el entreno «a dos metros» (v0.11.0) */
   enorme?: boolean
+  /** La cifra se toca para escribir cualquier valor entre el mínimo y el máximo; los botones van al múltiplo del paso más cercano (v0.13.0) */
+  escribible?: boolean
+  disabled?: boolean
 }) {
+  // Texto mientras se escribe; null si no se está escribiendo
+  const [texto, setTexto] = useState<string | null>(null)
+  const entero = Number.isInteger(paso)
+  const redondear = (v: number) => (entero ? Math.round(v) : Math.round(v * 100) / 100)
+  const leer = (t: string) => {
+    const limpio = t.trim().replace(',', '.')
+    return /^\d+(\.\d+)?$/.test(limpio) ? redondear(Number(limpio)) : null
+  }
   const cambiar = (d: number) => {
-    const v = Math.round(Math.min(max, Math.max(min, valor + d)) * 100) / 100
+    // Escribible: de 32 con paso 5 se pasa a 35 o a 30
+    const base = escribible ? (d > 0 ? Math.floor(valor / paso + 1e-9) * paso + paso : Math.ceil(valor / paso - 1e-9) * paso - paso) : valor + d
+    const v = Math.round(Math.min(max, Math.max(min, base)) * 100) / 100
     if (v !== valor) {
       vibrar()
       onCambio(v)
     }
   }
+  const terminar = () => {
+    if (texto === null) return
+    const v = leer(texto)
+    if (v !== null) {
+      const dentro = Math.min(max, Math.max(min, v))
+      if (dentro !== valor) onCambio(dentro)
+    }
+    setTexto(null)
+  }
   const boton = `grid shrink-0 place-items-center rounded-full bg-zinc-200/80 text-zinc-900 active:bg-zinc-300 disabled:opacity-30 dark:bg-zinc-800 dark:text-zinc-100 dark:active:bg-zinc-700 ${grande ? 'size-16' : 'size-11'}`
+  const tamano = enorme ? 'text-[88px] leading-none' : grande ? 'text-6xl' : 'text-[28px]'
+  const textoUnidad = unidad && <span className={`ml-1 font-medium text-zinc-500 ${grande ? 'text-2xl' : 'text-base'}`}>{unidad}</span>
+  const visible = texto ?? valor.toLocaleString('es-ES', { useGrouping: false })
   return (
     <div className="flex items-center justify-between gap-3" role="group" aria-label={etiqueta}>
-      <button className={boton} aria-label={`Menos ${etiqueta}`} onClick={() => cambiar(-paso)} disabled={valor <= min}>
+      <button className={boton} aria-label={`Menos ${etiqueta}`} onClick={() => cambiar(-paso)} disabled={disabled || valor <= min}>
         <Minus className={grande ? 'size-7' : 'size-5'} strokeWidth={2.5} />
       </button>
-      <span className={`cifras min-w-0 flex-1 text-center font-semibold ${enorme ? 'text-[88px] leading-none' : grande ? 'text-6xl' : 'text-[28px]'}`} aria-live="polite">
-        {valor.toLocaleString('es-ES')}
-        {unidad && <span className={`ml-1 font-medium text-zinc-500 ${grande ? 'text-2xl' : 'text-base'}`}>{unidad}</span>}
-      </span>
-      <button className={boton} aria-label={`Más ${etiqueta}`} onClick={() => cambiar(paso)} disabled={valor >= max}>
+      {escribible ? (
+        <label className={`cifras flex min-w-0 flex-1 items-baseline justify-center font-semibold ${tamano}`}>
+          <input
+            inputMode={entero ? 'numeric' : 'decimal'}
+            value={visible}
+            disabled={disabled}
+            aria-label={etiqueta.charAt(0).toUpperCase() + etiqueta.slice(1)}
+            onFocus={(e) => {
+              setTexto(String(valor).replace('.', ','))
+              // Se selecciona para escribir encima. Después del toque, que en iOS coloca el cursor; y solo si sigue
+              // con el foco, para no quitárselo a otro campo
+              const el = e.currentTarget
+              requestAnimationFrame(() => {
+                if (document.activeElement === el) el.select()
+              })
+            }}
+            onChange={(e) => {
+              setTexto(e.target.value)
+              // Se aplica según se escribe si ya es un valor posible, para que lo que depende de él se vea al momento
+              const v = leer(e.target.value)
+              if (v !== null && v >= min && v <= max && v !== valor) onCambio(v)
+            }}
+            onBlur={terminar}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            style={{ width: `${Math.max(2, visible.length) + 0.4}ch` }}
+            className="rounded-lg bg-transparent text-center underline decoration-zinc-300 decoration-dotted underline-offset-[6px] outline-none focus:bg-zinc-200/60 focus:no-underline dark:decoration-zinc-600 dark:focus:bg-zinc-800"
+          />
+          {textoUnidad}
+        </label>
+      ) : (
+        <span className={`cifras min-w-0 flex-1 text-center font-semibold ${tamano}`} aria-live="polite">
+          {valor.toLocaleString('es-ES')}
+          {textoUnidad}
+        </span>
+      )}
+      <button className={boton} aria-label={`Más ${etiqueta}`} onClick={() => cambiar(paso)} disabled={disabled || valor >= max}>
         <Plus className={grande ? 'size-7' : 'size-5'} strokeWidth={2.5} />
       </button>
     </div>

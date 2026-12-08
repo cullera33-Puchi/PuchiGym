@@ -13,6 +13,7 @@ import { lunesDe, sumarDias } from '../lib/fechas'
 import { AYUNO_INICIAL, diaDe, msDe } from '../lib/ayuno'
 import { PREFIJO_FRESCOS, productosFrescos } from '../lib/frescos'
 import { apunteDe, MOMENTOS } from '../lib/nutricion'
+import { BICI_KCAL_MAX, BICI_MINUTOS, BICI_VATIOS, kcalSesionBici } from '../lib/calorias'
 import { problemaProducto, type DatosProducto, type ResultadoPegado } from '../lib/pegarProductos'
 import {
   VERSION_ESQUEMA,
@@ -236,9 +237,25 @@ export function terminarSesion(db: BaseDatos, s: Sesion, descansos: Record<strin
 export function guardarSesion(db: BaseDatos, s: Sesion): BaseDatos {
   if (!FECHA.test(s.fecha)) throw new ErrorDatos('Fecha de la sesión no válida')
   if (!(s.duracion_s >= 0) || !(s.kcal >= 0)) throw new ErrorDatos('Duración o calorías no válidas')
-  if (s.bici && !(s.bici.vatios_medios >= 0 && s.bici.vatios_medios <= 2000)) throw new ErrorDatos('Revisa los vatios')
+  if (s.bici && !(s.bici.vatios_medios >= 0 && s.bici.vatios_medios <= BICI_VATIOS.max)) throw new ErrorDatos('Revisa los vatios')
+  if (s.bici && s.bici.kcal_bici !== null && !(s.bici.kcal_bici >= 0 && s.bici.kcal_bici <= BICI_KCAL_MAX)) throw new ErrorDatos(`Las calorías van de 0 a ${BICI_KCAL_MAX.toLocaleString('es-ES')}`)
   const resto = db.sesiones.filter((x) => x.id !== s.id)
   return { ...db, sesiones: [...resto, s].sort((a, b) => a.inicio.localeCompare(b.inicio)) }
+}
+
+/**
+ * Cambia el tiempo, los vatios y las calorías de una sesión de bici ya guardada (v0.13.0). Las calorías apuntadas
+ * cuentan; sin ellas, se estiman con los vatios. Si no se cambian los minutos, se conservan los segundos
+ */
+export function editarBici(db: BaseDatos, id: string, c: { minutos: number; vatios: number; kcal: number | null }): BaseDatos {
+  const s = db.sesiones.find((x) => x.id === id)
+  if (!s || !s.bici) throw new ErrorDatos('No se encuentra la sesión de bici')
+  if (!(Number.isInteger(c.minutos) && c.minutos >= BICI_MINUTOS.min && c.minutos <= BICI_MINUTOS.max)) throw new ErrorDatos(`El tiempo va de ${BICI_MINUTOS.min} a ${BICI_MINUTOS.max} minutos`)
+  if (!(c.vatios >= BICI_VATIOS.min && c.vatios <= BICI_VATIOS.max)) throw new ErrorDatos(`Los vatios van de ${BICI_VATIOS.min} a ${BICI_VATIOS.max.toLocaleString('es-ES')}`)
+  const kcal = c.kcal === null ? null : Math.round(c.kcal)
+  const duracion = c.minutos === s.bici.minutos ? s.duracion_s : c.minutos * 60
+  const vatios = Math.round(c.vatios)
+  return guardarSesion(db, { ...s, duracion_s: duracion, bici: { ...s.bici, minutos: c.minutos, vatios_medios: vatios, kcal_bici: kcal }, kcal: kcalSesionBici(vatios, duracion, kcal) })
 }
 
 export function borrarSesion(db: BaseDatos, id: string): BaseDatos {

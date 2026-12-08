@@ -4,7 +4,7 @@ import { basePrueba, perfilPrueba, sesionPrueba } from '../lib/perfilPrueba'
 import { VERSION_ESQUEMA } from '../lib/tipos'
 import { ejercicio, varianteDe } from '../lib/ejercicios'
 import { leerArchivo, migrar, serializar } from './archivo'
-import { actualizarPerfil, apuntarPeso, borrarDatosPrueba, cambiarMaterial, elegirVariante, empezarPrograma, ErrorDatos, fijarDiaPlan, guardarPerfil, hayDatosPrueba, marcarMolestia, quitarMolestia, terminarSesion } from './operaciones'
+import { actualizarPerfil, apuntarPeso, borrarDatosPrueba, cambiarMaterial, editarBici, elegirVariante, empezarPrograma, ErrorDatos, fijarDiaPlan, guardarPerfil, guardarSesion, hayDatosPrueba, marcarMolestia, quitarMolestia, terminarSesion } from './operaciones'
 
 describe('operaciones', () => {
   it('una pesada por día: la nueva sustituye a la anterior', () => {
@@ -13,6 +13,25 @@ describe('operaciones', () => {
     expect(db.pesadas).toHaveLength(1)
     expect(db.pesadas[0]).toMatchObject({ kg: 79.8, cintura: 92 })
     expect(() => apuntarPeso(db, { fecha: '2026-12-08', kg: 900, cintura: null })).toThrow(ErrorDatos)
+  })
+
+  it('bici guardada: tiempo, vatios y calorías se cambian a mano (v0.13.0)', () => {
+    const s = sesionPrueba('2026-12-08', 'bici', { duracion_s: 1834, kcal: 183, bici: { minutos: 31, vatios_medios: 100, guiada: 'bici-continua-20', kcal_bici: 250 } })
+    const db = guardarSesion(basePrueba(), s)
+    // Mismos minutos: se conservan los segundos; las calorías apuntadas pasan a contar
+    let d = editarBici(db, s.id, { minutos: 31, vatios: 110, kcal: 260 })
+    expect(d.sesiones[0]).toMatchObject({ duracion_s: 1834, kcal: 260, bici: { minutos: 31, vatios_medios: 110, kcal_bici: 260, guiada: 'bici-continua-20' } })
+    // Otro tiempo y sin calorías: se estiman con los vatios
+    d = editarBici(d, s.id, { minutos: 47, vatios: 120, kcal: null })
+    expect(d.sesiones[0]).toMatchObject({ duracion_s: 2820, kcal: 338, bici: { minutos: 47, vatios_medios: 120, kcal_bici: null } })
+    expect(d.sesiones).toHaveLength(1)
+    expect(() => editarBici(db, s.id, { minutos: 0, vatios: 100, kcal: null })).toThrow('El tiempo')
+    expect(() => editarBici(db, s.id, { minutos: 30.5, vatios: 100, kcal: null })).toThrow('El tiempo')
+    expect(() => editarBici(db, s.id, { minutos: 30, vatios: 0, kcal: null })).toThrow('Los vatios')
+    expect(() => editarBici(db, s.id, { minutos: 30, vatios: 100, kcal: 9000 })).toThrow('Las calorías')
+    expect(() => editarBici(db, 'otra', { minutos: 30, vatios: 100, kcal: null })).toThrow(ErrorDatos)
+    const pesas = sesionPrueba('2026-12-08', 'pesas')
+    expect(() => editarBici(guardarSesion(db, pesas), pesas.id, { minutos: 30, vatios: 100, kcal: null })).toThrow(ErrorDatos)
   })
 
   it('el perfil se comprueba', () => {

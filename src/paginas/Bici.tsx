@@ -11,7 +11,7 @@ import { cuandoEsteEnDisco } from '../datos/almacen'
 import { AVISO_SIN_DISCO, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
 import { actualizarPerfil, guardarFtp, guardarSesion, nuevoId } from '../datos/operaciones'
 import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, MAX_LIBRE_MIN, pruebaCompleta, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
-import { kcalBici } from '../lib/calorias'
+import { BICI_KCAL_MAX, BICI_MINUTOS, BICI_VATIOS, kcalBici, kcalSesionBici } from '../lib/calorias'
 import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, type BorradorBici } from '../lib/enCurso'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
 import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
@@ -528,7 +528,7 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
   const ftp = esFtp ? ftpDe(vatios) : null
   const comodoFtp = ftp ? redondearVatios(ftp * COMODO_FTP) : null
   const [usarFtp, setUsarFtp] = useState(true)
-  const [kcalMaquina, setKcalMaquina] = useState('')
+  const [kcalTexto, setKcalTexto] = useState('')
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
   const db = useDatos()
   const [guardada, setGuardada] = useState(false)
@@ -538,8 +538,13 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
   const guardando = useRef(false)
   const [enCurso, setEnCurso] = useState(false)
   const vatiosSesion = esPrueba ? vatiosMediosPrueba(vatios, ref) : esFtp ? vatiosMediosFtp(vatios, ref) : vatios
-  const kcal = kcalBici(vatiosSesion, segundos)
-  const minutos = Math.max(1, Math.round(segundos / 60))
+  // El tiempo del cronómetro se puede cambiar si no coincide con lo hecho (v0.13.0); sin tocarlo, se guardan sus segundos
+  const minutosCrono = Math.max(1, Math.round(segundos / 60))
+  const [minutos, setMinutos] = useState(minutosCrono)
+  const segundosSesion = minutos === minutosCrono ? segundos : minutos * 60
+  // Las calorías apuntadas cuentan; sin ellas, las estimadas con los vatios (v0.13.0)
+  const kcalPropias = leerNumero(kcalTexto)
+  const kcal = kcalSesionBici(vatiosSesion, segundosSesion, kcalPropias)
   const sugerida = esPrueba || esFtp || libre ? null : esfuerzo === 'facil' ? ref + 5 : esfuerzo === 'duro' ? Math.max(20, ref - 5) : null
   const refPrueba = esPrueba && usarPrueba ? redondearVatios(vatios) : null
 
@@ -556,11 +561,12 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
   }
 
   const guardarHecha = async () => {
+    if (kcalTexto.trim() && kcalPropias === null) return onAviso('Escribe las calorías solo con números')
     const s: Sesion = {
       id: idSesion,
       fecha: diaLocal(new Date(inicioIso)),
       inicio: inicioIso,
-      duracion_s: segundos,
+      duracion_s: segundosSesion,
       tipo: 'bici',
       programa_id: null,
       // La libre se guarda como la que se apunta a mano: «Bici a mi aire», sin sesión guiada
@@ -568,10 +574,10 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
       titulo: libre ? 'Bici a mi aire' : `Bici: ${bici.nombre.charAt(0).toLowerCase()}${bici.nombre.slice(1)}`,
       series: [],
       tiempos: null,
-      bici: { minutos, vatios_medios: vatiosSesion, guiada: libre ? null : bici.id, kcal_bici: leerNumero(kcalMaquina) },
+      bici: { minutos, vatios_medios: vatiosSesion, guiada: libre ? null : bici.id, kcal_bici: kcalPropias },
       kcal,
       esfuerzo,
-      incompleta: !libre && !esPrueba && !esFtp && segundos < duracionBici(bici) - 30,
+      incompleta: !libre && !esPrueba && !esFtp && segundosSesion < duracionBici(bici) - 30,
     }
     // La subida o bajada del ritmo cómodo solo vale si sigue a la vista: cambiar el esfuerzo la anula (v0.7.1)
     const referencia = refPrueba ?? (nuevaRef !== null && nuevaRef === sugerida ? nuevaRef : null)
@@ -590,7 +596,7 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
       cuandoEsteEnDisco(() => borrarBorradorSiEs(idSesion))
       onAviso(AVISO_SIN_DISCO, undefined, 6000)
     }
-    registrar('info', 'Bici guardada', { min: minutos, guiada: !libre, ...(libre ? { cronometro: true } : { prueba: esPrueba, ftp: esFtp }), ...(enDisco ? {} : { en_disco: false }) })
+    registrar('info', 'Bici guardada', { min: minutos, guiada: !libre, ...(libre ? { cronometro: true } : { prueba: esPrueba, ftp: esFtp }), ...(minutos !== minutosCrono ? { tiempo_cambiado: true } : {}), ...(kcalPropias !== null ? { kcal_propias: true } : {}), ...(enDisco ? {} : { en_disco: false }) })
     setLogros(nuevos)
     setGuardada(true)
   }
@@ -606,9 +612,14 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
           </div>
           <div>
             <p className="cifras text-[22px] font-semibold">{formatearNumero(kcal)} kcal</p>
-            <p className="text-[13px] text-zinc-500">estimadas con los vatios</p>
+            <p className="text-[13px] text-zinc-500">{kcalPropias !== null ? 'las que has apuntado' : 'estimadas con los vatios'}</p>
           </div>
         </div>
+        <Grupo titulo="Tiempo" pie={`El cronómetro marca ${minutosCrono} min. Si has hecho otro tiempo, toca la cifra y escríbelo.`}>
+          <div className="px-4 py-3">
+            <Contador valor={minutos} onCambio={setMinutos} min={BICI_MINUTOS.min} max={BICI_MINUTOS.max} paso={5} etiqueta="minutos" unidad="min" escribible disabled={guardada} />
+          </div>
+        </Grupo>
         <Grupo
           titulo="Lo que marca la bici"
           pie={
@@ -625,15 +636,9 @@ function FinBici({ base, bici, perfil, segundos, inicioIso, idSesion, onAviso }:
             <span className="flex-1 text-[17px]">{esPrueba ? 'Vatios de los 15 minutos' : esFtp ? 'Vatios de los 20 minutos' : 'Vatios medios'}</span>
           </div>
           <div className="px-4 pb-3">
-            <Contador valor={vatios} onCambio={setVatios} min={10} max={600} paso={5} etiqueta="vatios medios" unidad="W" />
+            <Contador valor={vatios} onCambio={setVatios} min={BICI_VATIOS.min} max={BICI_VATIOS.max} paso={5} etiqueta="vatios medios" unidad="W" escribible disabled={guardada} />
           </div>
-          <label className="fila">
-            <span className="flex-1">
-              <span className="block text-[17px]">Calorías de la bici</span>
-              <span className="block text-[13px] text-zinc-500">Opcional, solo como referencia</span>
-            </span>
-            <input inputMode="numeric" value={kcalMaquina} onChange={(e) => setKcalMaquina(e.target.value)} placeholder="kcal" disabled={guardada} className="w-20 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Calorías que marca la bici" />
-          </label>
+          <FilaCalorias valor={kcalTexto} onCambio={setKcalTexto} estimadas={kcalBici(vatiosSesion, segundosSesion)} disabled={guardada} />
         </Grupo>
         {ftp && comodoFtp && (
           <>
@@ -722,7 +727,26 @@ export function ElegirEsfuerzo({ valor, onCambio, disabled }: { valor: Esfuerzo 
   )
 }
 
-/** Apuntar a mano una sesión de bici hecha sin guía: minutos y vatios medios */
+/**
+ * Calorías quemadas que apunta la persona (de la bici o del reloj). Vacío, se usan las estimadas con los vatios,
+ * que se ven en gris (v0.13.0)
+ */
+export function FilaCalorias({ valor, onCambio, estimadas, disabled }: { valor: string; onCambio: (t: string) => void; estimadas: number; disabled?: boolean }) {
+  const n = leerNumero(valor)
+  const mal = valor.trim() !== '' && (n === null || n > BICI_KCAL_MAX)
+  return (
+    <label className="fila">
+      <span className="flex-1">
+        <span className="block text-[17px]">Calorías quemadas</span>
+        <span className={`block text-[13px] ${mal ? 'text-[#FF3B30] dark:text-[#FF453A]' : 'text-zinc-500'}`}>{mal ? `Solo números, hasta ${formatearNumero(BICI_KCAL_MAX)}` : n !== null ? 'Cuentan las que apuntas' : 'Las de la bici o el reloj. Si no, las estimadas'}</span>
+      </span>
+      <input inputMode="numeric" value={valor} onChange={(e) => onCambio(e.target.value)} placeholder={formatearNumero(estimadas)} disabled={disabled} className="w-20 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Calorías quemadas" />
+      <span className="ml-1 text-[17px] text-zinc-500">kcal</span>
+    </label>
+  )
+}
+
+/** Apuntar a mano una sesión de bici hecha sin guía: minutos, vatios medios y, si se quiere, las calorías (v0.13.0) */
 export function BiciApuntar() {
   const db = useDatos()
   const volver = useVolver()
@@ -731,13 +755,16 @@ export function BiciApuntar() {
   const [dia, setDia] = useState<'hoy' | 'ayer'>('hoy')
   const [minutos, setMinutos] = useState(30)
   const [vatios, setVatios] = useState(ref)
-  const [kcalMaquina, setKcalMaquina] = useState('')
+  const [kcalTexto, setKcalTexto] = useState('')
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | null>(null)
   const [idSesion] = useState(nuevoId)
   const guardando = useRef(false)
   const [enCurso, setEnCurso] = useState(false)
   if (!db.perfil) return <Navigate to="/" replace />
-  const kcal = kcalBici(vatios, minutos * 60)
+  // Las calorías apuntadas cuentan; sin ellas, las estimadas con los vatios (v0.13.0)
+  const estimadas = kcalBici(vatios, minutos * 60)
+  const kcalPropias = leerNumero(kcalTexto)
+  const kcal = kcalSesionBici(vatios, minutos * 60, kcalPropias)
 
   const guardar = async () => {
     if (guardando.current) return
@@ -752,6 +779,7 @@ export function BiciApuntar() {
   }
 
   const guardarHecha = async () => {
+    if (kcalTexto.trim() && kcalPropias === null) return avisar('Escribe las calorías solo con números')
     const fecha = dia === 'hoy' ? hoyIso() : sumarDias(hoyIso(), -1)
     const ahora = new Date()
     // La hora de inicio: hace los minutos de la sesión (hoy) o a la misma hora de ayer
@@ -767,7 +795,7 @@ export function BiciApuntar() {
       titulo: 'Bici a mi aire',
       series: [],
       tiempos: null,
-      bici: { minutos, vatios_medios: vatios, guiada: null, kcal_bici: leerNumero(kcalMaquina) },
+      bici: { minutos, vatios_medios: vatios, guiada: null, kcal_bici: kcalPropias },
       kcal,
       esfuerzo,
       incompleta: false,
@@ -775,7 +803,7 @@ export function BiciApuntar() {
     const nuevos = nuevosCon(db, (d) => guardarSesion(d, s), hoyIso())
     const { error, enDisco } = await intentarGuardar((d) => guardarSesion(d, s), 'Bici apuntada')
     if (error) return avisar(error)
-    registrar('info', 'Bici guardada', { min: minutos, guiada: false, ...(enDisco ? {} : { en_disco: false }) })
+    registrar('info', 'Bici guardada', { min: minutos, guiada: false, ...(kcalPropias !== null ? { kcal_propias: true } : {}), ...(enDisco ? {} : { en_disco: false }) })
     // Si iOS no deja escribir ahora, queda en la app y se guarda sola (v0.7.2)
     if (!enDisco) avisar(AVISO_SIN_DISCO, undefined, 6000)
     else avisar(`Bici apuntada: ${minutos} min y ${formatearNumero(kcal)} kcal${nuevos.length ? `. Logro: ${nuevos[0].titulo.toLowerCase()}` : ''}`, undefined, nuevos.length ? 6000 : undefined)
@@ -795,26 +823,20 @@ export function BiciApuntar() {
             ['ayer', 'Ayer'],
           ]}
         />
-        <Grupo titulo="Tiempo">
+        <Grupo titulo="Tiempo" pie="Toca la cifra para escribir los minutos exactos.">
           <div className="px-4 py-3">
-            <Contador valor={minutos} onCambio={setMinutos} min={5} max={180} paso={5} etiqueta="minutos" unidad="min" />
+            <Contador valor={minutos} onCambio={setMinutos} min={BICI_MINUTOS.min} max={BICI_MINUTOS.max} paso={5} etiqueta="minutos" unidad="min" escribible />
           </div>
         </Grupo>
-        <Grupo titulo="Vatios medios" pie="El dato de vatios medios que marca la bici al terminar.">
+        <Grupo titulo="Lo que marca la bici" pie="Los vatios medios vienen con tu ritmo cómodo: toca la cifra para escribir los de la bici. Si apuntas las calorías, cuentan esas.">
           <div className="px-4 py-3">
-            <Contador valor={vatios} onCambio={setVatios} min={10} max={600} paso={5} etiqueta="vatios medios" unidad="W" />
+            <Contador valor={vatios} onCambio={setVatios} min={BICI_VATIOS.min} max={BICI_VATIOS.max} paso={5} etiqueta="vatios medios" unidad="W" escribible />
           </div>
-          <label className="fila">
-            <span className="flex-1">
-              <span className="block text-[17px]">Calorías de la bici</span>
-              <span className="block text-[13px] text-zinc-500">Opcional, solo como referencia</span>
-            </span>
-            <input inputMode="numeric" value={kcalMaquina} onChange={(e) => setKcalMaquina(e.target.value)} placeholder="kcal" className="w-20 bg-transparent text-right text-[17px] outline-none placeholder:text-zinc-400" aria-label="Calorías que marca la bici" />
-          </label>
+          <FilaCalorias valor={kcalTexto} onCambio={setKcalTexto} estimadas={estimadas} />
         </Grupo>
         <div className="tarjeta text-center">
           <p className="cifras text-[34px] font-semibold">{formatearNumero(kcal)} kcal</p>
-          <p className="text-[13px] text-zinc-500">Estimadas con los vatios: cada kilojulio en los pedales es aproximadamente una kilocaloría gastada</p>
+          <p className="text-[13px] text-zinc-500">{kcalPropias !== null ? 'Las que has apuntado' : 'Estimadas con los vatios: cada kilojulio en los pedales es aproximadamente una kilocaloría gastada'}</p>
         </div>
         <ElegirEsfuerzo valor={esfuerzo} onCambio={setEsfuerzo} />
         <button className="boton-primario boton-grande h-14 w-full rounded-2xl text-[18px] font-semibold disabled:opacity-60" disabled={enCurso} onClick={() => void guardar()}>

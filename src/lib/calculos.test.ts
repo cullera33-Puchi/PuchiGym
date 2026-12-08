@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BICI, duracionBici, faseEn, siguienteBici, vatiosMediosObjetivo, vatiosObjetivo } from './bici'
-import { kcalBici, kcalPesas } from './calorias'
+import { kcalApuntadas, kcalBici, kcalPesas, kcalSesionBici } from './calorias'
 import { avisosPeso, mediaMovil, pendientePorKcalSemana, proyectar, tendencia } from './peso'
 import { basePrueba, sesionPrueba } from './perfilPrueba'
 import { fraseSemana, kgMovidos, racha, resumenSemana } from './semana'
@@ -15,6 +15,17 @@ describe('calorías', () => {
     expect(kcalBici(100, 1800)).toBe(180)
     expect(kcalBici(0, 1800)).toBe(0)
     expect(kcalBici(120, 0)).toBe(0)
+  })
+  it('bici: cuentan las calorías apuntadas; sin ellas, las estimadas (v0.13.0)', () => {
+    expect(kcalSesionBici(100, 1800, null)).toBe(180)
+    expect(kcalSesionBici(100, 1800, 412.6)).toBe(413)
+    expect(kcalSesionBici(100, 1800, 0)).toBe(0)
+    const bici = (kcal: number, kcal_bici: number | null) => sesionPrueba('2026-12-08', 'bici', { kcal, bici: { minutos: 30, vatios_medios: 100, guiada: null, kcal_bici } })
+    expect(kcalApuntadas(bici(413, 412.6))).toBe(true)
+    // Antes de la v0.13.0, las de la bici eran solo referencia: la sesión contaba las estimadas
+    expect(kcalApuntadas(bici(180, 250))).toBe(false)
+    expect(kcalApuntadas(bici(180, null))).toBe(false)
+    expect(kcalApuntadas(sesionPrueba('2026-12-08', 'pesas'))).toBe(false)
   })
   it('pesas: MET por el peso y el tiempo de cada bloque', () => {
     // 30 min de fuerza (5 MET) y 10 de movilidad (2,8 MET) con 80 kg

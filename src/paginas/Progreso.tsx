@@ -1,7 +1,7 @@
 import { BicepsFlexed, Bike, CalendarDays, Check, Flame, History, Lock, MessageSquareText, Settings, Share, Trash2, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Baldosa, BarraNavegacion, Dato, Encabezado, Fila, Grupo, Tarjeta } from '../componentes/comunes'
+import { Baldosa, BarraNavegacion, Contador, Dato, Encabezado, Fila, Grupo, Tarjeta } from '../componentes/comunes'
 import { GraficoBalance, GraficoBarras } from '../componentes/graficos'
 import { iconoFuerza, IconoPesa } from '../componentes/iconos'
 import { HojaClaude } from '../componentes/HojaClaude'
@@ -9,13 +9,15 @@ import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/I
 import { TarjetaPrevision, usePrevision } from '../componentes/Prevision'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { borrarSesion, cambiarEsfuerzo } from '../datos/operaciones'
+import { borrarSesion, cambiarEsfuerzo, editarBici } from '../datos/operaciones'
+import { FilaCalorias } from './Bici'
+import { BICI_MINUTOS, BICI_VATIOS, kcalApuntadas, kcalBici } from '../lib/calorias'
 import { diasEnteros, semanasComida, textoAlimentacion, umbralDiaEntero } from '../lib/alimentacion'
 import { compartirArchivo } from '../lib/compartir'
 import { ejercicio, existeEjercicio, nombreConVariante } from '../lib/ejercicios'
 import { comparativaPruebas, mejoresMarcas, resumenMes, textoAnalisis, textoValor, type Marca } from '../lib/evolucion'
 import { diaLargo, fechaCorta, hora, lunesDe, sumarDias, sumarMeses } from '../lib/fechas'
-import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, formatearPesa, plural } from '../lib/formato'
+import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, formatearPesa, leerNumero, plural } from '../lib/formato'
 import { cifrasImagen, imagenResumenMes } from '../lib/imagenMes'
 import { calcularLogros, type Logro } from '../lib/logros'
 import { objetivoComida } from '../lib/nutricion'
@@ -726,10 +728,60 @@ function FilaSesion({ s, onClick }: { s: Sesion; onClick: () => void }) {
   )
 }
 
-function HojaSesion({ id, onCerrar }: { id: string | null; onCerrar: () => void }) {
+/** Tiempo, vatios y calorías de una bici guardada, con Deshacer (v0.13.0) */
+function EditarBici({ s, onTerminar }: { s: Sesion; onTerminar: () => void }) {
+  const { avisar } = useInterfaz()
+  const b = s.bici!
+  const [minutos, setMinutos] = useState(b.minutos)
+  const [vatios, setVatios] = useState(b.vatios_medios)
+  // Las de la bici se proponen tal cual: al guardar, pasan a contar
+  const [kcalTexto, setKcalTexto] = useState(b.kcal_bici !== null ? String(b.kcal_bici).replace('.', ',') : '')
+  const [enCurso, setEnCurso] = useState(false)
+  const segundos = minutos === b.minutos ? s.duracion_s : minutos * 60
+  const guardar = async () => {
+    const kcal = leerNumero(kcalTexto)
+    if (kcalTexto.trim() && kcal === null) return avisar('Escribe las calorías solo con números')
+    setEnCurso(true)
+    const { error, deshacer } = await intentarDeshacible((d) => editarBici(d, s.id, { minutos, vatios, kcal }), 'Bici cambiada')
+    setEnCurso(false)
+    if (error) return avisar(error)
+    registrar('info', 'Bici cambiada', { tiempo: minutos !== b.minutos, vatios: vatios !== b.vatios_medios, kcal_propias: kcal !== null })
+    onTerminar()
+    avisar('Bici cambiada', { texto: 'Deshacer', fn: () => void deshacer() })
+  }
+  return (
+    <div className="space-y-3">
+      <div className="lista bg-zinc-100 px-4 py-3 dark:bg-zinc-800">
+        <Contador valor={minutos} onCambio={setMinutos} min={BICI_MINUTOS.min} max={BICI_MINUTOS.max} paso={5} etiqueta="minutos" unidad="min" escribible />
+      </div>
+      <div className="lista bg-zinc-100 dark:bg-zinc-800">
+        <div className="px-4 py-3">
+          <Contador valor={vatios} onCambio={setVatios} min={BICI_VATIOS.min} max={BICI_VATIOS.max} paso={5} etiqueta="vatios medios" unidad="W" escribible />
+        </div>
+        <FilaCalorias valor={kcalTexto} onCambio={setKcalTexto} estimadas={kcalBici(vatios, segundos)} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button className="h-11 rounded-xl bg-zinc-100 text-[17px] dark:bg-zinc-800" onClick={onTerminar}>
+          Cancelar
+        </button>
+        <button className="boton-primario h-11 rounded-xl text-[17px] font-semibold disabled:opacity-60" disabled={enCurso} onClick={() => void guardar()}>
+          Guardar cambios
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function HojaSesion({ id, onCerrar: cerrarHoja }: { id: string | null; onCerrar: () => void }) {
   const db = useDatos()
   const { avisar, confirmar } = useInterfaz()
   const s = id ? db.sesiones.find((x) => x.id === id) : undefined
+  // Cambiar el tiempo, los vatios o las calorías de una bici ya guardada (v0.13.0)
+  const [editando, setEditando] = useState(false)
+  const onCerrar = () => {
+    setEditando(false)
+    cerrarHoja()
+  }
   const borrar = async () => {
     if (!s) return
     const ok = await confirmar({ titulo: 'Borrar la sesión', texto: 'Deja de contar en la semana, las calorías y el programa.', aceptar: 'Borrar', peligro: true })
@@ -753,11 +805,17 @@ function HojaSesion({ id, onCerrar }: { id: string | null; onCerrar: () => void 
             {s.incompleta ? '. Terminada antes' : ''}
           </p>
           <div className="tarjeta grid grid-cols-3 gap-3 bg-zinc-100 dark:bg-zinc-800">
-            <Dato valor={formatearNumero(s.kcal)} etiqueta="kcal estimadas" />
+            <Dato valor={formatearNumero(s.kcal)} etiqueta={kcalApuntadas(s) ? 'kcal apuntadas' : 'kcal estimadas'} />
             {s.bici ? (
               <>
                 <Dato valor={`${s.bici.vatios_medios} W`} etiqueta="vatios medios" />
-                <Dato valor={s.bici.kcal_bici !== null ? formatearNumero(s.bici.kcal_bici) : '—'} etiqueta="kcal de la bici" />
+                {kcalApuntadas(s) ? (
+                  <Dato valor={formatearNumero(kcalBici(s.bici.vatios_medios, s.duracion_s))} etiqueta="con los vatios" />
+                ) : s.bici.kcal_bici !== null ? (
+                  <Dato valor={formatearNumero(s.bici.kcal_bici)} etiqueta="kcal de la bici" />
+                ) : (
+                  <Dato valor={`${s.bici.minutos} min`} etiqueta="tiempo" />
+                )}
               </>
             ) : (
               <>
@@ -766,6 +824,14 @@ function HojaSesion({ id, onCerrar }: { id: string | null; onCerrar: () => void 
               </>
             )}
           </div>
+          {s.bici &&
+            (editando ? (
+              <EditarBici s={s} onTerminar={() => setEditando(false)} />
+            ) : (
+              <button className="h-11 w-full rounded-xl bg-zinc-100 text-[17px] text-marca-600 dark:bg-zinc-800 dark:text-marca-400" onClick={() => setEditando(true)}>
+                Cambiar tiempo, vatios o calorías
+              </button>
+            ))}
           <div>
             <p className="mb-1.5 px-1 text-[13px] font-medium text-zinc-500 uppercase">Cómo fue</p>
             <div className="grid grid-cols-3 gap-2">
