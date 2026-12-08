@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.11.1",
+    "fecha": "2026-12-08",
+    "cambios": [
+      "Corregido: al apuntar un producto recién escaneado, «Añadir» a veces no respondía. El aviso de «producto añadido» quedaba encima del botón.",
+      "Con una hoja abierta, los avisos salen arriba y ya no tapan sus botones.",
+      "Cambiar la hora de un apunte ya no sube la hoja a la parte de arriba."
+    ]
+  },
+  {
     "version": "0.11.0",
     "fecha": "2026-12-07",
     "cambios": [

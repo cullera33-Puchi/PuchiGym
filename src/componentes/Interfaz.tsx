@@ -62,7 +62,8 @@ export function ProveedorInterfaz({ children }: { children: ReactNode }) {
     <Contexto.Provider value={{ avisar, confirmar }}>
       {children}
       {aviso && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--alto-pestanas)+0.5rem)] z-50 flex justify-center px-3">
+        // Con una hoja abierta, el aviso va arriba (index.css, .aviso-breve): abajo tapaba su pie y su botón (v0.11.1)
+        <div className="aviso-breve pointer-events-none fixed inset-x-0 bottom-[calc(var(--alto-pestanas)+0.5rem)] z-50 flex justify-center px-3">
           <div
             role="status"
             key={aviso.id}
@@ -128,6 +129,13 @@ function bloquearFondo(e: TouchEvent) {
  * encoge la ventana entera (iOS 26), la página ya cabe encima y no hay que subir nada.
  */
 let tecladoInstalado = false
+
+/** Campos que abren el teclado. La hora y la fecha abren en iOS su selector, sin teclado: la hoja no sube (v0.11.1) */
+const SIN_TECLADO = ['time', 'date', 'datetime-local', 'month', 'week', 'checkbox', 'radio', 'range', 'file', 'color', 'button', 'submit', 'reset', 'image']
+function abreTeclado(t: HTMLElement): boolean {
+  if (t instanceof HTMLInputElement) return !SIN_TECLADO.includes(t.type)
+  return t.matches('textarea, [contenteditable]')
+}
 function vigilarTeclado() {
   const vv = window.visualViewport
   if (tecladoInstalado || !vv) return
@@ -235,7 +243,7 @@ export function Hoja({
     let espera: number | null = null
     const enfocar = (e: FocusEvent) => {
       const t = e.target as HTMLElement
-      if (!t.matches('input, textarea, [contenteditable]')) return
+      if (!abreTeclado(t)) return
       // Que el campo quede a la vista cuando el teclado termina de subir
       window.setTimeout(() => t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 350)
       if (espera !== null) window.clearTimeout(espera)
@@ -265,6 +273,12 @@ export function Hoja({
   useEffect(() => {
     cerrarRef.current = onCerrar
   })
+  // Hoja arriba: el aviso breve se queda abajo para no tapar su cabecera
+  useEffect(() => {
+    if (!arriba) return
+    document.documentElement.classList.add('hoja-arriba')
+    return () => document.documentElement.classList.remove('hoja-arriba')
+  }, [arriba])
 
   // También se cierra arrastrando hacia abajo desde el contenido, si está arriba del todo
   // (como en iOS: primero se desplaza el contenido y, al llegar arriba, baja la hoja)
@@ -334,7 +348,7 @@ export function Hoja({
 
   if (!montada) return null
   const cerrarSiProcede = () => {
-    if (recien()) return registrar('info', 'Toque ignorado en una hoja recién abierta')
+    if (recien()) return registrar('info', 'Toque ignorado en una hoja recién abierta', { donde: 'fuera' })
     onCerrar()
   }
   return createPortal(
@@ -360,6 +374,7 @@ export function Hoja({
           if (!recien()) return
           e.stopPropagation()
           e.preventDefault()
+          registrar('info', 'Toque ignorado en una hoja recién abierta', { donde: 'dentro' })
         }}
       >
         <div

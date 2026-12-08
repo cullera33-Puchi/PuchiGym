@@ -296,8 +296,11 @@ function FichaProducto({ id, codigoInicial }: { id: string; codigoInicial: strin
     const resueltas = nuevo.revisado ? etiquetasResueltas(etiquetas ?? [], [{ id: nuevo.id, codigo: nuevo.codigo, nombre: nuevo.nombre }]) : []
     if (resueltas.length) void borrarEtiquetas(resueltas).catch((e) => registrar('aviso', `No se pudieron borrar las fotos de etiquetas: ${(e as Error)?.message ?? e}`))
     const borradas = resueltas.length ? `. ${plural(resueltas.length, 'foto de etiqueta borrada', 'fotos de etiquetas borradas')}` : ''
-    if (!producto && conPendiente) completarPendiente(nuevo.id)
-    avisar(producto ? `Producto guardado${borradas}` : `${nuevo.nombre} añadido${borradas}`)
+    if (!producto && conPendiente) {
+      completarPendiente(nuevo.id)
+      // «Guardar y apuntar»: la hoja de Comida se abre con el producto, que ya lo dice. El aviso solo si hay más (v0.11.1)
+      if (resueltas.length) avisar(`${nuevo.nombre} añadido${borradas}`)
+    } else avisar(producto ? `Producto guardado${borradas}` : `${nuevo.nombre} añadido${borradas}`)
     volver('/comida/productos')
   }
   const quitar = async () => {

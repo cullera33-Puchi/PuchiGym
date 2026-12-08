@@ -236,6 +236,16 @@
   transition: opacity 0.45s var(--curva) !important;
 }
 
+/*
+ * Aviso breve con una hoja abierta (v0.11.1): arriba, como los avisos de iOS. Abajo quedaba pegado al pie de la
+ * hoja y, por delante de ella, se comía los toques en la parte de arriba de «Añadir». Con la hoja arriba
+ * (teclado no detectado), se queda abajo.
+ */
+html.con-hoja:not(.hoja-arriba) .aviso-breve {
+  top: calc(env(safe-area-inset-top) + 0.5rem);
+  bottom: auto;
+}
+
 /* Con una hoja abierta, la pantalla de detrás se encoge un poco */
 #contenido {
   transition: transform 0.5s var(--curva);

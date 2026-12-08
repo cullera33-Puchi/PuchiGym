@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.11.1 (08/12/2026)
+
+«Añadir» que no respondía al apuntar un producto recién escaneado, informado por el usuario con su registro. El registro no tiene ningún fallo ni bloqueos: el producto se guardó y la comida se apuntó dos segundos después, al cerrar la hoja con «Listo» (`al_cerrar`), así que el toque en «Añadir» no llegó al botón. Al volver de «Guardar y apuntar», el aviso «… añadido» salía abajo, por delante de la hoja: en el iPhone quedaba pegado encima de «Añadir» y tapaba las cifras del producto, y un toque en la parte de arriba del botón se lo comía el aviso. Sin cambio de esquema.
+
+- Con una hoja abierta, el aviso breve sale arriba, como los avisos de iOS, y no tapa la hoja ni su pie (`.aviso-breve` y `html.con-hoja` en `src/index.css`). Con la hoja arriba por no detectar el teclado (`hoja-arriba`), se queda abajo para no tapar su cabecera.
+- «Guardar y apuntar» ya no enseña el aviso «… añadido»: la hoja se abre con el producto, que ya lo dice. Solo sale si además se han borrado fotos de etiquetas.
+- La hora y la fecha no suben la hoja (`abreTeclado` en `src/componentes/Interfaz.tsx`): en iOS abren su selector, sin teclado, y la hoja pasaba arriba sin hacer falta («Teclado no detectado: hoja arriba» en el registro al cambiar la hora de un apunte).
+- Registro: los toques que se ignoran dentro de una hoja recién abierta (los 450 ms contra los toques repetidos de iOS) quedan anotados, como los de fuera (`donde`), para ver si un toque se pierde ahí.
+- Pruebas: 379 unitarias y 24 recorridos de navegador (el del escáner comprueba que al volver no hay aviso encima de la hoja, que la hora no sube la hoja y que el aviso de lo apuntado sale por encima de la hoja).
+
 ## 0.11.0 (07/12/2026)
 
 Mejoras de usabilidad 1, 2, 3, 5 y 7 de la propuesta de la v0.7.1, elegidas por el usuario: bici para ver una serie, bici libre con cronómetro, cuenta atrás antes del cronómetro de las pruebas, modo «a dos metros» y bici en horizontal. Sin cambio de esquema.

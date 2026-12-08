@@ -741,11 +741,20 @@ test('escáner: código escrito, Open Food Facts y vuelta a apuntarlo; el ya gua
   expect(pedidas).toHaveLength(1)
   expect(new URL(pedidas[0]).pathname).toBe('/api/v2/product/4006381333931.json')
   await page.getByRole('button', { name: 'Guardar y apuntar' }).tap()
-  // De vuelta en Comida, con el yogur listo para apuntar en el desayuno
+  // De vuelta en Comida, con el yogur listo para apuntar en el desayuno. Sin aviso de «añadido» encima del pie (v0.11.1)
   const hoja = page.getByRole('dialog', { name: /Añadir a desayuno/ })
   await expect(hoja.getByLabel('Cantidad en g')).toHaveValue('125')
+  await expect(page.getByRole('status')).toHaveCount(0)
+  // La hora abre su selector, no el teclado: la hoja no sube (v0.11.1)
+  await hoja.getByLabel('Hora').focus()
+  await page.waitForTimeout(1500)
+  expect((await hoja.boundingBox())!.y).toBeGreaterThan(200)
+  await hoja.getByLabel('Hora').blur()
   await hoja.getByRole('button', { name: 'Añadir', exact: true }).tap()
   await expect(page.getByText('Yogur natural: 76 kcal')).toBeVisible()
+  // Con la hoja abierta, el aviso va arriba, sin tapar la hoja (v0.11.1)
+  const aviso = (await page.getByRole('status').boundingBox())!
+  expect(aviso.y + aviso.height).toBeLessThanOrEqual((await hoja.boundingBox())!.y)
   // Escanear otra vez el mismo: ya está en la lista y va directo a la cantidad, sin consultar fuera
   await hoja.getByRole('button', { name: 'Escanear código de barras' }).tap()
   await escaner.getByRole('button', { name: 'Escribirlo' }).tap()
