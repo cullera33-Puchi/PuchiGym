@@ -15,11 +15,11 @@ import {
 import { migrar, problemaDeForma, validarArchivo } from '../datos/archivo'
 import { crearDatosPrueba } from './datosPrueba'
 import { productosFrescos } from './frescos'
-import { apunteDe, buscarProductos, calcularObjetivo, mediaKcal, momentoDeHora, objetivoComida, recientes, textoCantidad, totalesDia, valoresDe } from './nutricion'
+import { apunteDe, apuntesMomento, buscarProductos, calcularObjetivo, HORA_MOMENTO, mediaKcal, MOMENTOS, momentoDeHora, NOMBRE_MOMENTO, objetivoComida, recientes, textoCantidad, totalesDia, valoresDe } from './nutricion'
 import { avisosProducto, instruccionesClaude, leerPegado, lineaDe, noRompePorNombre } from './pegarProductos'
 import { basePrueba } from './perfilPrueba'
 import { nombreSupermercado } from './supermercados'
-import { VERSION_ESQUEMA, type AjustesComida, type BaseDatos, type Producto } from './tipos'
+import { VERSION_ESQUEMA, type AjustesComida, type BaseDatos, type Momento, type Producto } from './tipos'
 
 const HOY = '2026-12-07'
 const AHORA = '2026-12-07T10:00:00.000Z'
@@ -118,9 +118,21 @@ describe('lo apuntado', () => {
     expect(textoCantidad(250, 'g', yogur.racion)).toBe('250 g')
   })
 
+  it('tentempié (v0.12.0): entre el desayuno y la comida, con su hora, y se apunta, se mueve y se repite como los demás', () => {
+    expect(MOMENTOS.slice(0, 3)).toEqual(['desayuno', 'tentempie', 'comida'])
+    expect(NOMBRE_MOMENTO.tentempie).toBe('Tentempié')
+    expect(HORA_MOMENTO.tentempie > HORA_MOMENTO.desayuno && HORA_MOMENTO.tentempie < HORA_MOMENTO.comida).toBe(true)
+    const db0 = conComida()
+    const db = apuntar(db0, [apunteDe(fresco(db0, 'mandarina'), 140, { id: 't', fecha: HOY, hora: '11:30', momento: 'tentempie' })])
+    expect(apuntesMomento(db, HOY, 'tentempie').map((a) => a.id)).toEqual(['t'])
+    expect(apuntesMomento(cambiarApunte(db, 't', { momento: 'merienda' }), HOY, 'tentempie')).toEqual([])
+  })
+
   it('momento según la hora', () => {
     expect(momentoDeHora('08:30')).toBe('desayuno')
-    expect(momentoDeHora('11:30')).toBe('otros')
+    expect(momentoDeHora('11:30')).toBe('tentempie')
+    expect(momentoDeHora('12:45')).toBe('comida')
+    expect(momentoDeHora('03:00')).toBe('otros')
     expect(momentoDeHora('14:00')).toBe('comida')
     expect(momentoDeHora('18:00')).toBe('merienda')
     expect(momentoDeHora('21:30')).toBe('cena')
@@ -137,6 +149,7 @@ describe('lo apuntado', () => {
     expect(copia.apuntes[1].id).not.toBe('h')
     expect(() => cambiarApunte(db, 'h', { cantidad: 0 })).toThrow('cantidad')
     expect(() => apuntar(db, [{ ...db.apuntes[0], id: 'x', hora: '25:00' }])).toThrow('hora')
+    expect(() => apuntar(db, [{ ...db.apuntes[0], id: 'x', momento: 'almuerzo' as Momento }])).toThrow('Momento')
     expect(() => apuntar(db, [{ ...db.apuntes[0], id: 'x', producto_id: 'no-existe' }])).toThrow('producto')
   })
 
@@ -272,6 +285,8 @@ describe('datos y archivo (esquema 5)', () => {
     const conPrueba = crearDatosPrueba(db, HOY)
     expect(conPrueba.apuntes.length).toBeGreaterThan(40)
     expect(conPrueba.apuntes.every((a) => a.prueba && a.fecha < HOY)).toBe(true)
+    // Cubren todos los momentos del día salvo «Otros», también el tentempié (v0.12.0)
+    expect(new Set(conPrueba.apuntes.map((a) => a.momento))).toEqual(new Set(MOMENTOS.filter((m) => m !== 'otros')))
     expect(hayDatosPrueba(conPrueba)).toBe(true)
     expect(borrarDatosPrueba(conPrueba).apuntes).toEqual([])
     expect(borrarDatosPrueba(conPrueba).productos.length).toBe(db.productos.length)

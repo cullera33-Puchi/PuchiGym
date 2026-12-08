@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.12.0 (08/12/2026)
+
+Tentempié entre el desayuno y la comida, pedido por el usuario. Esquema 7.
+
+- Momento nuevo `tentempie` («Tentempié»), entre Desayuno y Comida en el registro del día, con su «Añadir», «Igual que ayer» y guardar como comida habitual, como los demás. Hora por defecto al apuntar otro día, las 11:30 (`HORA_MOMENTO`); por la hora, de 11:00 a 12:30 (`momentoDeHora`, antes «Otros»).
+- También en el cambio de un apunte (mover de momento), en las comidas habituales y en el texto para Claude, que suma las calorías por momento.
+- Esquema 7: el tentempié es un valor más de `Momento`. Lo apuntado antes no cambia (`migrar()` no adapta nada) y una versión anterior de la app no importa un archivo con tentempiés, porque es de un esquema más nuevo.
+- Datos de prueba: un tentempié (mandarina o almendras) uno de cada dos días.
+- Pruebas: 380 unitarias (nueva: el tentempié en `src/lib/comida.test.ts`, con los datos de prueba cubriendo todos los momentos) y 25 recorridos de navegador (nuevo: orden de los momentos, apuntar en el tentempié y cambiarlo de momento).
+
 ## 0.11.1 (08/12/2026)
 
 «Añadir» que no respondía al apuntar un producto recién escaneado, informado por el usuario con su registro. El registro no tiene ningún fallo ni bloqueos: el producto se guardó y la comida se apuntó dos segundos después, al cerrar la hoja con «Listo» (`al_cerrar`), así que el toque en «Añadir» no llegó al botón. Al volver de «Guardar y apuntar», el aviso «… añadido» salía abajo, por delante de la hoja: en el iPhone quedaba pegado encima de «Añadir» y tapaba las cifras del producto, y un toque en la parte de arriba del botón se lo comía el aviso. Sin cambio de esquema.

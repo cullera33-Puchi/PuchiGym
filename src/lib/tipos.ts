@@ -5,7 +5,7 @@
 
 import type { Musica } from './musica'
 
-export const VERSION_ESQUEMA = 6
+export const VERSION_ESQUEMA = 7
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
 
@@ -241,7 +241,8 @@ export interface Producto {
   prueba?: boolean
 }
 
-export type Momento = 'desayuno' | 'comida' | 'merienda' | 'cena' | 'otros'
+/** El tentempié, entre el desayuno y la comida, desde la v0.12.0 (esquema 7) */
+export type Momento = 'desayuno' | 'tentempie' | 'comida' | 'merienda' | 'cena' | 'otros'
 
 /**
  * Lo comido. Guarda los valores calculados al apuntarlo, para que el historial no cambie solo: si se corrige

@@ -108,15 +108,17 @@ export function objetivoComida(db: BaseDatos, hoy: string): ObjetivoComida | nul
 
 /* ---------- Lo apuntado ---------- */
 
-export const MOMENTOS: Momento[] = ['desayuno', 'comida', 'merienda', 'cena', 'otros']
-export const NOMBRE_MOMENTO: Record<Momento, string> = { desayuno: 'Desayuno', comida: 'Comida', merienda: 'Merienda', cena: 'Cena', otros: 'Otros' }
+/** En el orden del día: el tentempié (v0.12.0) va entre el desayuno y la comida */
+export const MOMENTOS: Momento[] = ['desayuno', 'tentempie', 'comida', 'merienda', 'cena', 'otros']
+export const NOMBRE_MOMENTO: Record<Momento, string> = { desayuno: 'Desayuno', tentempie: 'Tentempié', comida: 'Comida', merienda: 'Merienda', cena: 'Cena', otros: 'Otros' }
 /** Hora por defecto de cada momento cuando se apunta otro día o más tarde */
-export const HORA_MOMENTO: Record<Momento, string> = { desayuno: '08:00', comida: '14:00', merienda: '17:30', cena: '21:00', otros: '12:00' }
+export const HORA_MOMENTO: Record<Momento, string> = { desayuno: '08:00', tentempie: '11:30', comida: '14:00', merienda: '17:30', cena: '21:00', otros: '12:00' }
 
 /** Momento según la hora */
 export function momentoDeHora(hora: string): Momento {
   const m = Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5))
   if (m >= 5 * 60 && m < 11 * 60) return 'desayuno'
+  if (m >= 11 * 60 && m < 12 * 60 + 30) return 'tentempie'
   if (m >= 12 * 60 + 30 && m < 16 * 60 + 30) return 'comida'
   if (m >= 16 * 60 + 30 && m < 19 * 60 + 30) return 'merienda'
   if (m >= 19 * 60 + 30 || m < 60) return 'cena'

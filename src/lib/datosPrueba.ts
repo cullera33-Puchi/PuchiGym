@@ -136,6 +136,7 @@ const COMIDAS: Record<string, [string, number][][]> = {
     [['fresco-pasta-cocida', 220], ['fresco-atun-natural', 56], ['fresco-tomate', 100], ['fresco-naranja', 150]],
     [['fresco-pechuga-pollo', 150], ['fresco-patata', 200], ['fresco-lechuga', 80], ['fresco-aceite-oliva', 10]],
   ],
+  tentempie: [[['fresco-mandarina', 140]], [['fresco-almendras', 30]]],
   merienda: [[['fresco-yogur-griego', 125], ['fresco-nueces', 20]], [['fresco-skyr', 150], ['fresco-fresas', 150]]],
   cena: [
     [['fresco-merluza', 180], ['fresco-judias-verdes', 200], ['fresco-aceite-oliva', 10]],
@@ -155,13 +156,15 @@ function comidaPrueba(db: BaseDatos, hoy: string, azar: () => number): Apunte[] 
     if (conReal.has(fecha)) continue
     const horas: Record<Momento, string> = {
       desayuno: hora(10, 15 + Math.floor(azar() * 40)),
+      tentempie: hora(12, Math.floor(azar() * 20)),
       comida: hora(14, Math.floor(azar() * 50)),
       merienda: hora(17, 30),
       cena: hora(20, Math.floor(azar() * 50)),
       otros: '12:00',
     }
-    for (const momento of ['desayuno', 'comida', 'merienda', 'cena'] as const) {
+    for (const momento of ['desayuno', 'tentempie', 'comida', 'merienda', 'cena'] as const) {
       if (momento === 'merienda' && d % 3 === 0) continue
+      if (momento === 'tentempie' && d % 2 === 1) continue
       const opciones = COMIDAS[momento]
       for (const [id, cantidad] of opciones[d % opciones.length]) {
         const p = porId.get(id)

@@ -616,6 +616,32 @@ test('comida: objetivo, apuntar, igual que ayer, apunte rápido y tarjeta en Hoy
   expect(e).toEqual([])
 })
 
+test('tentempié entre el desayuno y la comida (v0.12.0)', async ({ page }) => {
+  const e = errores(page)
+  await primerUso(page)
+  await configurarComida(page)
+  // En el orden del día: desayuno, tentempié, comida, merienda, cena y otros
+  const momentos = await page.getByRole('button', { name: /^Añadir a / }).evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')))
+  expect(momentos).toEqual(['Añadir a Desayuno', 'Añadir a Tentempié', 'Añadir a Comida', 'Añadir a Merienda', 'Añadir a Cena', 'Añadir a Otros'])
+  await page.getByRole('button', { name: 'Añadir a Tentempié' }).tap()
+  const hoja = page.getByRole('dialog', { name: /Añadir a tentempié/ })
+  await hoja.getByRole('searchbox', { name: 'Buscar producto' }).fill('mandarina')
+  await hoja.getByRole('button', { name: /^Mandarina/ }).tap()
+  await expect(hoja.getByLabel('Cantidad en g')).toHaveValue('70')
+  await hoja.getByRole('button', { name: 'Añadir', exact: true }).tap()
+  await expect(page.getByText('Mandarina: 37 kcal')).toBeVisible()
+  await hoja.getByRole('button', { name: 'Listo' }).tap()
+  // Queda en su sitio, entre el desayuno y la comida
+  const y = async (nombre: string | RegExp) => (await page.getByRole('button', { name: nombre }).boundingBox())!.y
+  const fila = await y(/^Mandarina 70 g/)
+  expect(fila).toBeGreaterThan(await y('Añadir a Desayuno'))
+  expect(fila).toBeLessThan(await y('Añadir a Tentempié'))
+  // Al cambiar el apunte, el tentempié es uno de los momentos
+  await page.getByRole('button', { name: /^Mandarina 70 g/ }).tap()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Tentempié' })).toBeVisible()
+  expect(e).toEqual([])
+})
+
 test('ayuno: activar 14:10, empezar a mano, cumplirlo y terminar (v0.8.0)', async ({ page }) => {
   const e = errores(page)
   await primerUso(page)

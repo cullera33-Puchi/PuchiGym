@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.12.0",
+    "fecha": "2026-12-08",
+    "cambios": [
+      "Nuevo momento en Comida: «Tentempié», entre el desayuno y la comida.",
+      "Funciona como los demás: añadir, «Igual que ayer», guardarlo como comida habitual y moverlo a otro momento al cambiar un apunte.",
+      "Si apuntas otro día, la hora propuesta para el tentempié son las 11:30."
+    ]
+  },
+  {
     "version": "0.11.1",
     "fecha": "2026-12-08",
     "cambios": [
