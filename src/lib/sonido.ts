@@ -28,7 +28,14 @@ export function prepararAudio(): void {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctx) return
-    contexto ??= new Ctx()
+    if (!contexto) {
+      contexto = new Ctx()
+      // Para el registro (v0.14.0): otra app (un vídeo, una llamada) le quita el audio a la app
+      const c = contexto
+      c.onstatechange = () => {
+        if ((c.state as string) === 'interrupted') registrar('info', 'Audio de la app interrumpido por otra app')
+      }
+    }
     // Tras una llamada o Siri, Safari lo deja «interrupted»: se reanuda en cualquier estado que no sea «running»
     if (contexto.state !== 'running') void contexto.resume()
     // Un sonido vacío desbloquea el audio en iOS
@@ -97,6 +104,10 @@ export function decir(texto: string): void {
     const v = vozEspanol()
     if (v) u.voice = v
     u.rate = 1.05
+    // Cortar una frase para decir la siguiente da «interrupted» o «canceled»: eso no se anota (v0.14.0)
+    u.onerror = (e) => {
+      if (e.error !== 'interrupted' && e.error !== 'canceled') registrar('aviso', 'La voz no ha podido hablar', { error: e.error })
+    }
     s.speak(u)
   } catch {
     // sin voz

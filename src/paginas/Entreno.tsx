@@ -1,7 +1,7 @@
 import { ALargeSmall, BatteryLow, ChevronDown, Dumbbell, Info, Pause, Play, SkipForward, TrendingUp, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { AvisoAMedias, useCerrar } from '../componentes/AMedias'
+import { AvisoAMedias, useCerrar, useSeguirAMedias } from '../componentes/AMedias'
 import { Contador } from '../componentes/comunes'
 import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
@@ -16,7 +16,7 @@ import { kcalPesas, PESO_POR_DEFECTO } from '../lib/calorias'
 import { CHEQUEO_INICIAL, consejoChequeo } from '../lib/chequeo'
 import { aligerar, enDescarga } from '../lib/descarga'
 import { ejercicio, nombreConVariante, varianteDe } from '../lib/ejercicios'
-import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
+import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, resumenBorrador, seriesDe, type BorradorFuerza } from '../lib/enCurso'
 import { diaLocal } from '../lib/fechas'
 import { formatearDuracion, formatearNumero, formatearPesa, formatearReloj } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -69,7 +69,9 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   const cerrar = useCerrar()
   const { avisar, confirmar } = useInterfaz()
   // Otro entreno (o este) a medias: se avisa en la pantalla de inicio y al empezar se confirma (v0.7.1)
-  const [aMedias] = useState(() => (borrador ? null : leerBorrador()))
+  const [aMedias, setAMedias] = useState(() => (borrador ? null : leerBorrador()))
+  const mismoAMedias = aMedias?.tipo === 'pesas' && aMedias.plantilla === plantillaId
+  const seguirAMedias = useSeguirAMedias()
   // Chequeo antes de empezar y semana de descarga (v0.7.0): en las sesiones de fuerza, no en pruebas ni movilidad
   const conChequeo = !esPrueba(plantillaId) && plantillaId !== PLANTILLA_MOVILIDAD
   const [descarga] = useState(() => (borrador ? !!borrador.sesion.descarga : conChequeo && enDescarga(perfil, hoy)))
@@ -261,6 +263,34 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
   // Al salir de la pantalla, la pantalla vuelve a poder apagarse
   useEffect(() => () => pantallaEncendida(false), [])
 
+  // Registro para saber qué pasa si se queda colgada (v0.14.0): las vueltas a la app durante el entreno y si la
+  // pantalla se cierra a medias sin «Salir sin guardar» (por ejemplo, con el gesto de volver de iOS)
+  const estado = useRef({ fase, indice, total: pasos.length, guardada: false, saliendo: false })
+  estado.current = { ...estado.current, fase, indice, total: pasos.length, guardada: !!guardada }
+  useEffect(() => {
+    if (fase !== 'marcha') return
+    let fueraDesde = 0
+    const cambio = () => {
+      if (document.visibilityState === 'hidden') {
+        fueraDesde = Date.now()
+        return
+      }
+      setAhora(Date.now())
+      if (fueraDesde && Date.now() - fueraDesde > 20000) registrar('info', 'Vuelta a la app durante el entreno', { fuera_min: Math.round((Date.now() - fueraDesde) / 60000), paso: estado.current.indice, de: estado.current.total })
+      fueraDesde = 0
+    }
+    document.addEventListener('visibilitychange', cambio)
+    return () => document.removeEventListener('visibilitychange', cambio)
+  }, [fase])
+  useEffect(
+    () => () => {
+      const e = estado.current
+      if (e.saliendo || e.guardada || e.fase === 'inicio') return
+      registrar('aviso', 'Pantalla del entreno cerrada a medias', { fase: e.fase, paso: e.indice, de: e.total, min: Math.round((tiempos.current.fuerza + tiempos.current.circuito + tiempos.current.suave) / 60) })
+    },
+    [],
+  )
+
   // Borrador en el iPhone a cada paso: si iOS cierra la app, Hoy ofrece seguir o guardar lo hecho (v0.5.1)
   useEffect(() => {
     if (fase === 'inicio' || guardada) return
@@ -284,7 +314,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
     prepararAudio()
     vibrar()
     if (aMedias) {
-      const ok = await confirmar({ titulo: 'Empezar de nuevo', texto: `Lo que tienes a medias de «${nombreBorrador(aMedias)}» se descarta.`, aceptar: 'Empezar', peligro: true })
+      const ok = await confirmar({ titulo: 'Empezar de nuevo', texto: `Lo que tienes a medias de «${nombreBorrador(aMedias)}» se pierde: ${resumenBorrador(aMedias)}.`, aceptar: 'Empezar de nuevo', peligro: true })
       if (!ok) return
       registrar('info', 'Entreno a medias descartado al empezar otro', { tipo: aMedias.tipo })
     }
@@ -383,6 +413,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
       registrar('info', 'Entreno abandonado sin guardar', { plantilla: plantilla.id, paso: indice })
       borrarBorrador()
     }
+    estado.current.saliendo = true
     pantallaEncendida(false)
     cerrar()
   }
@@ -549,7 +580,7 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
           <p className="text-[17px] text-zinc-500">
             {plantilla.subtitulo}. Unos {minutos} minutos.
           </p>
-          {aMedias && <AvisoAMedias borrador={aMedias} mismo={aMedias.tipo === 'pesas' && aMedias.plantilla === plantillaId} />}
+          {aMedias && <AvisoAMedias borrador={aMedias} mismo={mismoAMedias} onGuardado={() => setAMedias(null)} />}
           {puedeCorta && (
             <div className="mt-4">
               <Segmentado
@@ -646,9 +677,21 @@ function Reproductor({ plantillaId, perfil, cortaInicial, borrador }: { plantill
         </div>
         <div className="mx-auto mt-4 w-full max-w-lg space-y-3">
           <BotonMusica tipo={plantilla.id === PLANTILLA_MOVILIDAD ? 'movilidad' : 'fuerza'} />
-          <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => void empezar()}>
-            <Play className="size-6 fill-current" /> Empezar
-          </button>
+          {/* Con esta misma sesión a medias, lo principal es seguirla (v0.14.0) */}
+          {mismoAMedias && aMedias ? (
+            <>
+              <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => seguirAMedias(aMedias, true)}>
+                <Play className="size-6 fill-current" /> Seguir donde lo dejé
+              </button>
+              <button className="min-h-11 w-full text-[17px] text-marca-700 active:opacity-60 dark:text-marca-500" onClick={() => void empezar()}>
+                Empezar de nuevo
+              </button>
+            </>
+          ) : (
+            <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => void empezar()}>
+              <Play className="size-6 fill-current" /> Empezar
+            </button>
+          )}
         </div>
       </div>
     )

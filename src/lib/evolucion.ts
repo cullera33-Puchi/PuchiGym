@@ -34,7 +34,8 @@ export function evolucionEjercicio(sesiones: Sesion[], ej: string): PuntoEvoluci
     if (esPrueba(s.plantilla)) continue
     let mejor: PuntoEvolucion | null = null
     for (const x of s.series) {
-      if (x.ejercicio !== ej) continue
+      // Las apuntadas a mano al completar la sesión no se midieron (v0.14.0)
+      if (x.ejercicio !== ej || x.a_mano) continue
       const valor = x.reps ?? x.segundos ?? 0
       // Con pesa manda el peso; a igual peso, las repeticiones
       if (!mejor || (x.kg ?? 0) > (mejor.kg ?? 0) || ((x.kg ?? 0) === (mejor.kg ?? 0) && valor > mejor.valor)) {
@@ -102,7 +103,7 @@ export function mejoresMarcas(sesiones: Sesion[], hoy: string, dias = 28): Marca
   const mejores = new Map<string, Marca>()
   for (const s of [...sesiones].sort((a, b) => a.inicio.localeCompare(b.inicio))) {
     for (const x of s.series) {
-      if (!existeEjercicio(x.ejercicio)) continue
+      if (!existeEjercicio(x.ejercicio) || x.a_mano) continue
       const valor = x.reps ?? x.segundos ?? 0
       const k = `${x.ejercicio}|${x.variante ?? ''}|${x.kg ?? ''}`
       const actual = mejores.get(k)
@@ -164,14 +165,14 @@ export function resumenMes(db: BaseDatos, mes: string, hoy: string): ResumenMes 
   // Mejores marcas: lo mejor del mes frente a lo mejor de antes, con la misma variante y el mismo peso
   const clave = (x: { ejercicio: string; variante: number | null; kg: number | null }) => `${x.ejercicio}|${x.variante ?? ''}|${x.kg ?? ''}`
   const mejorAntes = new Map<string, number>()
-  for (const s of antes) for (const x of s.series) mejorAntes.set(clave(x), Math.max(mejorAntes.get(clave(x)) ?? 0, x.reps ?? x.segundos ?? 0))
+  for (const s of antes) for (const x of s.series) if (!x.a_mano) mejorAntes.set(clave(x), Math.max(mejorAntes.get(clave(x)) ?? 0, x.reps ?? x.segundos ?? 0))
   const mejoras = new Map<string, Mejora>()
   for (const s of delMes) {
     if (esPrueba(s.plantilla)) continue
     for (const x of s.series) {
       const previo = mejorAntes.get(clave(x))
       const valor = x.reps ?? x.segundos ?? 0
-      if (previo === undefined || valor <= previo || !existeEjercicio(x.ejercicio)) continue
+      if (previo === undefined || valor <= previo || !existeEjercicio(x.ejercicio) || x.a_mano) continue
       const actual = mejoras.get(x.ejercicio)
       if (!actual || valor - previo > actual.ahora - actual.antes) mejoras.set(x.ejercicio, { ejercicio: x.ejercicio, antes: previo, ahora: valor, segundos: x.reps === null })
     }

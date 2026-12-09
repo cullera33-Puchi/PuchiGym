@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.14.0",
+    "fecha": "2026-12-09",
+    "cambios": [
+      "Si vuelves a una sesión que tienes a medias, el botón grande es «Seguir donde lo dejé». Empezar de nuevo queda aparte y te dice lo que perderías.",
+      "Nuevo en Progreso, Historial: «Marcar como completa». Apunta lo que faltaba de una sesión con su objetivo y calcula las calorías de la sesión entera.",
+      "Lo apuntado así sale como «apuntada después» y no cuenta para subir de variante ni como marca.",
+      "Si la app se vuelve a quedar colgada, el registro dirá cuánto y dónde: mándamelo."
+    ]
+  },
+  {
     "version": "0.13.0",
     "fecha": "2026-12-08",
     "cambios": [

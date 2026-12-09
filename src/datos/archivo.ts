@@ -170,6 +170,7 @@ export function migrar(d: Partial<BaseDatos>): BaseDatos {
   return {
     esquema: VERSION_ESQUEMA,
     perfil,
+    // Esquema 8 (v0.14.0): las series apuntadas al marcar una sesión como completa llevan `a_mano`. Lo anterior no cambia
     sesiones: Array.isArray(d.sesiones) ? d.sesiones : base.sesiones,
     pesadas: Array.isArray(d.pesadas) ? d.pesadas : base.pesadas,
     cambios_plan: Array.isArray(d.cambios_plan) ? d.cambios_plan : base.cambios_plan,

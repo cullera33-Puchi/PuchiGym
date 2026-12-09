@@ -51,6 +51,17 @@ export function nombreBorrador(b: Borrador): string {
   return b.tipo === 'pesas' ? b.sesion.titulo : `Bici: ${b.nombre.charAt(0).toLowerCase()}${b.nombre.slice(1)}`
 }
 
+/** Lo hecho en lo que está a medias, para los avisos (v0.14.0): «llevas 14 series de 30 y 22 min» */
+export function resumenBorrador(b: Borrador, ahora = Date.now()): string {
+  if (b.tipo === 'pesas') {
+    if (b.fin) return 'la terminaste y falta guardarla'
+    const min = Math.round((b.tiempos.fuerza + b.tiempos.circuito + b.tiempos.suave) / 60)
+    return `llevas ${b.series.length === 1 ? '1 serie' : `${b.series.length} series`} de ${seriesDe(b.pasos)}${min ? ` y ${min} min` : ''}`
+  }
+  if (b.hecho !== null) return 'la terminaste y faltan los vatios'
+  return `llevas ${Math.max(0, Math.round(((b.pausaDesde ?? ahora) - b.inicioMs) / 60000))} min`
+}
+
 /** Dónde se sigue lo que está a medias */
 export function rutaSeguir(b: Borrador): string {
   return b.tipo === 'pesas' ? `/entreno/${b.plantilla}?seguir=1` : `/bici/${b.bici}?seguir=1`

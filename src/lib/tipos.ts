@@ -5,7 +5,7 @@
 
 import type { Musica } from './musica'
 
-export const VERSION_ESQUEMA = 7
+export const VERSION_ESQUEMA = 8
 
 export type Nivel = 'principiante' | 'intermedio' | 'avanzado'
 
@@ -91,6 +91,11 @@ export interface SerieHecha {
   segundos: number | null
   /** Lo que se pedía */
   objetivo: number
+  /**
+   * Apuntada después con su objetivo al marcar la sesión como completa (esquema 8, v0.14.0): no se midió, así que
+   * no cuenta para subir de variante, ni como marca, ni para las habilidades
+   */
+  a_mano?: true
 }
 
 /** Segundos de cada tipo de bloque, para estimar las calorías */

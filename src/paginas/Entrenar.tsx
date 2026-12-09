@@ -508,8 +508,7 @@ export function EjercicioDetalle() {
   const historial = useMemo(
     () =>
       db.sesiones
-        .filter((s) => !s.prueba || true)
-        .flatMap((s) => s.series.filter((x) => x.ejercicio === id).map((x) => ({ ...x, fecha: s.fecha, sesion: s.id })))
+        .flatMap((s) => s.series.filter((x) => x.ejercicio === id && !x.a_mano).map((x) => ({ ...x, fecha: s.fecha, sesion: s.id })))
         .sort((a, b) => (a.fecha < b.fecha ? 1 : -1)),
     [db.sesiones, id],
   )

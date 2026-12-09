@@ -2,7 +2,7 @@ import { ALargeSmall, ChevronDown, Pause, Play, RotateCw, Square } from 'lucide-
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useVolver } from '../componentes/navegacion'
-import { AvisoAMedias, useCerrar } from '../componentes/AMedias'
+import { AvisoAMedias, useCerrar, useSeguirAMedias } from '../componentes/AMedias'
 import { BarraNavegacion, Contador, Grupo } from '../componentes/comunes'
 import { FilaInterruptor, Segmentado, useInterfaz } from '../componentes/Interfaz'
 import { nuevosCon, TarjetaLogrosNuevos } from '../componentes/Logros'
@@ -12,7 +12,7 @@ import { AVISO_SIN_DISCO, intentarGuardar, useDatos } from '../datos/ProveedorDa
 import { actualizarPerfil, guardarFtp, guardarSesion, nuevoId } from '../datos/operaciones'
 import { biciGuiada, COMODO_FTP, duracionBici, faseEn, ftpDe, MAX_LIBRE_MIN, pruebaCompleta, redondearVatios, TEXTO_INTENSIDAD, vatiosMediosFtp, vatiosMediosObjetivo, vatiosMediosPrueba, vatiosObjetivo, zonaDe, zonasFtp, type BiciGuiada, type Fase } from '../lib/bici'
 import { BICI_KCAL_MAX, BICI_MINUTOS, BICI_VATIOS, kcalBici, kcalSesionBici } from '../lib/calorias'
-import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, type BorradorBici } from '../lib/enCurso'
+import { borrarBorrador, borrarBorradorSiEs, guardarBorrador, leerBorrador, nombreBorrador, resumenBorrador, type BorradorBici } from '../lib/enCurso'
 import { diaLocal, hoyIso, sumarDias } from '../lib/fechas'
 import { formatearNumero, formatearReloj, leerNumero } from '../lib/formato'
 import { vibrar } from '../lib/haptica'
@@ -59,7 +59,9 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
   const cerrar = useCerrar()
   const { avisar, confirmar } = useInterfaz()
   // Otra sesión (o esta) a medias: se avisa en la pantalla de inicio y al empezar se confirma (v0.7.1)
-  const [aMedias] = useState(() => (borrador ? null : leerBorrador()))
+  const [aMedias, setAMedias] = useState(() => (borrador ? null : leerBorrador()))
+  const mismoAMedias = aMedias?.tipo === 'bici' && aMedias.bici === bici.id
+  const seguirAMedias = useSeguirAMedias()
   const ref = perfil.vatios_comodos
   const total = duracionBici(bici)
   // Con borrador, la cuenta sigue con la hora real desde que se empezó: el pedaleo siguió aunque la app se cerrara
@@ -171,7 +173,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
     prepararAudio()
     vibrar()
     if (aMedias) {
-      const ok = await confirmar({ titulo: 'Empezar de nuevo', texto: `Lo que tienes a medias de «${nombreBorrador(aMedias)}» se descarta.`, aceptar: 'Empezar', peligro: true })
+      const ok = await confirmar({ titulo: 'Empezar de nuevo', texto: `Lo que tienes a medias de «${nombreBorrador(aMedias)}» se pierde: ${resumenBorrador(aMedias)}.`, aceptar: 'Empezar de nuevo', peligro: true })
       if (!ok) return
       registrar('info', 'Entreno a medias descartado al empezar otro', { tipo: aMedias.tipo })
     }
@@ -225,7 +227,7 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
           </button>
           <h1 className="mt-2 text-[28px] leading-tight font-bold tracking-tight">{bici.nombre}</h1>
           <p className="text-[17px] text-zinc-500">{bici.descripcion}</p>
-          {aMedias && <AvisoAMedias borrador={aMedias} mismo={aMedias.tipo === 'bici' && aMedias.bici === bici.id} />}
+          {aMedias && <AvisoAMedias borrador={aMedias} mismo={mismoAMedias} onGuardado={() => setAMedias(null)} />}
           {!bici.libre && (
             <div className="tarjeta mt-5">
               <PerfilFases fases={bici.fases} />
@@ -273,9 +275,21 @@ function Reproductor({ bici, perfil, borrador }: { bici: BiciGuiada; perfil: Per
         </div>
         <div className="mx-auto mt-4 w-full max-w-lg space-y-3">
           <BotonMusica tipo="bici" />
-          <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => void empezar()}>
-            <Play className="size-6 fill-current" /> Empezar
-          </button>
+          {/* Con esta misma sesión a medias, lo principal es seguirla (v0.14.0) */}
+          {mismoAMedias && aMedias ? (
+            <>
+              <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => seguirAMedias(aMedias, true)}>
+                <Play className="size-6 fill-current" /> Seguir donde lo dejé
+              </button>
+              <button className="min-h-11 w-full text-[17px] text-marca-700 active:opacity-60 dark:text-marca-500" onClick={() => void empezar()}>
+                Empezar de nuevo
+              </button>
+            </>
+          ) : (
+            <button className="boton-primario boton-grande h-16 w-full rounded-2xl text-[20px] font-semibold" onClick={() => void empezar()}>
+              <Play className="size-6 fill-current" /> Empezar
+            </button>
+          )}
         </div>
       </div>
     )

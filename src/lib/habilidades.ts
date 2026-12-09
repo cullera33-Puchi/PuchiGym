@@ -83,7 +83,7 @@ export interface PasoRama {
 function conseguido(sesiones: Sesion[], x: Paso): string | null {
   const medida = ejercicio(x.ejercicio).medida
   for (const s of sesiones) {
-    const ok = s.series.some((r) => r.ejercicio === x.ejercicio && (r.variante ?? 0) >= x.variante && ((medida === 'segundos' ? r.segundos : r.reps) ?? 0) >= x.meta)
+    const ok = s.series.some((r) => !r.a_mano && r.ejercicio === x.ejercicio && (r.variante ?? 0) >= x.variante && ((medida === 'segundos' ? r.segundos : r.reps) ?? 0) >= x.meta)
     if (ok) return s.fecha
   }
   return null

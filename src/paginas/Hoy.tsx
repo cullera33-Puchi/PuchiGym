@@ -1,6 +1,7 @@
 import { BatteryLow, Bike, Check, CloudUpload, Moon, PenLine, Play, Scale, Settings, Timer, TrendingUp, Tv, Utensils } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useGuardarLoHecho, useSeguirAMedias } from '../componentes/AMedias'
 import { Barra, Dato, Encabezado } from '../componentes/comunes'
 import { HojaPeso } from '../componentes/HojaPeso'
 import { iconoFuerza } from '../componentes/iconos'
@@ -9,14 +10,14 @@ import { Hoja, useInterfaz } from '../componentes/Interfaz'
 import { useAhora } from '../componentes/useAhora'
 import { useHoy } from '../componentes/useHoy'
 import { cuandoEsteEnDisco } from '../datos/almacen'
-import { AVISO_SIN_DISCO, intentarDeshacible, intentarGuardar, useDatos } from '../datos/ProveedorDatos'
-import { empezarDescarga, fijarDiaPlan, hayDatosPrueba, quitarDescarga, terminarSesion } from '../datos/operaciones'
+import { intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
+import { empezarDescarga, fijarDiaPlan, hayDatosPrueba, quitarDescarga } from '../datos/operaciones'
 import { Figura } from '../figuras/Figura'
 import { BICI_LIBRE, BICI_SERIES, siguienteBici, duracionBici, vatiosMediosObjetivo } from '../lib/bici'
 import { avisoExportarPospuesto, exportarArchivo, posponerAvisoExportar, suscribirCopias, tocaAvisoExportar, ultimaExportacion } from '../lib/copias'
 import { aplazarDescarga, descargaAplazada, enDescarga, estadoDescarga } from '../lib/descarga'
 import { ejercicio } from '../lib/ejercicios'
-import { borrarBorrador, borrarBorradorSiEs, idSesionDe, leerBorrador, sesionDeBorrador, seriesDe } from '../lib/enCurso'
+import { borrarBorrador, borrarBorradorSiEs, idSesionDe, leerBorrador, seriesDe } from '../lib/enCurso'
 import { fechaLarga, INICIALES, NOMBRES_DIA, sumarDias } from '../lib/fechas'
 import { formatearCambioKg, formatearDuracion, formatearKg, formatearNumero, plural } from '../lib/formato'
 import { crearPasos, estimarMinutos } from '../lib/pasos'
@@ -29,7 +30,6 @@ import { registrar } from '../lib/registro'
 import { diaDe as diaDeMs, estadoAyuno, horaDe, textoDuracion } from '../lib/ayuno'
 import { objetivoComida, totalesDia } from '../lib/nutricion'
 import { fraseSemana, racha, resumenSemana } from '../lib/semana'
-import { prepararAudio } from '../lib/sonido'
 import type { BaseDatos, Material, Perfil, TipoDia } from '../lib/tipos'
 
 export function Hoy() {
@@ -559,8 +559,9 @@ function TarjetaAyuno({ db, onVer }: { db: BaseDatos; onVer: () => void }) {
  * (solo fuerza) o descartarlo
  */
 function AvisoEnCurso() {
-  const navegar = useNavigate()
-  const { avisar, confirmar } = useInterfaz()
+  const { confirmar } = useInterfaz()
+  const seguirAMedias = useSeguirAMedias()
+  const guardar = useGuardarLoHecho()
   const [b, setB] = useState(() => leerBorrador())
   const db = useDatos()
   // La sesión ya está guardada en la app, aunque iOS aún no la haya escrito en el iPhone: no se ofrece seguirla
@@ -571,24 +572,11 @@ function AvisoEnCurso() {
     if (yaGuardada && id) cuandoEsteEnDisco(() => borrarBorradorSiEs(id))
   }, [yaGuardada, id])
   if (!b || yaGuardada) return null
-  const seguir = () => {
-    // Dentro del toque: iOS solo deja sonar tras un toque. La pantalla encendida la pide el entreno al seguir
-    // (v0.7.1: si se pedía aquí y el entreno no llegaba a abrirse, nadie la soltaba)
-    prepararAudio()
-    registrar('info', 'Entreno recuperado', { tipo: b.tipo })
-    navegar(b.tipo === 'pesas' ? `/entreno/${b.plantilla}?seguir=1` : `/bici/${b.bici}?seguir=1`)
-  }
+  // La pantalla encendida la pide el entreno al seguir (v0.7.1: si se pedía aquí y el entreno no llegaba a abrirse,
+  // nadie la soltaba)
+  const seguir = () => seguirAMedias(b)
   const guardarLoHecho = async () => {
-    if (b.tipo !== 'pesas') return
-    const { error, enDisco } = await intentarGuardar((d) => terminarSesion(d, sesionDeBorrador(b), b.ajustes), 'Entreno a medias guardado')
-    if (error) return avisar(error)
-    setB(null)
-    if (!enDisco) {
-      cuandoEsteEnDisco(() => borrarBorradorSiEs(b.sesion.id))
-      return avisar(AVISO_SIN_DISCO, undefined, 6000)
-    }
-    borrarBorrador()
-    avisar(`Guardado: ${plural(b.series.length, 'serie', 'series')}`)
+    if (b.tipo === 'pesas' && (await guardar(b))) setB(null)
   }
   const descartar = async () => {
     const ok = await confirmar({ titulo: 'Descartar el entreno', texto: 'Lo hecho en ese entreno no se guardará.', aceptar: 'Descartar', peligro: true })

@@ -14,6 +14,7 @@ import { AYUNO_INICIAL, diaDe, msDe } from '../lib/ayuno'
 import { PREFIJO_FRESCOS, productosFrescos } from '../lib/frescos'
 import { apunteDe, MOMENTOS } from '../lib/nutricion'
 import { BICI_KCAL_MAX, BICI_MINUTOS, BICI_VATIOS, kcalSesionBici } from '../lib/calorias'
+import { completarSesion, pasosDeSesion, pesoDelDia } from '../lib/completar'
 import { problemaProducto, type DatosProducto, type ResultadoPegado } from '../lib/pegarProductos'
 import {
   VERSION_ESQUEMA,
@@ -256,6 +257,19 @@ export function editarBici(db: BaseDatos, id: string, c: { minutos: number; vati
   const duracion = c.minutos === s.bici.minutos ? s.duracion_s : c.minutos * 60
   const vatios = Math.round(c.vatios)
   return guardarSesion(db, { ...s, duracion_s: duracion, bici: { ...s.bici, minutos: c.minutos, vatios_medios: vatios, kcal_bici: kcal }, kcal: kcalSesionBici(vatios, duracion, kcal) })
+}
+
+/**
+ * Marca como completa una sesión de fuerza guardada (v0.14.0): lo que faltaba, con su objetivo y el tiempo de la
+ * sesión entera. No cambia la progresión: las series añadidas van `a_mano` y no cuentan para subir
+ */
+export function marcarCompleta(db: BaseDatos, id: string): BaseDatos {
+  const s = db.sesiones.find((x) => x.id === id)
+  if (!s || s.tipo !== 'pesas') throw new ErrorDatos('No se encuentra la sesión')
+  if (!db.perfil) throw new ErrorDatos('Falta el perfil')
+  const pasos = pasosDeSesion(s, db.perfil)
+  if (!pasos) throw new ErrorDatos('Esta sesión no se puede completar a mano')
+  return guardarSesion(db, completarSesion(s, pasos, pesoDelDia(db.pesadas, s.fecha)).sesion)
 }
 
 export function borrarSesion(db: BaseDatos, id: string): BaseDatos {

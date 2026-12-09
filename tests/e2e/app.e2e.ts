@@ -138,13 +138,15 @@ test('entreno a medias: entrar por «Empezar» avisa y deja seguir; «Cerrar» s
   // iOS recarga la app en la misma pantalla: se ve la de inicio con el aviso
   await page.goto(ruta)
   await expect(page.getByText(/Tienes esta sesión a medias/)).toBeVisible()
-  await page.getByRole('button', { name: 'Seguir donde lo dejé' }).tap()
+  await page.getByRole('button', { name: 'Seguir donde lo dejé' }).first().tap()
   await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
   await expect(page.getByText('En pausa')).toBeVisible()
-  // Empezar de nuevo pide confirmación
+  // Empezar de nuevo pide confirmación y dice lo que se pierde (v0.14.0: «Seguir» es el botón principal)
   await page.goto(ruta)
-  await page.getByRole('button', { name: 'Empezar', exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Empezar', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Empezar de nuevo' }).tap()
   await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toBeVisible()
+  await expect(page.getByText(/se pierde: llevas 1 serie de \d+( y \d+ min)?\./)).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar' }).tap()
   // Sin historial (recién recargada), «Cerrar» lleva a Hoy
   await page.getByRole('button', { name: 'Cerrar' }).tap()
@@ -1133,5 +1135,72 @@ test('bici: tiempo, vatios y calorías como se quiera, también en una sesión y
   await page.getByRole('button', { name: 'Deshacer' }).tap()
   await expect(hoja.getByText('kcal apuntadas')).toBeVisible()
   await expect(hoja.getByText('412', { exact: true })).toBeVisible()
+  expect(e).toEqual([])
+})
+
+test('entreno a medias tras un cuelgue: al volver, lo principal es seguir; y una sesión se marca como completa (v0.14.0)', async ({ page }) => {
+  const e = errores(page)
+  await primerUso(page)
+  // Dentro de la app, desde el programa: el gesto de volver de iOS va a la pantalla anterior sin recargar
+  await page.goto('/entrenar/programa/primeras-4-semanas')
+  await page.getByRole('link', { name: /^1 Semana 1, día a/ }).tap()
+  await expect(page).toHaveURL(/\/entreno\/ini-a$/)
+  await page.getByRole('button', { name: 'Empezar', exact: true }).tap()
+  for (let i = 0; i < 12 && !(await page.getByRole('button', { name: 'Hecho', exact: true }).isVisible()); i++) {
+    await page.getByRole('button', { name: 'Saltar este paso' }).tap()
+  }
+  await page.getByRole('button', { name: 'Hecho', exact: true }).tap()
+  await expect(page.getByText('Descanso', { exact: true })).toBeVisible()
+  // El gesto de volver de iOS saca de la pantalla del entreno sin «Salir sin guardar»: queda en el registro
+  await page.goBack()
+  await expect(page).toHaveURL(/\/entrenar\/programa\//)
+  const registro = () => page.evaluate(() => localStorage.getItem('puchigym-registro') ?? '')
+  expect(await registro()).toContain('Pantalla del entreno cerrada a medias')
+  // Al entrar otra vez en la sesión, el botón grande es seguir, con lo que se lleva hecho
+  await page.goto('/entreno/ini-a')
+  await expect(page.getByText(/Tienes esta sesión a medias: llevas 1 serie de \d+/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Empezar', exact: true })).toHaveCount(0)
+  // Arriba, nada más entrar, y abajo en lugar de «Empezar»
+  await expect(page.getByRole('button', { name: 'Seguir donde lo dejé' })).toHaveCount(2)
+  await page.getByRole('button', { name: 'Seguir donde lo dejé' }).first().tap()
+  await expect(page.getByText('En pausa')).toBeVisible()
+  await page.getByRole('button', { name: 'Seguir', exact: true }).tap()
+  await page.getByRole('button', { name: 'Terminar', exact: true }).tap()
+  await page.getByRole('button', { name: 'Terminar y guardar' }).tap()
+  await page.getByRole('button', { name: 'Guardar', exact: true }).tap()
+  await expect(page.getByRole('heading', { name: 'Guardada' })).toBeVisible()
+  // Después, en el historial: lo que faltaba, con su objetivo y las calorías de la sesión entera
+  await page.goto('/progreso/historial')
+  await page.getByRole('button', { name: /^Día A: cadera y empuje/ }).first().tap()
+  const hoja = page.getByRole('dialog')
+  await expect(hoja.getByText('1', { exact: true })).toBeVisible()
+  await hoja.getByRole('button', { name: 'Marcar como completa' }).tap()
+  const aviso = page.getByRole('alertdialog')
+  const texto = (await aviso.getByText(/^Se apuntan \d+ series que faltan/).textContent()) ?? ''
+  const kcal = /y ([\d.]+) kcal estimadas/.exec(texto)?.[1]
+  expect(kcal).toBeTruthy()
+  await aviso.getByRole('button', { name: 'Marcar como completa' }).tap()
+  await expect(page.getByRole('status').getByText('Sesión completa')).toBeVisible()
+  await expect(hoja.getByText(kcal!, { exact: true })).toBeVisible()
+  await expect(hoja.getByText('apuntada después').first()).toBeVisible()
+  await expect(hoja.getByRole('button', { name: 'Marcar como completa' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Deshacer' }).tap()
+  await expect(hoja.getByRole('button', { name: 'Marcar como completa' })).toBeVisible()
+  expect(e).toEqual([])
+})
+
+test('un bloqueo de la app queda en el registro, medido desde otro hilo (v0.14.0)', async ({ page }) => {
+  const e = errores(page)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Entrena en casa con PuchiGym' })).toBeVisible()
+  await page.waitForTimeout(1500)
+  // La app, bloqueada 6,5 segundos
+  await page.evaluate(() => {
+    const t = Date.now()
+    while (Date.now() - t < 6500) {
+      // bloqueo
+    }
+  })
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('puchigym-registro') ?? ''), { timeout: 8000 }).toContain('La app ha estado bloqueada')
   expect(e).toEqual([])
 })

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { abrirBase, ejecutar, ErrorTiempo } from './idb'
-import { esParada, nombrePantalla, PARADA_MS } from './vigilancia'
+import { esParada, esParadaVigia, nombrePantalla, PARADA_MS } from './vigilancia'
 
 const original = IDBDatabase.prototype.transaction
 /** Simula el fallo de iOS: las próximas n escrituras no avisan nunca de que terminan */
@@ -65,5 +65,12 @@ describe('vigilancia de bloqueos (v0.7.2)', () => {
     expect(esParada(PARADA_MS, true)).toBe(true)
     expect(esParada(PARADA_MS - 1, true)).toBe(false)
     expect(esParada(60000, false)).toBe(false)
+  })
+
+  it('el vigía en otro hilo solo avisa de paradas largas (v0.14.0)', () => {
+    expect(esParadaVigia(PARADA_MS)).toBe(true)
+    expect(esParadaVigia(PARADA_MS - 1)).toBe(false)
+    expect(esParadaVigia('5000')).toBe(false)
+    expect(esParadaVigia(Number.NaN)).toBe(false)
   })
 })

@@ -9,7 +9,8 @@ import { FilaInterruptor, Hoja, Segmentado, useInterfaz } from '../componentes/I
 import { TarjetaPrevision, usePrevision } from '../componentes/Prevision'
 import { useHoy } from '../componentes/useHoy'
 import { intentar, intentarDeshacible, useDatos } from '../datos/ProveedorDatos'
-import { borrarSesion, cambiarEsfuerzo, editarBici } from '../datos/operaciones'
+import { borrarSesion, cambiarEsfuerzo, editarBici, marcarCompleta } from '../datos/operaciones'
+import { pasosDeSesion, pesoDelDia, sePuedeCompletar } from '../lib/completar'
 import { FilaCalorias } from './Bici'
 import { BICI_MINUTOS, BICI_VATIOS, kcalApuntadas, kcalBici } from '../lib/calorias'
 import { diasEnteros, semanasComida, textoAlimentacion, umbralDiaEntero } from '../lib/alimentacion'
@@ -791,6 +792,23 @@ function HojaSesion({ id, onCerrar: cerrarHoja }: { id: string | null; onCerrar:
     onCerrar()
     avisar('Sesión borrada', { texto: 'Deshacer', fn: () => void deshacer() })
   }
+  // Marcar como completa (v0.14.0): si la app se quedó colgada o se terminó antes, lo que faltaba con su objetivo
+  const completable = s && db.perfil ? sePuedeCompletar(s, pasosDeSesion(s, db.perfil), pesoDelDia(db.pesadas, s.fecha)) : null
+  const completar = async () => {
+    if (!s || !completable) return
+    const c = completable.sesion
+    const series = completable.anadidas ? `Se apuntan ${plural(completable.anadidas, 'serie', 'series')} que faltan con su objetivo` : 'Se apunta el tiempo de la sesión entera'
+    const ok = await confirmar({
+      titulo: 'Marcar como completa',
+      texto: `${series}: ${formatearDuracion(c.duracion_s)} y ${formatearNumero(c.kcal)} kcal estimadas. Lo apuntado así no cuenta para subir de variante ni como marca.`,
+      aceptar: 'Marcar como completa',
+    })
+    if (!ok) return
+    const { error, deshacer } = await intentarDeshacible((d) => marcarCompleta(d, s.id), 'Sesión marcada como completa')
+    if (error) return avisar(error)
+    registrar('info', 'Sesión marcada como completa', { plantilla: s.plantilla, anadidas: completable.anadidas })
+    avisar('Sesión completa', { texto: 'Deshacer', fn: () => void deshacer() })
+  }
   const esfuerzo = async (e: Esfuerzo) => {
     if (!s) return
     const error = await intentar((d) => cambiarEsfuerzo(d, s.id, s.esfuerzo === e ? null : e), 'Esfuerzo cambiado')
@@ -824,6 +842,11 @@ function HojaSesion({ id, onCerrar: cerrarHoja }: { id: string | null; onCerrar:
               </>
             )}
           </div>
+          {completable && (
+            <button className="h-11 w-full rounded-xl bg-zinc-100 text-[17px] text-marca-600 dark:bg-zinc-800 dark:text-marca-400" onClick={() => void completar()}>
+              Marcar como completa
+            </button>
+          )}
           {s.bici &&
             (editando ? (
               <EditarBici s={s} onTerminar={() => setEditando(false)} />
@@ -850,7 +873,8 @@ function HojaSesion({ id, onCerrar: cerrarHoja }: { id: string | null; onCerrar:
                 return (
                   <div key={i} className="fila">
                     <span className="min-w-0 flex-1 truncate text-[15px]">{e ? nombreConVariante(e, x.variante) : x.ejercicio}</span>
-                    <span className={`cifras text-[15px] ${corta ? 'text-[#FF9500]' : ''}`}>
+                    {x.a_mano && <span className="shrink-0 text-[13px] text-zinc-500">apuntada después</span>}
+                    <span className={`cifras text-[15px] ${corta ? 'text-[#FF9500]' : ''} ${x.a_mano ? 'text-zinc-500' : ''}`}>
                       {x.reps !== null ? `${x.reps}` : `${x.segundos} s`}
                       {x.objetivo && !esPrueba(s.plantilla) ? ` de ${x.objetivo}` : ''}
                       {x.kg ? `, ${formatearPesa(x.kg)} kg` : ''}

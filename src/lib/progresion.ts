@@ -40,7 +40,8 @@ export function veredictosSesion(s: Sesion, cuenta: (x: SerieHecha) => boolean =
   const r = new Map<string, Veredicto>()
   if (s.tipo !== 'pesas' || esPrueba(s.plantilla)) return r
   const porEjercicio = new Map<string, SerieHecha[]>()
-  for (const x of s.series) if (cuenta(x)) porEjercicio.set(x.ejercicio, [...(porEjercicio.get(x.ejercicio) ?? []), x])
+  // Las series apuntadas a mano al completar la sesión no se midieron: no cuentan (v0.14.0)
+  for (const x of s.series) if (!x.a_mano && cuenta(x)) porEjercicio.set(x.ejercicio, [...(porEjercicio.get(x.ejercicio) ?? []), x])
   for (const [ej, series] of porEjercicio) {
     const v = veredicto(series, s.esfuerzo)
     if (v) r.set(ej, v)

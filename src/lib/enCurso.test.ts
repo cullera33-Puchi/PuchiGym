@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { borradorVigente, borrarBorradorSiEs, guardarBorrador, HORAS_BORRADOR, idSesionDe, leerBorrador, sesionDeBorrador, seriesDe, type BorradorBici, type BorradorFuerza } from './enCurso'
+import { borradorVigente, borrarBorradorSiEs, guardarBorrador, HORAS_BORRADOR, idSesionDe, leerBorrador, resumenBorrador, sesionDeBorrador, seriesDe, type BorradorBici, type BorradorFuerza } from './enCurso'
 import { crearPasos } from './pasos'
 import { perfilPrueba, sesionPrueba } from './perfilPrueba'
 import { plantilla } from './programas'
@@ -23,6 +23,17 @@ const fuerza = (cambios: Partial<BorradorFuerza> = {}): BorradorFuerza => ({
 })
 
 describe('entreno en curso', () => {
+  it('dice lo que se perdería al empezar de nuevo (v0.14.0)', () => {
+    expect(resumenBorrador(fuerza())).toBe(`llevas 2 series de ${seriesDe(pasos)} y 7 min`)
+    expect(resumenBorrador(fuerza({ series: [serie] }))).toMatch(/^llevas 1 serie de /)
+    expect(resumenBorrador(fuerza({ tiempos: { fuerza: 20, circuito: 0, suave: 0 } }))).toBe(`llevas 2 series de ${seriesDe(pasos)}`)
+    expect(resumenBorrador(fuerza({ fin: true }))).toBe('la terminaste y falta guardarla')
+    const bici: BorradorBici = { tipo: 'bici', bici: 'bici-continua-20', nombre: 'Continua, 20 minutos', inicioMs: ahora - 22 * 60000, inicioIso: '', pausaDesde: null, hecho: null, guardado: ahora }
+    expect(resumenBorrador(bici, ahora)).toBe('llevas 22 min')
+    expect(resumenBorrador({ ...bici, pausaDesde: ahora - 10 * 60000 }, ahora)).toBe('llevas 12 min')
+    expect(resumenBorrador({ ...bici, hecho: 1200 }, ahora)).toBe('la terminaste y faltan los vatios')
+  })
+
   it('vale si tiene la forma esperada y no ha caducado', () => {
     expect(borradorVigente(fuerza(), ahora)).toBe(true)
     expect(borradorVigente(fuerza({ guardado: ahora - (HORAS_BORRADOR + 1) * 3600000 }), ahora)).toBe(false)
